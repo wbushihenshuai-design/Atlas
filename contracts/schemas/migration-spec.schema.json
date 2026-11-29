@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/migration-spec.schema.json",
+  "title": "MigrationSpec",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["migration_id", "service", "schema_name", "from_version", "to_version", "phase", "requires_downtime", "destructive", "prechecks", "steps", "rollback", "owner"],
+  "properties": {
+    "migration_id": {"type": "string", "pattern": "^[0-9]{14}_[a-z0-9_]+$"},
+    "service": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "schema_name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "from_version": {"type": "integer", "minimum": 0},
+    "to_version": {"type": "integer", "minimum": 1},
+    "phase": {"enum": ["expand", "backfill", "contract"]},
+    "requires_downtime": {"type": "boolean"},
+    "destructive": {"type": "boolean"},
+    "prechecks": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "steps": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "rollback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy", "verified_by"],
+      "properties": {
+        "strategy": {"enum": ["forward_fix", "restore_backup", "drop_expansion"]},
+        "verified_by": {"type": "string", "minLength": 1}
+      }
+    },
+    "owner": {"type": "string", "minLength": 1}
+  }
+}

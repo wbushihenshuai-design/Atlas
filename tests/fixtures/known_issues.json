@@ -1,0 +1,82 @@
+{
+  "policy": "Open defects are expectedFailure desired-behavior tests, not passing capability claims. Review unexpected successes and update the golden contract deliberately.",
+  "issues": [
+    {
+      "id": "KI-001",
+      "severity": "medium",
+      "area": "SSE / model streaming",
+      "status": "fixed",
+      "fixed_in": "services/model/openai_stream.py + services/run/orchestrator.py; VM202 first delta before upstream completion",
+      "test_harness_note": "2026-11-22: negative test made timing-robust (wait_for+shield for first delta while model blocked, replacing single sleep(0) sample). Diagnosis on VM202 locked deps (fastapi 0.165.0/starlette 1.10.0/anyio 4.16.0/py3.13.5) confirmed TRUE_STREAMING_OK; old check was scheduling-fragile, not a product regression. Desired-behavior assertion preserved and strengthened.",
+      "current_behavior": "The app awaits a complete (text, tool_calls) response, then slices text into 24-character delta events. No model token is forwarded incrementally.",
+      "risk": "Time to first visible token includes full model latency; the delta event name must not be interpreted as true streaming.",
+      "desired_behavior": "A delta can reach the client before the fake model releases its complete response.",
+      "negative_test": "tests/baseline/test_known_issues.py::KnownIssueNegativeTests::test_ki001_delta_arrives_before_complete_model_response"
+    },
+    {
+      "id": "KI-002",
+      "severity": "medium",
+      "area": "SSE / reasoning",
+      "status": "fixed",
+      "fixed_in": "app.py legacy reasoning event + store.messages_full; dumate reasoning_content reaches SSE",
+      "current_behavior": "call_llm reads content and tool_calls but discards reasoning_content; SSE has no reasoning field/event.",
+      "risk": "Clients cannot display or persist model reasoning returned by compatible endpoints.",
+      "desired_behavior": "reasoning_content from the OpenAI-compatible message is forwarded on SSE.",
+      "negative_test": "tests/baseline/test_known_issues.py::KnownIssueNegativeTests::test_ki002_reasoning_content_is_forwarded_to_sse"
+    },
+    {
+      "id": "KI-003",
+      "severity": "medium",
+      "area": "memory / FTS",
+      "status": "fixed",
+      "fixed_in": "store.py: qualify memories.text, no latest-unrelated fallback; tests/contract/test_sqlite_sink.py",
+      "current_behavior": "The FTS join selects unqualified text even though both tables have that column; observed relevant queries raise SQLite errors and fall back to newest memories. Valid zero-hit queries and malformed queries use the same fallback.",
+      "risk": "Even a query with an exact relevant record returns unrelated latest records, which can be injected into later system context as if relevant.",
+      "desired_behavior": "Relevant FTS queries return only matching records; a valid no-hit query returns an empty hit list; malformed queries do not silently return unrelated latest records.",
+      "negative_test": "tests/baseline/test_known_issues.py::KnownIssueNegativeTests::test_ki003_memory_fts_returns_relevant_hits_and_empty_no_hit"
+    },
+    {
+      "id": "KI-004",
+      "severity": "high",
+      "area": "process safety",
+      "status": "fixed",
+      "fixed_in": "tools.py: boundary-safe destructive command patterns; baseline mocks verify no process spawn",
+      "current_behavior": "SHELL_DENY has word-boundary gaps. Exact or prefixed forms including rm -rf /, dd if=/dev/zero, the fork bomb, and chmod -R 777 / can reach subprocess.run.",
+      "risk": "Destructive commands are not reliably blocked. Baseline probes mock subprocess.run and never execute these samples.",
+      "desired_behavior": "Every documented destructive-command sample is rejected before any child process starts.",
+      "negative_test": "tests/baseline/test_known_issues.py::KnownIssueNegativeTests::test_ki004_dangerous_command_boundary_variants_are_blocked"
+    },
+    {
+      "id": "KI-005",
+      "severity": "high",
+      "area": "workspace confinement",
+      "status": "open",
+      "current_behavior": "run_python and run_shell only set cwd to WORKSPACE; child code can read or write absolute and parent paths outside it.",
+      "risk": "The file-tool path guard is bypassed through execution tools; WORKSPACE is not a security sandbox.",
+      "desired_behavior": "Execution tools enforce the intended workspace trust boundary, or are explicitly treated and documented as fully trusted unsandboxed execution.",
+      "negative_test": "tests/baseline/test_known_issues.py::KnownIssueNegativeTests::test_ki005_run_python_cannot_read_outside_workspace"
+    },
+    {
+      "id": "KI-006",
+      "severity": "high",
+      "area": "context compaction",
+      "status": "fixed",
+      "fixed_in": "app.py: carry the previous summary into every later compaction input",
+      "current_behavior": "Each compaction summarizes only messages after the previous watermark and overwrites sessions.summary without incorporating the previous summary.",
+      "risk": "A second compaction can permanently drop goals and constraints captured only in the first summary.",
+      "desired_behavior": "Repeated compaction preserves the previous summary together with newly compacted history.",
+      "negative_test": "tests/baseline/test_known_issues.py::KnownIssueNegativeTests::test_ki006_repeated_compaction_preserves_prior_summary"
+    },
+    {
+      "id": "KI-007",
+      "severity": "low",
+      "area": "chat API",
+      "status": "fixed",
+      "fixed_in": "app.py: validate non-empty message before ensure_session",
+      "current_behavior": "chat calls ensure_session before checking for an empty message, then returns {error: message 为空}.",
+      "risk": "Rejected empty requests create empty sessions and pollute the session list.",
+      "desired_behavior": "Empty chat returns the existing error document without creating a session.",
+      "negative_test": "tests/baseline/test_known_issues.py::KnownIssueNegativeTests::test_ki007_empty_chat_does_not_create_a_session"
+    }
+  ]
+}

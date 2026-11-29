@@ -1,0 +1,20 @@
+{
+  "request_id": "req_019b0000-0000-7000-8000-000000000001",
+  "run_id": "run_019b0000-0000-7000-8000-000000000003",
+  "attempt": 1,
+  "model": {
+    "provider": "fake-openai",
+    "name": "fake-chat",
+    "secret_ref": null
+  },
+  "messages": [
+    {"role": "user", "content": "用中文问候我"}
+  ],
+  "tools": [],
+  "stream": true,
+  "reasoning_content_policy": "preserve_internal",
+  "reasoning_effort": "low",
+  "temperature": 0.3,
+  "max_output_tokens": 128,
+  "deadline_at": "2026-11-20T12:10:00Z"
+}

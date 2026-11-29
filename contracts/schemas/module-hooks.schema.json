@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/module-hooks.schema.json",
+  "title": "ModuleHooks",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["module_id", "version", "api_version", "permissions", "subscriptions", "hooks"],
+  "properties": {
+    "module_id": {"type": "string", "pattern": "^[a-z][a-z0-9.-]*$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "api_version": {"const": 1},
+    "permissions": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+    "subscriptions": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"}},
+    "hooks": {"type": "array", "items": {"$ref": "#/$defs/Hook"}}
+  },
+  "$defs": {
+    "Hook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mode", "order", "timeout_ms", "failure", "idempotent", "schema_version"],
+      "properties": {
+        "name": {"enum": ["on_run_start", "on_model_request", "on_tool_call", "on_tool_result", "on_run_end", "on_memory_write", "on_channel_message"]},
+        "mode": {"enum": ["sync", "async"]},
+        "order": {"type": "integer", "minimum": 0, "maximum": 1000},
+        "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 30000},
+        "failure": {"enum": ["deny", "continue", "fail_run"]},
+        "idempotent": {"type": "boolean"},
+        "schema_version": {"type": "integer", "const": 1}
+      }
+    },
+    "HookCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hook_call_id", "request_id", "workspace_id", "run_id", "schema_version", "deadline_at", "payload"],
+      "properties": {
+        "hook_call_id": {"type": "string", "pattern": "^hook_[0-9a-f-]{36}$"},
+        "request_id": {"$ref": "./common.schema.json#/$defs/requestId"},
+        "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+        "run_id": {"oneOf": [{"$ref": "./common.schema.json#/$defs/runId"}, {"type": "null"}]},
+        "schema_version": {"type": "integer", "const": 1},
+        "deadline_at": {"type": "string", "format": "date-time"},
+        "payload": {"type": "object"}
+      }
+    }
+  }
+}

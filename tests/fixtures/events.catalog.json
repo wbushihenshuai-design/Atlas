@@ -1,0 +1,34 @@
+{
+  "media_type": "text/event-stream",
+  "wire_format": "event: <kind>\\ndata: <single-json-object>\\n\\n",
+  "events": {
+    "session": {
+      "required": ["session_id"],
+      "position": "first"
+    },
+    "compact": {
+      "required": ["summary", "compact_at"],
+      "position": "after session, before model output"
+    },
+    "error": {
+      "required": ["stage", "message"],
+      "stages": ["compact", "llm"]
+    },
+    "tool_call": {
+      "required": ["name", "args", "id"]
+    },
+    "tool_result": {
+      "required": ["name", "result", "id"],
+      "result_max_characters": 3000
+    },
+    "delta": {
+      "required": ["text"],
+      "current_chunk_characters": 24,
+      "note": "Compatibility wire contract only; chunks are currently sliced after the complete model response, not proof of true streaming."
+    },
+    "done": {
+      "required": ["session_id", "sessions", "messages", "memories"],
+      "position": "last"
+    }
+  }
+}

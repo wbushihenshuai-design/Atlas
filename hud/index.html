@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>J.A.R.V.I.S · Soma Frosted Console</title>
+
+<link rel="stylesheet" href="css/hud.css?v=soma16">
+</head><body class="clean-hud">
+<canvas id="stage" aria-label="贾维斯核心。点击开始对话，拖动可以旋转。" role="img"></canvas>
+<div class="vignette"></div>
+<div class="haze" aria-hidden="true"></div><div class="shade l" aria-hidden="true"></div><div class="shade r" aria-hidden="true"></div>
+<div class="labels" id="labels" aria-hidden="true"><svg id="link"><defs><linearGradient id="lk" x1="0" x2="1"><stop offset="0" stop-color="#7FDBFF" stop-opacity=".1"></stop><stop offset="1" stop-color="#7FDBFF" stop-opacity=".85"></stop></linearGradient></defs><path id="linkPath" fill="none" stroke="url(#lk)" stroke-width="1.2"></path></svg></div>
+<div class="state-badge" id="badge" aria-hidden="true">LISTENING</div>
+
+<div class="hud">
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="3.2" fill="rgb(var(--sk-pri))"></circle>
+          <path d="M12 3v3.2M12 17.8V21M3 12h3.2M17.8 12H21M5.64 5.64l2.26 2.26M16.1 16.1l2.26 2.26M18.36 5.64l-2.26 2.26M7.9 16.1l-2.26 2.26" stroke="#F5F7FA" stroke-width="1.7" stroke-linecap="round"></path>
+        </svg>
+      </span>
+      <div class="brand-txt">
+        <b>J.A.R.V.I.S</b>
+        <small class="desk-sub">Personal Local Agent</small>
+        <small class="m-sub" id="mState">待命中</small>
+      </div>
+    </div>
+
+    <div class="clock-pill">
+      <div class="clock"><b id="clock">--:--</b><span id="date"></span></div>
+      <span class="sep"></span>
+      <div class="motto"><i></i><span>随时待命，只为你一人</span></div>
+    </div>
+
+    <span class="grow"></span>
+
+    <div class="stats">
+      <span class="st-pill on-pill">LOCAL<b class="on">● ON</b></span>
+      <span class="st-pill">CPU<b id="cpu">--</b></span>
+      <span class="st-pill">MEM<b id="mem">57%</b></span>
+      <span class="st-pill">NET<b>⇅ <span id="net">6.1MB/s</span></b></span>
+      <span class="st-pill" id="batBox" hidden>BAT<b id="bat">--</b></span>
+    </div>
+
+    <div class="icons">
+      <button class="icon-btn" type="button" aria-label="展开或收起数据看板" aria-pressed="false" id="btnPanelsToggle" title="展开/收起四周数据看板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="7" height="7" rx="1.8"></rect><rect x="13.5" y="4.5" width="7" height="7" rx="1.8"></rect><rect x="3.5" y="13.5" width="7" height="6" rx="1.8"></rect><rect x="13.5" y="13.5" width="7" height="6" rx="1.8"></rect></svg></button>
+      <button class="icon-btn" type="button" aria-label="搜索指令" id="btnSearch" title="搜索或输入指令"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg></button>
+      <button class="icon-btn" type="button" aria-label="开始说话" id="btnMic" title="语音聆听开关"><svg viewBox="0 0 24 24" fill="none"><rect x="9.2" y="3.2" width="5.6" height="10.6" rx="2.8" fill="currentColor"></rect><path d="M5.8 10.8a6.2 6.2 0 0 0 12.4 0M12 17v3.4M9.4 20.4h5.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg></button>
+      <button class="icon-btn" type="button" aria-label="隐私：数据仅存本地" id="btnShield" title="本地隐私守护"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"></path><path d="M12 8.5l3 1.75v3.5L12 15.5l-3-1.75v-3.5z"></path></svg></button>
+      <a class="icon-btn pill-link" href="/?wb=1" title="切换到多面板管理工作台" aria-label="切换工作台"><span>工作台</span><i aria-hidden="true">↗</i></a>
+      <div class="menu-wrap"><button class="icon-btn" type="button" aria-label="菜单" aria-expanded="false" id="btnMenu" title="更多设置与皮肤"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h11M4 17h16"></path></svg></button>
+        <div class="menu-pop" id="menuPop" hidden>
+          <button type="button" id="btnMobPanels" aria-pressed="false">数据看板<b>已收起</b></button>
+          <button type="button" id="btnVoice" aria-pressed="true">语音播报<b>开</b></button>
+          <a class="menu-link" href="/?wb=1">管理工作台<b>↗</b></a>
+          <a class="menu-link" href="/logout">退出登录<b>↗</b></a>
+        </div></div>
+    </div>
+  </header>
+
+  <div class="body">
+    <aside class="col left">
+      <section class="panel" id="pAgents" aria-label="Agent 调度">
+        <h2><span class="pip"></span>Agent 调度<small class="en-cap">AGENT ORCHESTRATION</small><span class="card-arr" aria-hidden="true">↗</span></h2>
+        <div class="agents" id="agents"></div>
+      </section>
+      <section class="panel" id="pReport" aria-label="工作汇报">
+        <h2><span class="pip"></span>工作汇报<small class="en-cap">DAILY PROGRESS</small><span class="plus" aria-hidden="true"></span><span class="card-arr" aria-hidden="true">↗</span></h2>
+        <div class="report-top">
+          <div class="gauge"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="36" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6.5"></circle><circle id="gaugeArc" cx="42" cy="42" r="36" fill="none" stroke="#D9DF6C" stroke-width="6.5" stroke-dasharray="226.2" stroke-dashoffset="226.2" stroke-linecap="round" style="transition:stroke-dashoffset 1.2s cubic-bezier(.2,.7,.2,1)"></circle></svg><b><span id="gaugeNum">0</span><small>%</small></b></div>
+          <div class="done"><span><b id="doneNum">0</b> / <span id="totalNum">0</span><em>任务已完成</em></span><div class="segs" id="segs"></div></div>
+        </div>
+        <ul class="tasks" id="tasks"></ul>
+      </section>
+      <section class="panel" id="pWave" aria-label="活动波形">
+        <div class="wave-head">
+          <h2><span class="pip"></span>实时遥测<small class="en-cap">ACTIVITY</small></h2>
+          <div class="wave-tabs" role="tablist" aria-label="波形来源">
+            <button role="tab" aria-selected="false" data-w="0">AGENT</button>
+            <button role="tab" aria-selected="true" data-w="1">SYSTEM</button>
+            <button role="tab" aria-selected="false" data-w="2">TOOL</button>
+            <button role="tab" aria-selected="false" data-w="3">HUMAN</button>
+          </div>
+        </div>
+        <div class="wave-well"><canvas id="wave"></canvas></div>
+        <div class="state-line"><i id="stateDot"></i><span id="stateText">待命中</span></div>
+      </section>
+    </aside>
+
+    <div class="core-hit" aria-hidden="true"><span class="xh tl"></span><span class="xh tr"></span><span class="xh bl"></span><span class="xh br"></span><div class="coords">SOMAATMOS · VM202 LOCAL HUB<br>N 23.1291° · E 113.2644°</div></div>
+
+    <aside class="col right">
+      <section class="panel panel-glow" id="pWeather" aria-label="天气与出行">
+        <h2><span class="pip"></span>环境与中枢<small class="en-cap">ENVIRONMENT &amp; HUB</small><span class="card-arr" aria-hidden="true">↗</span></h2>
+        <div class="wx">
+          <div class="wx-now"><div class="wx-big"><b>--<span class="deg">°C</span></b><svg viewBox="0 0 24 24" fill="none" stroke-width="1.3" aria-hidden="true"><circle cx="15.5" cy="8" r="3.2" stroke="#E8D48B"></circle><path d="M15.5 2.5v1.2M20.5 8h1.2M19 4.5l.9-.9" stroke="#E8D48B"></path><path d="M6 19.5h10a3.8 3.8 0 0 0 0-7.6 5.2 5.2 0 0 0-10 1.6A3 3 0 0 0 6 19.5z" stroke="currentColor" fill="rgba(255,255,255,.14)"></path></svg></div><span>同步气象…</span><span class="meta"><span>实时定位</span><span>Open-Meteo</span></span></div>
+          <div class="wx-days">
+            <div>今天<svg viewBox="0 0 24 24" fill="rgba(255,255,255,.14)" stroke="currentColor" stroke-width="1.4"><path d="M7 18h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 18z"></path></svg><b>--°/--°</b></div>
+            <div>明天<svg viewBox="0 0 24 24" fill="none" stroke-width="1.4"><circle cx="15" cy="8" r="3" stroke="#E8D48B" fill="rgba(232,212,139,.25)"></circle><path d="M6 19h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.5 1.4A2.9 2.9 0 0 0 6 19z" stroke="currentColor" fill="rgba(255,255,255,.14)"></path></svg><b>--°/--°</b></div>
+            <div id="d3">后天<svg viewBox="0 0 24 24" fill="none" stroke="#E8D48B" stroke-width="1.4"><circle cx="12" cy="12" r="4" fill="rgba(232,212,139,.25)"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"></path></svg><b>--°/--°</b></div>
+          </div>
+        </div>
+        <div class="trip">
+          <span class="trip-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none" stroke="rgb(var(--sk-pri))" stroke-width="1.6"></circle><circle cx="12" cy="12" r="3" fill="rgb(var(--sk-pri))"></circle></svg></span>
+          <div><b>VM202 全栈中枢在线</b><span>15/15 端口就绪<em></em>本地直连</span></div>
+          <div class="eta"><span>唤醒链路</span><b id="eta">LOCAL</b></div>
+        </div>
+        <div class="route-well"><canvas id="route" aria-label="通勤路线示意"></canvas></div>
+      </section>
+      <section class="panel" id="pSched" aria-label="今日安排">
+        <h2><span class="pip"></span>今日安排<small class="en-cap">SCHEDULE &amp; TODO</small><span class="card-arr" aria-hidden="true">↗</span></h2>
+        <ul class="sched" id="sched"></ul>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="bottom">
+    <div class="left-foot">
+      <div class="sig"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="10.5" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2.4"></circle><circle cx="13" cy="13" r="6" fill="none" stroke="rgba(255,255,255,.16)"></circle><path d="M13 2.5a10.5 10.5 0 0 1 10.5 10.5" fill="none" stroke="rgb(var(--sk-pri))" stroke-width="2.4" stroke-linecap="round" style="transform-origin:13px 13px;animation:spin 3.6s linear infinite"></path></svg><i class="vsep"></i><span>让复杂的生活，变得简单一点。</span></div>
+    </div>
+    <div class="command">
+      <div class="timeline" aria-hidden="true"><span class="seg"></span><span class="mk"></span><button class="knob" type="button" id="knob" aria-label="和贾维斯对话"></button></div>
+      <div class="talk-ui">
+        <div class="subtitle" id="subtitle" aria-live="polite"></div>
+        <div class="chips" id="chips"></div>
+        <form class="bar-in" id="form" autocomplete="off">
+          <label for="cmd" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">对贾维斯说</label>
+          <div class="bar-top">
+            <input id="cmd" type="text" placeholder="说「贾维斯」，或在这里打字">
+          </div>
+          <div class="bar-tools">
+            <div class="bar-left">
+              <button class="bar-tool-ic" type="button" id="barPlus" title="打开大脑工作台（可粘贴截图或执行复杂任务）" aria-label="打开大脑工作台"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg></button>
+              <button class="bar-tool-doc" type="button" id="barMem" title="打开长期记忆卡片" aria-label="长期记忆卡片"><svg viewBox="0 0 20 20" fill="none"><path d="M5.5 3.2h5.8l3.5 3.5v9.6a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 16.3V4.7a1.5 1.5 0 0 1 1.5-1.5z" fill="currentColor" opacity=".32"></path><path d="M11.2 3.2v3.2c0 .4.3.7.7.7h3.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path><circle cx="13.8" cy="14.6" r="2.2" fill="currentColor" opacity=".72"></circle></svg></button>
+              <button class="bar-mode-pill" type="button" id="barMode" title="切换语音自动播报 / 显示 10 秒唤醒倒计时"><span id="barModeLabel">Auto</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.8L10.2 8 6 12.2"></path></svg></button>
+              <button class="bar-mode-pill bar-vp-pill" type="button" id="barVoiceprint" title="录入或管理主人专属声线（唤醒词：贾维斯）"><span id="barVpLabel">声线</span></button>
+            </div>
+            <span class="kbd">SPACE</span>
+            <button class="mic" type="button" id="mic" aria-label="开始说话"><svg viewBox="0 0 24 24" fill="none"><rect x="9.1" y="3.1" width="5.8" height="10.8" rx="2.9" fill="currentColor"></rect><path d="M5.7 10.8a6.3 6.3 0 0 0 12.6 0M12 17.1v3.4M9.3 20.5h5.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="meters-wrap">
+      <div class="meters"><div class="meters" id="meters"></div><div class="globe" aria-hidden="true"><i></i><i></i><i></i><b></b></div></div>
+      <a class="demo-tag" href="/" style="color:inherit;text-decoration:none" title="切换到多面板管理工作台">ATLAS 现役内核 · 切换工作台 ↗</a>
+    </div>
+  </footer>
+</div>
+
+<div id="statsHolo" hidden aria-live="polite" title="点击收起">
+  <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+  <div class="sh-top"><span class="pip"></span>CREATOR REPORT · 作品数据<span class="when" id="shWhen"></span></div>
+  <div class="sh-cap" id="shCap"></div>
+  <div class="sh-hero">
+    <div class="big"><b id="shPlays">0</b><span>播放量</span></div>
+    <div class="fans"><b id="shFans">+0</b><span>涨粉</span></div>
+    <div class="boost" id="shBoostBox"><b id="shBoost">0</b><span>平台扶持流量</span></div>
+  </div>
+  <div class="sh-grid" id="shGrid"></div>
+  <div class="sh-bars" id="shBars"></div>
+  <div class="sh-foot"><span>来源：桌面截图 · 本机识别</span><span id="shRatio"></span></div>
+</div>
+<script type="importmap">
+{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
+</script>
+<script type="module" src="js/boot.js?v=soma20"></script>
+
+</body></html>

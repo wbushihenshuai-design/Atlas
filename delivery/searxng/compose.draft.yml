@@ -1,0 +1,64 @@
+# Non-production draft only. Do not use docker compose up from WS8 automation.
+# Require explicitly approved image tags/digests through a local 0600 env file.
+name: atlas-searxng-draft
+
+services:
+  searxng:
+    image: ${SEARXNG_IMAGE:?set-an-approved-image-tag-or-digest}
+    restart: "no"
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set-a-random-local-secret}
+      SEARXNG_BASE_URL: http://127.0.0.1:8888/
+      HTTP_PROXY: ${SEARXNG_OUTBOUND_HTTP_PROXY:-}
+      HTTPS_PROXY: ${SEARXNG_OUTBOUND_HTTPS_PROXY:-}
+      NO_PROXY: 127.0.0.1,localhost,searxng-redis
+      http_proxy: ${SEARXNG_OUTBOUND_HTTP_PROXY:-}
+      https_proxy: ${SEARXNG_OUTBOUND_HTTPS_PROXY:-}
+      no_proxy: 127.0.0.1,localhost,searxng-redis
+    ports:
+      - "127.0.0.1:8889:8080"
+    volumes:
+      - "./settings.yml.draft:/etc/searxng/settings.yml:ro"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+      - /var/cache/searxng:size=64m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 0.50
+    pids_limit: 128
+    networks:
+      - egress
+      - limiter-backend
+    depends_on:
+      - searxng-redis
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  searxng-redis:
+    image: ${SEARXNG_REDIS_IMAGE:?set-an-approved-image-tag-or-digest}
+    restart: "no"
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    read_only: true
+    tmpfs:
+      - /data:size=64m,noexec,nosuid
+      - /tmp:size=16m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 96m
+    cpus: 0.20
+    pids_limit: 64
+    networks:
+      - limiter-backend
+    # No ports: reachable only by SearXNG on the internal limiter network.
+
+networks:
+  egress:
+  limiter-backend:
+    internal: true

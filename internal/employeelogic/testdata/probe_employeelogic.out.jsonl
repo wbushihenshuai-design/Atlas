@@ -1,0 +1,185 @@
+{"case": "python", "out": {"version": "3.12.10", "platform": "win32", "os_name": "nt"}}
+{"case": "constants", "out": {"KINDS": ["view", "work", "review"], "ROLE_KIND": {"scout": "view", "analyst": "view", "worker": "work", "reviewer": "review", "monitor": "view"}, "FIXED_ROLES": ["scout", "analyst", "worker", "reviewer", "monitor"], "TERMINAL_STATES": ["cancelled", "failed", "succeeded"], "ACTIVE_STATES": ["queued", "running", "waiting_approval"], "APPROVAL_STRICTNESS": {"default": 0, "always": 1, "reject_required": 2}, "CARD_FIELDS": ["avatar", "parallel", "commands", "check"], "DEFAULT_PARALLEL": 5, "MAX_MCP": 3, "CHECK_STATES": ["passed", "failed", "timeout", "stopped", "error"], "OUTPUT_TAIL_LINES": 40, "REPLAY_WINDOW_SECONDS": 3600, "REPLAY_CAPACITY": 10000}}
+{"case": "parse_dt[2023-11-14T22:13:20Z]", "out": {"ok": true, "value": "2023-11-14T22:13:20+00:00"}}
+{"case": "parse_dt[2023-11-14T22:13:20+00:00]", "out": {"ok": true, "value": "2023-11-14T22:13:20+00:00"}}
+{"case": "parse_dt[2023-11-14T22:13:20+05:30]", "out": {"ok": true, "value": "2023-11-14T16:43:20+00:00"}}
+{"case": "parse_dt[2023-11-14T22:13:20]", "out": {"ok": false, "kind": "ValueError", "message": "deadline_at must include an explicit timezone"}}
+{"case": "parse_dt[2023-11-14]", "out": {"ok": false, "kind": "ValueError", "message": "deadline_at must include an explicit timezone"}}
+{"case": "parse_dt[20231114T221320Z]", "out": {"ok": true, "value": "2023-11-14T22:13:20+00:00"}}
+{"case": "parse_dt[2023-11-14T22:13:20.123456789Z]", "out": {"ok": true, "value": "2023-11-14T22:13:20.123456+00:00"}}
+{"case": "parse_dt[bad]", "out": {"ok": false, "kind": "ValueError", "message": "Invalid isoformat string: 'bad'"}}
+{"case": "iso_time[1700000000.0]", "out": "2023-11-14T22:13:20Z"}
+{"case": "iso_time[0]", "out": "1970-01-01T00:00:00Z"}
+{"case": "iso_time[1700000000.5]", "out": "2023-11-14T22:13:20.500000Z"}
+{"case": "iso_time[1700000000.123456]", "out": "2023-11-14T22:13:20.123456Z"}
+{"case": "iso_time[-1]", "out": "1969-12-31T23:59:59Z"}
+{"case": "budget[default]", "out": {"ok": true, "value": {"deadline_at": "2023-11-14T22:13:20Z", "max_elapsed_ms": 60000, "max_steps": 6, "max_tool_calls": 20, "max_input_tokens": 100000, "max_output_tokens": 16000, "max_cost_microusd": null}}}
+{"case": "budget[{'max_elapsed_ms': 999}]", "out": {"ok": false, "kind": "ValueError", "message": "invalid max_elapsed_ms"}}
+{"case": "budget[{'max_elapsed_ms': 1000}]", "out": {"ok": true, "value": {"deadline_at": "2023-11-14T22:13:20Z", "max_elapsed_ms": 1000, "max_steps": 6, "max_tool_calls": 20, "max_input_tokens": 100000, "max_output_tokens": 16000, "max_cost_microusd": null}}}
+{"case": "budget[{'max_elapsed_ms': 0}]", "out": {"ok": false, "kind": "ValueError", "message": "invalid max_elapsed_ms"}}
+{"case": "budget[{'max_steps': 0}]", "out": {"ok": false, "kind": "ValueError", "message": "max_steps must be positive"}}
+{"case": "budget[{'max_steps': -1}]", "out": {"ok": false, "kind": "ValueError", "message": "invalid max_steps"}}
+{"case": "budget[{'max_steps': 1}]", "out": {"ok": true, "value": {"deadline_at": "2023-11-14T22:13:20Z", "max_elapsed_ms": 60000, "max_steps": 1, "max_tool_calls": 20, "max_input_tokens": 100000, "max_output_tokens": 16000, "max_cost_microusd": null}}}
+{"case": "budget[{'max_tool_calls': 0}]", "out": {"ok": true, "value": {"deadline_at": "2023-11-14T22:13:20Z", "max_elapsed_ms": 60000, "max_steps": 6, "max_tool_calls": 0, "max_input_tokens": 100000, "max_output_tokens": 16000, "max_cost_microusd": null}}}
+{"case": "budget[{'max_input_tokens': 0}]", "out": {"ok": false, "kind": "ValueError", "message": "max_input_tokens must be positive"}}
+{"case": "budget[{'max_input_tokens': -1}]", "out": {"ok": false, "kind": "ValueError", "message": "invalid max_input_tokens"}}
+{"case": "budget[{'max_input_tokens': None}]", "out": {"ok": true, "value": {"deadline_at": "2023-11-14T22:13:20Z", "max_elapsed_ms": 60000, "max_steps": 6, "max_tool_calls": 20, "max_input_tokens": null, "max_output_tokens": 16000, "max_cost_microusd": null}}}
+{"case": "budget[{'max_output_tokens': 0}]", "out": {"ok": false, "kind": "ValueError", "message": "max_output_tokens must be positive"}}
+{"case": "budget[{'max_output_tokens': None}]", "out": {"ok": true, "value": {"deadline_at": "2023-11-14T22:13:20Z", "max_elapsed_ms": 60000, "max_steps": 6, "max_tool_calls": 20, "max_input_tokens": 100000, "max_output_tokens": null, "max_cost_microusd": null}}}
+{"case": "budget[{'deadline_at': 'bad'}]", "out": {"ok": false, "kind": "ValueError", "message": "Invalid isoformat string: 'bad'"}}
+{"case": "budget[{'deadline_at': '2023-11-14T22:13:20'}]", "out": {"ok": false, "kind": "ValueError", "message": "deadline_at must include an explicit timezone"}}
+{"case": "budget[{'max_cost_microusd': 5}]", "out": {"ok": true, "value": {"deadline_at": "2023-11-14T22:13:20Z", "max_elapsed_ms": 60000, "max_steps": 6, "max_tool_calls": 20, "max_input_tokens": 100000, "max_output_tokens": 16000, "max_cost_microusd": 5}}}
+{"case": "budget.effective[far]", "out": {"ok": true, "value": {"deadline_at": "2023-11-14T22:14:20Z", "max_elapsed_ms": 60000, "max_steps": 6, "max_tool_calls": 20, "max_input_tokens": 100000, "max_output_tokens": 16000, "max_cost_microusd": null}}}
+{"case": "budget.effective[parent]", "out": {"ok": true, "value": {"deadline_at": "2023-11-14T22:13:50Z", "max_elapsed_ms": 60000, "max_steps": 6, "max_tool_calls": 20, "max_input_tokens": 100000, "max_output_tokens": 16000, "max_cost_microusd": null}}}
+{"case": "budget.effective[passed]", "out": {"ok": false, "kind": "EmployeeError", "code": "BUDGET_EXCEEDED", "message": "deadline has already passed"}}
+{"case": "budget.to_dict", "out": {"deadline_at": "2023-11-14T22:13:20Z", "max_elapsed_ms": 60000, "max_steps": 6, "max_tool_calls": 20, "max_input_tokens": 100000, "max_output_tokens": 16000, "max_cost_microusd": null}}
+{"case": "policy[default]", "out": {"ok": true, "value": {"max_depth": 2, "max_concurrency": 4}}}
+{"case": "policy[0depth]", "out": {"ok": false, "kind": "ValueError", "message": "max_depth and max_concurrency must be positive"}}
+{"case": "policy[0conc]", "out": {"ok": false, "kind": "ValueError", "message": "max_depth and max_concurrency must be positive"}}
+{"case": "child[default]", "out": {"ok": true}}
+{"case": "child[empty-msgs]", "out": {"ok": false, "kind": "ValueError", "message": "messages must contain role and content"}}
+{"case": "child[no-role]", "out": {"ok": false, "kind": "ValueError", "message": "messages must contain role and content"}}
+{"case": "child[no-content]", "out": {"ok": false, "kind": "ValueError", "message": "messages must contain role and content"}}
+{"case": "child[bad-policy]", "out": {"ok": false, "kind": "ValueError", "message": "unknown approval_policy"}}
+{"case": "card[default]", "out": {"ok": true, "value": {"employee_id": "e1", "name": "N", "role": "worker", "skills": [], "model_ref": "m", "status": "active", "current_run_id": null, "experience_summary": "", "created_at": 0, "updated_at": 0, "kind": "work", "avatar": null, "parallel": null, "commands_enabled": false, "check_enabled": false, "custom": true, "mcp": []}}}
+{"case": "card[{'kind': 'nope'}]", "out": {"ok": false, "kind": "ValueError", "message": "kind must be one of ('view', 'work', 'review')"}}
+{"case": "card[{'kind': 'view'}]", "out": {"ok": true, "value": {"employee_id": "e1", "name": "N", "role": "worker", "skills": [], "model_ref": "m", "status": "active", "current_run_id": null, "experience_summary": "", "created_at": 0, "updated_at": 0, "kind": "view", "avatar": null, "parallel": null, "commands_enabled": false, "check_enabled": false, "custom": true, "mcp": []}}}
+{"case": "card[{'parallel': 0}]", "out": {"ok": false, "kind": "ValueError", "message": "parallel must be an integer in 1..10 or null (default 5)"}}
+{"case": "card[{'parallel': 11}]", "out": {"ok": false, "kind": "ValueError", "message": "parallel must be an integer in 1..10 or null (default 5)"}}
+{"case": "card[{'parallel': True}]", "out": {"ok": false, "kind": "ValueError", "message": "parallel must be an integer in 1..10 or null (default 5)"}}
+{"case": "card[{'parallel': 5}]", "out": {"ok": true, "value": {"employee_id": "e1", "name": "N", "role": "worker", "skills": [], "model_ref": "m", "status": "active", "current_run_id": null, "experience_summary": "", "created_at": 0, "updated_at": 0, "kind": "work", "avatar": null, "parallel": 5, "commands_enabled": false, "check_enabled": false, "custom": true, "mcp": []}}}
+{"case": "card[{'parallel': None}]", "out": {"ok": true, "value": {"employee_id": "e1", "name": "N", "role": "worker", "skills": [], "model_ref": "m", "status": "active", "current_run_id": null, "experience_summary": "", "created_at": 0, "updated_at": 0, "kind": "work", "avatar": null, "parallel": null, "commands_enabled": false, "check_enabled": false, "custom": true, "mcp": []}}}
+{"case": "card[{'commands_enabled': True, 'kind': 'view'}]", "out": {"ok": false, "kind": "ValueError", "message": "commands can only be enabled for work/review kind employees"}}
+{"case": "card[{'commands_enabled': True, 'kind': 'work'}]", "out": {"ok": true, "value": {"employee_id": "e1", "name": "N", "role": "worker", "skills": [], "model_ref": "m", "status": "active", "current_run_id": null, "experience_summary": "", "created_at": 0, "updated_at": 0, "kind": "work", "avatar": null, "parallel": null, "commands_enabled": true, "check_enabled": false, "custom": true, "mcp": []}}}
+{"case": "card[{'check_enabled': True, 'kind': 'review'}]", "out": {"ok": false, "kind": "ValueError", "message": "check can only be enabled for view/work kind employees"}}
+{"case": "card[{'check_enabled': True, 'kind': 'view'}]", "out": {"ok": true, "value": {"employee_id": "e1", "name": "N", "role": "worker", "skills": [], "model_ref": "m", "status": "active", "current_run_id": null, "experience_summary": "", "created_at": 0, "updated_at": 0, "kind": "view", "avatar": null, "parallel": null, "commands_enabled": false, "check_enabled": true, "custom": true, "mcp": []}}}
+{"case": "card[{'mcp': ('a', 'b', 'c', 'd')}]", "out": {"ok": false, "kind": "ValueError", "message": "at most 3 MCP servers per employee"}}
+{"case": "card.effective_parallel[None]", "out": 5}
+{"case": "card.effective_parallel[7]", "out": 7}
+{"case": "card.to_dict", "out": {"employee_id": "e1", "name": "N", "role": "worker", "skills": ["s1"], "model_ref": "m", "status": "active", "current_run_id": null, "experience_summary": "", "created_at": 0, "updated_at": 0, "kind": "view", "avatar": null, "parallel": 3, "commands_enabled": false, "check_enabled": false, "custom": true, "mcp": ["a"]}}
+{"case": "patch[work,{'parallel': 5}]", "out": {"ok": true, "value": {"parallel": 5}}}
+{"case": "patch[view,{'commands': True}]", "out": {"ok": false, "kind": "EmployeeError", "code": "CARD_FIELD_FORBIDDEN", "message": "commands can only be enabled for work/review kind employees"}}
+{"case": "patch[work,{'commands': True}]", "out": {"ok": true, "value": {"commands_enabled": 1}}}
+{"case": "patch[review,{'check': True}]", "out": {"ok": false, "kind": "EmployeeError", "code": "CARD_FIELD_FORBIDDEN", "message": "check can only be enabled for view/work kind employees"}}
+{"case": "patch[view,{'check': True}]", "out": {"ok": true, "value": {"check_enabled": 1}}}
+{"case": "patch[nope,{}]", "out": {"ok": false, "kind": "EmployeeError", "code": "VALIDATION_FAILED", "message": "kind must be one of ('view', 'work', 'review')"}}
+{"case": "patch[work,{'bogus': 1}]", "out": {"ok": false, "kind": "EmployeeError", "code": "VALIDATION_FAILED", "message": "card API only accepts ('avatar', 'parallel', 'commands', 'check'); got ['bogus']"}}
+{"case": "patch[work,{'avatar': 5}]", "out": {"ok": false, "kind": "EmployeeError", "code": "VALIDATION_FAILED", "message": "avatar must be a string or null"}}
+{"case": "patch[work,{'avatar': None}]", "out": {"ok": true, "value": {"avatar": null}}}
+{"case": "patch[work,{'parallel': True}]", "out": {"ok": false, "kind": "EmployeeError", "code": "VALIDATION_FAILED", "message": "parallel must be an integer in 1..10 or null (default 5)"}}
+{"case": "patch[work,{'parallel': 0}]", "out": {"ok": false, "kind": "EmployeeError", "code": "VALIDATION_FAILED", "message": "parallel must be an integer in 1..10 or null (default 5)"}}
+{"case": "patch[work,{'commands': 1}]", "out": {"ok": false, "kind": "EmployeeError", "code": "VALIDATION_FAILED", "message": "commands must be a boolean"}}
+{"case": "patch[work,{'check': 'yes'}]", "out": {"ok": false, "kind": "EmployeeError", "code": "VALIDATION_FAILED", "message": "check must be a boolean"}}
+{"case": "patch[work,{'avatar': 'x', 'parallel': 2, 'commands': True, 'check': False}]", "out": {"ok": true, "value": {"avatar": "x", "parallel": 2, "commands_enabled": 1, "check_enabled": 0}}}
+{"case": "mcp[None]", "out": {"ok": true, "value": []}}
+{"case": "mcp[solo]", "out": {"ok": true, "value": ["solo"]}}
+{"case": "mcp[['a', ' b ', 'a', 'bad name', 'c_d', '9x', '_bad', '']]", "out": {"ok": false, "kind": "EmployeeError", "code": "VALIDATION_FAILED", "message": "at most 3 MCP servers per employee"}}
+{"case": "mcp[['a', 'b', 'c', 'd']]", "out": {"ok": false, "kind": "EmployeeError", "code": "VALIDATION_FAILED", "message": "at most 3 MCP servers per employee"}}
+{"case": "mcp[5]", "out": {"ok": false, "kind": "TypeError", "message": "'int' object is not iterable"}}
+{"case": "dispatch_mcp[ok]", "out": {"ok": true, "value": ["a"]}}
+{"case": "dispatch_mcp[outside]", "out": {"ok": false, "kind": "EmployeeError", "code": "MCP_NOT_ALLOCATED", "message": "mcp servers not allocated to this employee: ['z']"}}
+{"case": "cmd_perm[{'commands_enabled': True, 'kind': 'work'},False]", "out": {"ok": true, "value": null}}
+{"case": "cmd_perm[{'commands_enabled': True, 'kind': 'view'},False]", "out": {"ok": false, "kind": "EmployeeError", "code": "COMMANDS_FORBIDDEN", "message": "[错误] 这件活不能跑命令（只有员工卡上开了「能跑命令」、干活型或核对型的活才能跑）。要跑的写进交回结果，交给主管。"}}
+{"case": "cmd_perm[{'commands_enabled': False, 'kind': 'work'},False]", "out": {"ok": false, "kind": "EmployeeError", "code": "COMMANDS_FORBIDDEN", "message": "[错误] 这件活不能跑命令（只有员工卡上开了「能跑命令」、干活型或核对型的活才能跑）。要跑的写进交回结果，交给主管。"}}
+{"case": "cmd_perm[{'commands_enabled': True, 'kind': 'work'},True]", "out": {"ok": false, "kind": "EmployeeError", "code": "COMMANDS_FORBIDDEN", "message": "[错误] 这件活不能跑命令（只有员工卡上开了「能跑命令」、干活型或核对型的活才能跑）。要跑的写进交回结果，交给主管。"}}
+{"case": "master_name[None]", "out": "用户"}
+{"case": "master_name[blank]", "out": "用户"}
+{"case": "master_name[set]", "out": "老板"}
+{"case": "resolve[task-str]", "out": {"ok": true, "value": ["pytest", "-q"]}}
+{"case": "resolve[task-list]", "out": {"ok": true, "value": ["pytest", "-q"]}}
+{"case": "resolve[handback]", "out": {"ok": true, "value": ["echo", "hi"]}}
+{"case": "resolve[task-blank]", "out": {"ok": true, "value": ["echo", "hi"]}}
+{"case": "resolve[none]", "out": {"ok": true, "value": null}}
+{"case": "resolve[task-empty-list]", "out": {"ok": true, "value": ["echo", "hi"]}}
+{"case": "split['pytest -q',True]", "out": {"ok": true, "value": ["pytest", "-q"]}}
+{"case": "split['pytest -q',False]", "out": {"ok": true, "value": ["pytest", "-q"]}}
+{"case": "split['echo \"hello world\"',True]", "out": {"ok": true, "value": ["echo", "hello world"]}}
+{"case": "split['echo \"hello world\"',False]", "out": {"ok": true, "value": ["echo", "\"hello world\""]}}
+{"case": "split[\"echo 'hi'\",True]", "out": {"ok": true, "value": ["echo", "hi"]}}
+{"case": "split[\"echo 'hi'\",False]", "out": {"ok": true, "value": ["echo", "'hi'"]}}
+{"case": "split['a b\\\\ c',True]", "out": {"ok": true, "value": ["a", "b c"]}}
+{"case": "split['a b\\\\ c',False]", "out": {"ok": true, "value": ["a", "b\\", "c"]}}
+{"case": "split['x \"unclosed',True]", "out": {"ok": false, "kind": "ValueError", "message": "No closing quotation"}}
+{"case": "split['x \"unclosed',False]", "out": {"ok": false, "kind": "ValueError", "message": "No closing quotation"}}
+{"case": "split['  ',True]", "out": {"ok": true, "value": []}}
+{"case": "split['  ',False]", "out": {"ok": true, "value": []}}
+{"case": "split['a#b',True]", "out": {"ok": true, "value": ["a#b"]}}
+{"case": "split['a#b',False]", "out": {"ok": true, "value": ["a#b"]}}
+{"case": "split['écho café',True]", "out": {"ok": true, "value": ["écho", "café"]}}
+{"case": "split['écho café',False]", "out": {"ok": true, "value": ["écho", "café"]}}
+{"case": "run_check", "out": {"passed": {"state": "passed", "returncode": 0, "output_tail": "line1\nline2\nline3", "summary": "测试通过（returncode=0，输出3行）。"}, "failed": {"state": "failed", "returncode": 1, "output_tail": "line1\nline2\nline3", "summary": "测试没过（returncode=1，输出3行）。"}, "error": {"state": "error", "returncode": null, "output_tail": "", "summary": "测试命令没起来：FileNotFoundError"}, "timeout": {"state": "timeout", "returncode": 0, "output_tail": "line1\nline2\nline3", "summary": "测试超时被停（0s，输出3行）。"}, "stopped": {"state": "stopped", "returncode": 0, "output_tail": "line1\nline2\nline3", "summary": "测试按请求停下（输出3行）。"}, "empty-argv": {"kind": "ValueError", "message": "run_check needs a command from the task/worker; the system does not guess one"}}}
+{"case": "tail['a\\nb\\rc\\r\\nd\\x0be\\x0cf']", "out": {"lines": 12, "tail": "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl"}}
+{"case": "tail['']", "out": {"lines": 0, "tail": ""}}
+{"case": "tail['a\\n']", "out": {"lines": 1, "tail": "a"}}
+{"case": "tail['0\\n1\\n2\\n3\\n4\\n5\\n']", "out": {"lines": 50, "tail": "10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49"}}
+{"case": "g[0.25]", "out": "0.25"}
+{"case": "g[1]", "out": "1"}
+{"case": "g[2.5]", "out": "2.5"}
+{"case": "g[30]", "out": "30"}
+{"case": "g[20000]", "out": "20000"}
+{"case": "g[1e-07]", "out": "1e-07"}
+{"case": "g[1234567]", "out": "1.23457e+06"}
+{"case": "g[0.0001]", "out": "0.0001"}
+{"case": "g[100000]", "out": "100000"}
+{"case": "g[1000000]", "out": "1e+06"}
+{"case": "g[123456.789]", "out": "123457"}
+{"case": "g[0.0]", "out": "0"}
+{"case": "g[1e+20]", "out": "1e+20"}
+{"case": "g[999999.5]", "out": "1e+06"}
+{"case": "repo.create_employee[bad-status]", "out": {"ok": false, "kind": "ValueError", "message": "invalid employee status"}}
+{"case": "repo.set_status[bad]", "out": {"ok": false, "kind": "ValueError", "message": "invalid employee status"}}
+{"case": "repo.set_status[ok]", "out": {"ok": true, "value": "paused"}}
+{"case": "repo.remove[non-custom]", "out": {"ok": false, "kind": "EmployeeError", "code": "EMPLOYEE_NOT_REMOVABLE", "message": "only custom employees can be removed"}}
+{"case": "repo.remove[custom]", "out": {"ok": true, "value": true}}
+{"case": "repo.get[removed]", "out": {"ok": false, "kind": "EmployeeError", "code": "EMPLOYEE_NOT_FOUND", "message": "unknown employee_id: worker"}}
+{"case": "repo.get[removed-include]", "out": {"ok": true, "value": "worker"}}
+{"case": "child[cost-budget]", "out": {"ok": false, "kind": "EmployeeError", "code": "BUDGET_EXCEEDED", "message": "cost budget requires a priced model deployment policy"}}
+{"case": "child[ok]", "out": {"ok": true, "value": {"depth": 1, "scopes": ["read", "write"], "allowed_tools": ["t1", "t2"], "approval_policy": "default", "workspace_id": "ws_00000000-0000-7000-8000-000000000000"}}}
+{"case": "child[parent-terminal]", "out": {"ok": false, "kind": "EmployeeError", "code": "PARENT_NOT_ACTIVE", "message": "a terminal or cancelling parent cannot create children"}}
+{"case": "child[emp-paused]", "out": {"ok": false, "kind": "EmployeeError", "code": "EMPLOYEE_NOT_ACTIVE", "message": "employee is paused"}}
+{"case": "child[ws-mismatch]", "out": {"ok": false, "kind": "EmployeeError", "code": "PERMISSION_DENIED", "message": "child workspace must equal parent workspace"}}
+{"case": "child[looser]", "out": {"ok": false, "kind": "EmployeeError", "code": "PERMISSION_DENIED", "message": "child approval policy cannot be looser than parent"}}
+{"case": "child[depth-exceeded]", "out": {"ok": false, "kind": "EmployeeError", "code": "BUDGET_EXCEEDED", "message": "maximum child depth 2 exceeded"}}
+{"case": "child[reservation]", "out": {"ok": false, "kind": "EmployeeError", "code": "BUDGET_EXCEEDED", "message": "parent max_steps has 2 left, requested 8"}}
+{"case": "child[reservation-msg]", "out": {"ok": false, "kind": "EmployeeError", "code": "BUDGET_EXCEEDED", "message": "parent max_steps has 2 left, requested 8"}}
+{"case": "mark_root_running[queued]", "out": true}
+{"case": "mark_root_running[again]", "out": false}
+{"case": "mark_running[wrong-attempt]", "out": false}
+{"case": "mark_running[ok]", "out": true}
+{"case": "checkpoint[stale]", "out": {"ok": false, "kind": "EmployeeError", "code": "STALE_RUN_ATTEMPT", "message": "checkpoint rejected for stale or non-running attempt"}}
+{"case": "checkpoint[ok]", "out": {"ok": true, "value": null}}
+{"case": "consume[negative]", "out": {"ok": false, "kind": "ValueError", "message": "usage deltas must be non-negative"}}
+{"case": "consume[exceeded]", "out": {"ok": false, "kind": "EmployeeError", "code": "BUDGET_EXCEEDED", "message": "run_00000004 or ancestor run_00000004 exceeded max_steps"}}
+{"case": "consume[ok]", "out": {"ok": true, "value": null}}
+{"case": "succeed[wrong-attempt]", "out": false}
+{"case": "succeed[ok]", "out": true}
+{"case": "experience", "out": "Latest successful run run_00000004: line1 line2"}
+{"case": "succeed[again]", "out": false}
+{"case": "review[not-pending]", "out": {"ok": false, "kind": "EmployeeError", "code": "REVIEW_NOT_PENDING", "message": "only a waiting run can be reviewed"}}
+{"case": "review[approved]", "out": {"ok": true, "value": "succeeded"}}
+{"case": "review[rejected]", "out": {"ok": true, "value": {"state": "cancelled", "error_code": "REVIEW_REJECTED", "error_message": "no"}}}
+{"case": "cancel[ids]", "out": ["run_00000001", "run_00000004"]}
+{"case": "cancel[child-state]", "out": "cancelled"}
+{"case": "cancel[terminal]", "out": {"ok": true, "value": ["run_00000004"]}}
+{"case": "retry[ok-attempt]", "out": {"ok": true, "value": 2}}
+{"case": "retry[not-retryable]", "out": {"ok": false, "kind": "EmployeeError", "code": "RUN_NOT_RETRYABLE", "message": "cannot retry running"}}
+{"case": "retry[pending-tool]", "out": {"ok": false, "kind": "EmployeeError", "code": "TOOL_OUTCOME_UNKNOWN", "message": "a dispatched tool needs reconciliation before retry"}}
+{"case": "continue[timeout0]", "out": {"ok": false, "kind": "EmployeeError", "code": "CONTINUE_TIMEOUT_REQUIRED", "message": "Error: continue 要写 timeout_seconds（正整数秒）：从现在起再给多久；时限没有变。"}}
+{"case": "continue[root]", "out": {"ok": false, "kind": "EmployeeError", "code": "RUN_NOT_CONTINUABLE", "message": "cannot continue running"}}
+{"case": "continue[budget]", "out": {"max_steps": 1, "max_tool_calls": 2, "max_input_tokens": 90, "max_output_tokens": 80, "max_elapsed_ms": 5000}}
+{"case": "continue[attempt]", "out": 2}
+{"case": "continue[state]", "out": "queued"}
+{"case": "interrupt[ok]", "out": true}
+{"case": "interrupt[again]", "out": false}
+{"case": "interrupt[retryable]", "out": {"ok": true, "value": "queued"}}
+{"case": "prune[keep2]", "out": 4}
+{"case": "prune[keep-all]", "out": 0}
+{"case": "list_runs[order]", "out": ["run_00000001", "run_00000004", "run_00000006"]}
+{"case": "reminders", "out": ["run_00000004"]}
+{"case": "health", "out": {"ok": true, "schema_version": 2, "replay_window_seconds": 3600, "replay_capacity": 10000}}
+{"case": "child[finite-none]", "out": {"ok": false, "kind": "EmployeeError", "code": "BUDGET_EXCEEDED", "message": "child max_input_tokens must be finite under a finite parent budget"}}
+{"case": "continue[no-steps]", "out": {"ok": false, "kind": "EmployeeError", "code": "BUDGET_EXCEEDED", "message": "continued run has no step/tool budget left"}}
+{"case": "finish[cancel-guard]", "out": false}
+{"case": "finish[cancelled-ok]", "out": true}
+{"case": "cancel[succeeded-root]", "out": {"ok": false, "kind": "EmployeeError", "code": "RUN_NOT_CANCELLABLE", "message": "run is already succeeded"}}
+{"case": "consume[ancestor]", "out": {"ok": false, "kind": "EmployeeError", "code": "BUDGET_EXCEEDED", "message": "run_00000004 or ancestor run_00000001 exceeded max_steps"}}

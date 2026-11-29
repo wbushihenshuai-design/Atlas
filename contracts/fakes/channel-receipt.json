@@ -1,0 +1,8 @@
+{
+  "receipt_id": "rcpt_019b0000-0000-7000-8000-000000000011",
+  "message_id": "msg_019b0000-0000-7000-8000-000000000009",
+  "external_message_id": "fake-wecom-message-1",
+  "status": "accepted",
+  "occurred_at": "2026-11-20T12:00:00Z",
+  "error": null
+}

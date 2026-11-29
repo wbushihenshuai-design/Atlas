@@ -1,0 +1,118 @@
+C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+F....F                                                                   [100%]
+================================== FAILURES ===================================
+_ ApprovalRingTests.test_approve_retry_succeeds_terminal_and_registry_not_stuck _
+
+self = <run.test_approval_ring.ApprovalRingTests testMethod=test_approve_retry_succeeds_terminal_and_registry_not_stuck>
+
+    async def test_approve_retry_succeeds_terminal_and_registry_not_stuck(self):
+        await self.create()
+        # The ring reaches waiting_approval on the REAL registry.
+        await wait_event(self.app, RUN, "run.approval.required")
+        await wait_state(self.app, RUN, ("waiting_approval",))
+        record = self.service.registry.get(RUN)
+        self.assertEqual(record.state, RunState.WAITING_APPROVAL)
+        self.assertEqual(self.service.repository.get_run(RUN)["state"], "waiting_approval")
+        events = self.service.outbox.replay(RUN)
+        required = next(e for e in events if e["type"] == "run.approval.required")
+        self.assertEqual(required["payload"]["approval_id"], APR)
+        self.assertEqual(required["payload"]["name"], "read_file")
+    
+        # The user approves through the tools owner; projection carries 10 keys.
+        response = await self.approve()
+        self.assertEqual(response.status_code, 200)
+        projection = response.json()
+        self.assertEqual(projection["approved_by"], USR)
+        status_transport = httpx.ASGITransport(app=self.tools.asgi_app)
+        async with httpx.AsyncClient(transport=status_transport, base_url="http://tools", trust_env=False) as client:
+            projection = (await client.get(f"/api/v1/tool-approvals/{APR}")).json()
+        self.assertEqual(set(projection.keys()), {
+            "approval_id", "workspace_id", "action_sha256", "tool", "arguments",
+            "status", "created_at", "expires_at", "approved_by", "approved_at",
+        })
+    
+        # Automatic retry → final answer → SUCCEEDED terminal (the bug turned
+        # this into failed INTERNAL "run failed (ValueError)").
+        snapshot = await wait_state(self.app, RUN, ("succeeded", "failed"))
+>       self.assertEqual(snapshot["state"], "succeeded", json.dumps(snapshot.get("error"), ensure_ascii=False))
+E       AssertionError: 'failed' != 'succeeded'
+E       - failed
+E       + succeeded
+E        : {"code": "INTERNAL", "message": "run failed (ValueError)", "retryable": false, "request_id": "req_019b0000-0000-7000-8000-000000000001", "run_id": "run_019b0000-0000-7000-8000-000000000003", "details": {"stage": "run"}}
+
+tests\modules\run\test_approval_ring.py:121: AssertionError
+------------------------------ Captured log call ------------------------------
+WARNING  asyncio:base_events.py:1994 Executing <Task pending name='Task-2' coro=<ApprovalRingTests.test_approve_retry_succeeds_terminal_and_registry_not_stuck() running at D:\work\GOOGLE\atlas\tests\modules\run\test_approval_ring.py:95> wait_for=<Future pending cb=[Task.task_wakeup()] created at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:448> cb=[_run_until_complete_cb() at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:181] created at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py:100> took 0.109 seconds
+WARNING  asyncio:base_events.py:1994 Executing <Task pending name='Task-3' coro=<RunService._worker() running at D:\work\GOOGLE\atlas\services\run\service.py:279> wait_for=<Future pending cb=[Task.task_wakeup()] created at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:448> cb=[RunService._schedule_worker.<locals>.<lambda>() at D:\work\GOOGLE\atlas\services\run\service.py:231, RunRegistry.attach_task.<locals>.<lambda>() at D:\work\GOOGLE\atlas\services\run\registry.py:98] created at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\tasks.py:420> took 0.156 seconds
+WARNING  asyncio:base_events.py:1994 Executing <Task finished name='Task-3' coro=<RunService._worker() done, defined at D:\work\GOOGLE\atlas\services\run\service.py:233> result=None created at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\tasks.py:420> took 0.172 seconds
+______ ApprovalRingTests.test_second_run_tool_round_after_approval_ring _______
+
+self = <run.test_approval_ring.ApprovalRingTests testMethod=test_second_run_tool_round_after_approval_ring>
+
+    async def test_second_run_tool_round_after_approval_ring(self):
+        # Two sequential approval-gated tool calls in one run: the registry must
+        # return to RUNNING after each ring so the next WAITING_APPROVAL and the
+        # final SUCCEEDED transitions stay legal.
+        model = fake_model(rounds=[TOOL_ROUND, TOOL_ROUND, FINAL_ROUND])
+        tools = fake_tools(approval=True)
+        self.app = make_app(make_config(
+            self.tmp, model_url=model.url, tools_url=tools.url, memory_url=self.memory.url,
+            approval_poll_sec=0.02,
+        ))
+        self.service = self.app.state.run_service
+        spec = valid_run_spec()
+        spec["budget"]["max_tool_calls"] = 4
+        await acall(self.app, "POST", "/internal/v1/runs", json=spec, headers=create_headers(spec))
+        await wait_state(self.app, RUN, ("waiting_approval",))
+        await self.approve()
+        # Wait until the SECOND approval.required is issued (ring 2), then approve.
+        deadline = asyncio.get_event_loop().time() + 15
+        while asyncio.get_event_loop().time() < deadline:
+            required = [e for e in self.service.outbox.replay(RUN) if e["type"] == "run.approval.required"]
+            if len(required) >= 2:
+                break
+            await asyncio.sleep(0.02)
+>       self.assertGreaterEqual(len(required), 2)
+E       AssertionError: 1 not greater than or equal to 2
+
+tests\modules\run\test_approval_ring.py:230: AssertionError
+------------------------------ Captured log call ------------------------------
+WARNING  asyncio:base_events.py:1994 Executing <Task pending name='Task-32' coro=<ApprovalRingTests.test_second_run_tool_round_after_approval_ring() running at D:\work\GOOGLE\atlas\tests\modules\run\test_approval_ring.py:221> wait_for=<Future pending cb=[Task.task_wakeup()] created at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:448> cb=[_run_until_complete_cb() at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:181] created at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py:100> took 0.125 seconds
+WARNING  asyncio:base_events.py:1994 Executing <Task pending name='Task-33' coro=<RunService._worker() running at D:\work\GOOGLE\atlas\services\run\service.py:279> wait_for=<Future pending cb=[Task.task_wakeup()] created at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:448> cb=[RunService._schedule_worker.<locals>.<lambda>() at D:\work\GOOGLE\atlas\services\run\service.py:231, RunRegistry.attach_task.<locals>.<lambda>() at D:\work\GOOGLE\atlas\services\run\registry.py:98] created at C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\tasks.py:420> took 0.156 seconds
+============================== warnings summary ===============================
+tests/modules/run/test_approval_ring.py::ApprovalRingTests::test_approve_retry_succeeds_terminal_and_registry_not_stuck
+tests/modules/run/test_approval_ring.py::ApprovalRingTests::test_denied_approval_fails_with_approval_invalid
+tests/modules/run/test_approval_ring.py::ApprovalRingTests::test_second_run_tool_round_after_approval_ring
+  D:\work\GOOGLE\atlas\services\run\execution.py:516: RuntimeWarning: coroutine 'RunRegistry.transition' was never awaited
+  Coroutine created at (most recent call last)
+    File "C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 678, in run_until_complete
+      self.run_forever()
+    File "C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\windows_events.py", line 322, in run_forever
+      super().run_forever()
+    File "C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 645, in run_forever
+      self._run_once()
+    File "C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 1991, in _run_once
+      handle._run()
+    File "C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\asyncio\events.py", line 88, in _run
+      self._context.run(self._callback, *self._args)
+    File "D:\work\GOOGLE\atlas\services\run\service.py", line 279, in _worker
+      await orchestrator.execute(request, executor)
+    File "D:\work\GOOGLE\atlas\services\run\orchestrator.py", line 122, in execute
+      result = await tool_executor(name, args, run_id=run_id)
+    File "D:\work\GOOGLE\atlas\services\run\execution.py", line 380, in __call__
+      result = await self._execute_with_approval(call_id, name, args)
+    File "D:\work\GOOGLE\atlas\services\run\execution.py", line 458, in _execute_with_approval
+      return await self._wait_approval(call_id, name, args, result)
+    File "D:\work\GOOGLE\atlas\services\run\execution.py", line 516, in _wait_approval
+      self.registry.transition(exec_.run_id, RunState.RUNNING)
+    self.registry.transition(exec_.run_id, RunState.RUNNING)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/modules/run/test_approval_ring.py::ApprovalRingTests::test_approve_retry_succeeds_terminal_and_registry_not_stuck
+FAILED tests/modules/run/test_approval_ring.py::ApprovalRingTests::test_second_run_tool_round_after_approval_ring

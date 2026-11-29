@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/artifact-ref.schema.json",
+  "title": "ArtifactRef",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["artifact_id", "workspace_id", "uri", "media_type", "size_bytes", "sha256", "revision", "created_by_run_id", "created_at"],
+  "properties": {
+    "artifact_id": {"type": "string", "pattern": "^art_[0-9a-f-]{36}$"},
+    "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+    "uri": {"type": "string", "pattern": "^artifact://art_[0-9a-f-]{36}$"},
+    "media_type": {"type": "string", "pattern": "^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$"},
+    "size_bytes": {"type": "integer", "minimum": 0},
+    "sha256": {"$ref": "./common.schema.json#/$defs/ArtifactSha256"},
+    "revision": {"type": "integer", "minimum": 1},
+    "created_by_run_id": {"$ref": "./common.schema.json#/$defs/runId"},
+    "created_at": {"type": "string", "format": "date-time"}
+  }
+}

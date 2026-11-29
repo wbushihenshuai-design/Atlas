@@ -1,0 +1,57 @@
+{
+  "memories": [
+    {"key": "m01", "kind": "preference", "text": "用户偏爱简洁的回答，不喜欢冗长铺垫。"},
+    {"key": "m02", "kind": "preference", "text": "用户喜欢手冲咖啡，尤其偏好浅烘焙。"},
+    {"key": "m03", "kind": "episode", "text": "用户每周三晚上打羽毛球。"},
+    {"key": "m04", "kind": "fact", "text": "用户的通勤工具是地铁，通常八点出门。"},
+    {"key": "m05", "kind": "preference", "text": "用户不吃香菜，点餐时需要备注。"},
+    {"key": "m06", "kind": "fact", "text": "用户的生日是六月十八日，喜欢低调庆祝。"},
+    {"key": "m07", "kind": "fact", "text": "用户正在学习西班牙语，每天练习二十分钟。"},
+    {"key": "m08", "kind": "preference", "text": "用户偏好使用表格比较多个方案。"},
+    {"key": "m09", "kind": "fact", "text": "用户的猫叫糯米，今年三岁。"},
+    {"key": "m10", "kind": "task", "text": "用户计划十一月去杭州旅行。"},
+    {"key": "m11", "kind": "preference", "text": "用户习惯在早晨阅读技术文档。"},
+    {"key": "m12", "kind": "fact", "text": "用户对花粉过敏，春天需要戴口罩。"},
+    {"key": "m13", "kind": "preference", "text": "用户喜欢科幻小说，代表作是三体。"},
+    {"key": "m14", "kind": "task", "text": "用户每周五整理本周工作复盘。"},
+    {"key": "m15", "kind": "preference", "text": "用户偏好深色主题编辑器。"},
+    {"key": "m16", "kind": "fact", "text": "公司前台在工作日九点开门。"},
+    {"key": "m17", "kind": "fact", "text": "会议室投影仪的遥控器在抽屉里。"},
+    {"key": "m18", "kind": "fact", "text": "新来的实习生住在城南。"},
+    {"key": "m19", "kind": "fact", "text": "楼下便利店晚上十一点关门。"},
+    {"key": "m20", "kind": "fact", "text": "行政部本月更换了饮水机滤芯。"}
+  ],
+  "synonyms": {
+    "brief_style": ["简洁", "简短"],
+    "answer_style": ["回答", "回复"],
+    "verbose_style": ["冗长", "详细"],
+    "coffee_preference": ["偏好", "偏爱"],
+    "commute": ["通勤", "上班"],
+    "public_transit": ["地铁", "公共交通"],
+    "ingredient": ["香菜", "食材"],
+    "foreign_language": ["西班牙语", "外语"],
+    "reading": ["阅读", "看"],
+    "document": ["文档", "资料"],
+    "color_theme": ["深色", "颜色"],
+    "interface_style": ["主题", "风格"],
+    "pet_cat": ["猫", "宠物", "宠物猫"],
+    "travel": ["旅行", "玩"],
+    "plan": ["计划", "打算"]
+  },
+  "queries": [
+    {"query": "回复应该简短还是详细？", "expected": "m01"},
+    {"query": "用户喝咖啡时偏爱什么制作方式？", "expected": "m02"},
+    {"query": "周三晚上的运动安排是什么？", "expected": "m03"},
+    {"query": "上班通常选择什么公共交通？", "expected": "m04"},
+    {"query": "点餐要避开什么食材？", "expected": "m05"},
+    {"query": "正在学习哪门外语？", "expected": "m07"},
+    {"query": "一天中什么时候看技术资料？", "expected": "m11"},
+    {"query": "编辑器界面喜欢什么颜色风格？", "expected": "m15"},
+    {"query": "宠物猫叫什么名字？", "expected": "m09"},
+    {"query": "十一月打算去哪里玩？", "expected": "m10"}
+  ],
+  "negative_queries": [
+    "火星基地应当种植哪些土豆品种",
+    "量子计算机需要多少量子比特"
+  ]
+}

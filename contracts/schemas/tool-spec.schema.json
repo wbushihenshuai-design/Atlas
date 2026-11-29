@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/tool-spec.schema.json",
+  "title": "ToolSpec",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "version", "owner", "description", "input_schema", "output_schema", "risk", "idempotency", "timeout_ms", "permissions", "approval", "legacy"],
+  "properties": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "owner": {"enum": ["tools", "artifacts", "memory", "web", "browser", "desktop"]},
+    "description": {"type": "string", "minLength": 1},
+    "input_schema": {"type": "object"},
+    "output_schema": {"type": "object"},
+    "risk": {"enum": ["read", "write", "destructive", "privileged"]},
+    "idempotency": {"enum": ["idempotent", "conditional", "non_idempotent"]},
+    "timeout_ms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default", "maximum"],
+      "properties": {
+        "default": {"type": "integer", "minimum": 1},
+        "maximum": {"type": "integer", "minimum": 1}
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required_scopes", "workspace"],
+      "properties": {
+        "required_scopes": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "workspace": {"enum": ["none", "read", "write"]}
+      }
+    },
+    "approval": {"enum": ["never", "policy", "always"]},
+    "legacy": {
+      "oneOf": [{"type": "null"}, {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "string_result"],
+        "properties": {
+          "name": {"type": "string"},
+          "string_result": {"type": "boolean", "const": true}
+        }
+      }]
+    }
+  }
+}

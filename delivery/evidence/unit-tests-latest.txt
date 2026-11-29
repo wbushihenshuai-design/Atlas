@@ -1,0 +1,23 @@
+test_fresh_install_creates_explicit_schema_and_private_config (test_atlasctl.FreshInstallAndValidationTests.test_fresh_install_creates_explicit_schema_and_private_config) ... ok
+test_insecure_source_config_is_rejected_before_install (test_atlasctl.FreshInstallAndValidationTests.test_insecure_source_config_is_rejected_before_install) ... skipped 'exact POSIX mode assertion'
+test_launcher_rejects_non_loopback_before_exec (test_atlasctl.FreshInstallAndValidationTests.test_launcher_rejects_non_loopback_before_exec) ... ok
+test_remote_bind_and_unlocked_dependencies_are_rejected (test_atlasctl.FreshInstallAndValidationTests.test_remote_bind_and_unlocked_dependencies_are_rejected) ... ok
+test_source_deployment_overlap_is_refused (test_atlasctl.FreshInstallAndValidationTests.test_source_deployment_overlap_is_refused) ... ok
+test_m1_upgrade_idempotence_fault_rollback_and_purge_guard (test_atlasctl.LifecycleRecoveryTests.test_m1_upgrade_idempotence_fault_rollback_and_purge_guard) ... ok
+test_tampered_backup_is_not_restorable (test_atlasctl.LifecycleRecoveryTests.test_tampered_backup_is_not_restorable) ... ok
+test_unknown_newer_schema_is_refused (test_atlasctl.LifecycleRecoveryTests.test_unknown_newer_schema_is_refused) ... ok
+test_current_tracked_tree_and_delivery_candidates_pass_gate (test_security_gate.SecretGateTests.test_current_tracked_tree_and_delivery_candidates_pass_gate) ... ok
+test_examples_are_allowed_but_private_keys_and_runtime_data_are_not (test_security_gate.SecretGateTests.test_examples_are_allowed_but_private_keys_and_runtime_data_are_not) ... ok
+test_sensitive_paths_and_high_confidence_content_are_detected_without_disclosure (test_security_gate.SecretGateTests.test_sensitive_paths_and_high_confidence_content_are_detected_without_disclosure) ... ok
+test_cross_site_state_change_needs_csrf_or_origin_enforcement (test_security_negative.OpenSecurityBlockerTests.test_cross_site_state_change_needs_csrf_or_origin_enforcement) ... expected failure
+test_expired_bearer_token_is_rejected (test_security_negative.OpenSecurityBlockerTests.test_expired_bearer_token_is_rejected) ... expected failure
+test_fetch_url_rejects_loopback_ssrf (test_security_negative.OpenSecurityBlockerTests.test_fetch_url_rejects_loopback_ssrf) ... expected failure
+test_privileged_api_requires_authentication (test_security_negative.OpenSecurityBlockerTests.test_privileged_api_requires_authentication) ... expected failure
+test_repeated_failed_login_is_rate_limited (test_security_negative.OpenSecurityBlockerTests.test_repeated_failed_login_is_rate_limited) ... expected failure
+test_cross_origin_headers_are_not_reflected (test_security_negative.PassingSecurityControls.test_cross_origin_headers_are_not_reflected) ... ok
+test_path_traversal_cannot_read_synthetic_outside_file (test_security_negative.PassingSecurityControls.test_path_traversal_cannot_read_synthetic_outside_file) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 6.883s
+
+OK (skipped=1, expected failures=5)

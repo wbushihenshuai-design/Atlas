@@ -1,0 +1,12 @@
+{
+  "workspace_id": "ws_019b0000-0000-7000-8000-000000000002",
+  "query": "回答风格",
+  "mode": "semantic",
+  "limit": 5,
+  "embedding_profile_id": "emb_fake_v1",
+  "filters": {
+    "kinds": ["preference"],
+    "session_id": null,
+    "include_expired": false
+  }
+}

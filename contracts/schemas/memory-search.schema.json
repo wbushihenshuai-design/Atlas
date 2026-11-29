@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/memory-search.schema.json",
+  "title": "MemorySearchRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workspace_id", "query", "mode", "limit", "filters"],
+  "properties": {
+    "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+    "query": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "mode": {"enum": ["keyword", "semantic", "hybrid"]},
+    "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 5},
+    "embedding_profile_id": {"type": "string", "pattern": "^emb_[a-z0-9_.-]+$"},
+    "filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kinds", "session_id", "include_expired"],
+      "properties": {
+        "kinds": {"type": "array", "uniqueItems": true, "items": {"enum": ["fact", "preference", "task", "episode"]}},
+        "session_id": {"oneOf": [{"$ref": "./common.schema.json#/$defs/sessionId"}, {"type": "null"}]},
+        "include_expired": {"type": "boolean", "const": false}
+      }
+    }
+  },
+  "$defs": {
+    "MemorySearchResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query", "mode", "embedding_profile_id", "hits"],
+      "properties": {
+        "query": {"type": "string"},
+        "mode": {"enum": ["keyword", "semantic", "hybrid"]},
+        "embedding_profile_id": {"type": ["string", "null"]},
+        "hits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["memory_id", "text", "kind", "score", "revision"],
+            "properties": {
+              "memory_id": {"type": "string", "pattern": "^mem_[0-9a-f-]{36}$"},
+              "text": {"type": "string"},
+              "kind": {"enum": ["fact", "preference", "task", "episode"]},
+              "score": {"type": "number"},
+              "revision": {"type": "integer", "minimum": 1}
+            }
+          }
+        }
+      }
+    }
+  }
+}

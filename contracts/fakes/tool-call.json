@@ -1,0 +1,18 @@
+{
+  "call_id": "call_019b0000-0000-7000-8000-000000000006",
+  "request_id": "req_019b0000-0000-7000-8000-000000000001",
+  "run_id": "run_019b0000-0000-7000-8000-000000000003",
+  "workspace_id": "ws_019b0000-0000-7000-8000-000000000002",
+  "principal": {
+    "principal_id": "usr_019b0000-0000-7000-8000-000000000005",
+    "kind": "user",
+    "scopes": ["tools:execute", "artifacts:read"]
+  },
+  "tool": {"name": "read_file", "version": "1.0.0"},
+  "arguments": {"path": "hello.txt", "start": 1, "lines": 20},
+  "idempotency_key": "run_019b0000-0000-7000-8000-000000000003:call_019b0000-0000-7000-8000-000000000006",
+  "deadline_at": "2026-11-20T12:10:00Z",
+  "timeout_ms": 10000,
+  "attempt": 1,
+  "approval_ref": null
+}

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/run-event.schema.json",
+  "title": "RunEvent",
+  "$ref": "./event-envelope.schema.json",
+  "properties": {
+    "run_id": {"$ref": "./common.schema.json#/$defs/runId"},
+    "type": {"enum": ["run.queued", "run.started", "run.output.delta", "run.message.completed", "run.tool.call", "run.tool.result", "run.compacted", "run.approval.required", "run.cancel_requested", "run.child.cancel_requested", "run.recovered", "run.succeeded", "run.failed", "run.cancelled", "stream.heartbeat", "stream.backpressure"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"type": {"const": "run.output.delta"}}},
+      "then": {"properties": {"payload": {"$ref": "#/$defs/OutputDeltaPayload"}}}
+    },
+    {
+      "if": {"properties": {"type": {"enum": ["run.succeeded", "run.failed", "run.cancelled"]}}},
+      "then": {"properties": {"payload": {"$ref": "#/$defs/TerminalPayload"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "run.tool.call"}}},
+      "then": {"properties": {"payload": {"$ref": "#/$defs/ToolCallPayload"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "run.tool.result"}}},
+      "then": {"properties": {"payload": {"$ref": "#/$defs/ToolResultPayload"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "stream.heartbeat"}, "persistence": {"const": "transient"}}},
+      "then": {"properties": {"payload": {"$ref": "#/$defs/HeartbeatPayload"}}}
+    }
+  ],
+  "$defs": {
+    "OutputDeltaPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message_id", "content_delta", "reasoning_content_delta", "attempt"],
+      "properties": {
+        "message_id": {"type": "string", "minLength": 1},
+        "content_delta": {"type": "string"},
+        "reasoning_content_delta": {"type": "string"},
+        "attempt": {"type": "integer", "minimum": 1}
+      }
+    },
+    "TerminalPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "last_seq", "error"],
+      "properties": {
+        "state": {"enum": ["succeeded", "failed", "cancelled"]},
+        "last_seq": {"type": "integer", "minimum": 1},
+        "error": {"oneOf": [{"$ref": "./common.schema.json#/$defs/Error"}, {"type": "null"}]}
+      }
+    },
+    "ToolCallPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "name", "arguments", "attempt"],
+      "properties": {
+        "call_id": {"type": "string", "pattern": "^call_[0-9a-f-]{36}$"},
+        "name": {"type": "string"},
+        "arguments": {"type": "object"},
+        "attempt": {"type": "integer", "minimum": 1}
+      }
+    },
+    "ToolResultPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "name", "status", "result"],
+      "properties": {
+        "call_id": {"type": "string", "pattern": "^call_[0-9a-f-]{36}$"},
+        "name": {"type": "string"},
+        "status": {"enum": ["succeeded", "failed", "cancelled", "approval_required", "indeterminate"]},
+        "result": {"$ref": "./tool-result.schema.json"}
+      }
+    },
+    "HeartbeatPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["last_committed_seq", "server_time"],
+      "properties": {
+        "last_committed_seq": {"type": "integer", "minimum": 0},
+        "server_time": {"type": "string", "format": "date-time"}
+      }
+    }
+  }
+}

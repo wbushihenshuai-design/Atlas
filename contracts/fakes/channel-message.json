@@ -1,0 +1,19 @@
+{
+  "message_id": "msg_019b0000-0000-7000-8000-000000000009",
+  "channel": "wecom",
+  "direction": "inbound",
+  "workspace_id": "ws_019b0000-0000-7000-8000-000000000002",
+  "principal_id": "chn_019b0000-0000-7000-8000-000000000005",
+  "external_conversation_id": "fake-conversation-1",
+  "external_sender_id": "fake-user-1",
+  "external_message_id": "fake-wecom-message-1",
+  "message_type": "text",
+  "text": "你好",
+  "attachments": [],
+  "reply_to_message_id": null,
+  "correlation": {
+    "request_id": "req_019b0000-0000-7000-8000-000000000001",
+    "run_id": "run_019b0000-0000-7000-8000-000000000003"
+  },
+  "occurred_at": "2026-11-20T12:00:00Z"
+}

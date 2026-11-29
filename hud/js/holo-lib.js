@@ -1,0 +1,96 @@
+/* 3D 拆解 library. Header button (and menu entry) opens a wall of every stored teardown; a click
+   projects it straight away (no voice round trip). The list comes from the voice service ({type:'holo_list'}). */
+(() => {
+  const css = document.createElement('style');
+  css.textContent = `
+#holoLibBtn{width:auto;padding:0 13px;border-radius:999px;gap:6px;display:inline-flex;align-items:center;white-space:nowrap;flex-shrink:0;font:500 12px/1 var(--f-cn,system-ui,sans-serif);letter-spacing:.02em;color:var(--ink);border:1px solid rgba(255,255,255,.22)}
+#holoLibBtn svg{width:15px;height:15px;color:rgb(var(--sk-pri,217,223,108))}
+#holoLibBtn:hover{color:var(--ink);border-color:rgba(255,255,255,.38);background:rgba(255,255,255,.20)}
+#holoLib{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:rgba(18,16,14,.62);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);opacity:0;transition:opacity .35s}
+#holoLib.on{opacity:1}
+#holoLib[hidden]{display:none}
+#holoLib .hl-box{width:min(1160px,92vw);height:min(750px,86vh);display:flex;flex-direction:column;border-radius:26px;border:1px solid rgba(255,255,255,.26);background:linear-gradient(155deg,rgba(52,49,44,.72),rgba(24,22,19,.84));backdrop-filter:blur(36px) saturate(170%);-webkit-backdrop-filter:blur(36px) saturate(170%);box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 30px 70px rgba(0,0,0,.48);position:relative;overflow:hidden}
+#holoLib .hl-head{display:flex;align-items:center;gap:14px;padding:18px 24px 14px;border-bottom:1px solid rgba(255,255,255,.12)}
+#holoLib h2{margin:0;font:500 18px/1.1 var(--f-cn,sans-serif);letter-spacing:.04em;color:var(--ink)}
+#holoLib h2 small{display:block;margin-top:5px;font:500 9.5px/1 var(--f-latin,sans-serif);letter-spacing:.18em;color:var(--ink-3)}
+#holoLib .hl-grow{flex:1}
+#holoLib .hl-chips{display:flex;gap:6px}
+#holoLib .hl-chips button,#holoLib .hl-x{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:999px;color:var(--ink-2);font:500 11.5px/1 var(--f-cn,sans-serif);padding:8px 14px;cursor:pointer;white-space:nowrap;transition:all .18s}
+#holoLib .hl-chips button:hover,#holoLib .hl-x:hover{background:rgba(255,255,255,.14);color:var(--ink)}
+#holoLib .hl-chips button[aria-pressed="true"]{color:#161712;background:rgb(var(--sk-pri,217,223,108));border-color:transparent;font-weight:600}
+#holoLib input{background:rgba(16,15,13,.42);border:1px solid rgba(255,255,255,.18);border-radius:999px;color:var(--ink);font:12px/1 var(--f-cn,sans-serif);padding:8px 14px;width:196px;outline:none}
+#holoLib input:focus{border-color:rgb(var(--sk-pri,217,223,108))}
+#holoLib .hl-grid{flex:1;overflow:auto;padding:18px 24px 24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;align-content:start;grid-auto-rows:max-content;min-height:0}
+#holoLib .hl-card{position:relative;display:flex;flex-direction:column;text-align:left;cursor:pointer;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--ink-2);padding:0;overflow:hidden;transition:border-color .2s,transform .2s,box-shadow .2s,background .2s;animation:hlIn .5s both}
+#holoLib .hl-card:hover{border-color:rgba(var(--sk-pri,217,223,108),.65);background:rgba(255,255,255,.10);transform:translateY(-2px);box-shadow:0 16px 32px rgba(0,0,0,.28)}
+#holoLib .hl-card svg{flex:none;display:block;width:100%;height:164px;color:rgb(var(--sk-pri,217,223,108));background:radial-gradient(circle at 50% 55%,rgba(var(--sk-pri,217,223,108),.12),transparent 65%);transition:transform .6s}
+#holoLib .hl-card:hover svg{transform:scale(1.05)}
+#holoLib .hl-card path{filter:drop-shadow(0 0 2px rgba(var(--sk-pri,217,223,108),.55))}
+#holoLib .hl-card::after{display:none}
+#holoLib .hl-meta{flex:none;display:block;padding:12px 14px 14px;border-top:1px solid rgba(255,255,255,.10)}
+#holoLib .hl-meta b{display:block;color:var(--ink);font-size:14px;font-weight:500;margin-bottom:5px}
+#holoLib .hl-meta em{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-style:normal;font:11px/1.2 var(--f-cn,sans-serif);color:var(--ink-2)}
+#holoLib .hl-meta em i{font-style:normal;color:rgb(var(--sk-pri,217,223,108));margin-right:8px}
+#holoLib .hl-meta p{display:-webkit-box;margin:6px 0 0;font-size:11.5px;line-height:1.5;color:var(--ink-3);-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#holoLib .hl-tag{position:absolute;top:10px;right:10px;font:500 10px/1 var(--f-cn,sans-serif);padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.20);color:var(--ink);background:rgba(20,19,17,.58);backdrop-filter:blur(8px)}
+#holoLib .hl-empty{grid-column:1/-1;text-align:center;padding:80px 0;color:var(--ink-2);font:13px/1.8 var(--f-cn,sans-serif)}
+#holoLib .hl-foot{padding:10px 24px;font:11px/1 var(--f-cn,sans-serif);color:var(--ink-3);border-top:1px solid rgba(255,255,255,.10);display:flex;gap:18px}
+@keyframes hlIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes hlScan{from{background-position:0 100%}to{background-position:0 -100%}}`;
+  document.head.appendChild(css);
+  const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 3l7 4v4"/><path d="M12 3L5 7v4"/><path d="M5 13v4l7 4 7-4v-4"/><path d="M12 13v8"/><path d="M5 7l7 4 7-4"/><path d="M14.5 9.5l3-1.7"/></svg>';
+  const btn = Object.assign(document.createElement('button'), { className: 'icon-btn', type: 'button', id: 'holoLibBtn', title: '3D 拆解库' });
+  btn.setAttribute('aria-label', '3D 拆解库');
+  btn.innerHTML = icon + '<span>3D 拆解</span>';
+  const wrap = document.querySelector('.icons .menu-wrap');
+  if (wrap) wrap.parentNode.insertBefore(btn, wrap);
+  const mb = Object.assign(document.createElement('button'), { type: 'button', textContent: '3D 拆解库' });
+  const pop = document.getElementById('menuPop'); if (pop) pop.appendChild(mb);
+  const box = document.createElement('div');
+  box.id = 'holoLib'; box.hidden = true;
+  box.innerHTML = `<div class="hl-box" role="dialog" aria-label="3D 拆解库">
+    <div class="hl-head"><h2>3D 拆解库<small>HOLOGRAPHIC TEARDOWN ARCHIVE</small></h2><span class="hl-grow"></span>
+      <div class="hl-chips"><button type="button" data-f="" aria-pressed="true">全部</button><button type="button" data-f="内置">内置</button><button type="button" data-f="Anatomy">Anatomy</button><button type="button" data-f="SimReady">SimReady</button></div>
+      <input type="search" placeholder="搜索 发动机 / 机械臂 …" aria-label="搜索拆解资产">
+      <button type="button" class="hl-x" aria-label="关闭">关闭 ESC</button></div>
+    <div class="hl-grid"></div>
+    <div class="hl-foot"><span class="hl-count">--</span><span>点卡片直接投影 · 也可以对贾维斯说「拆解 ×××」</span></div></div>`;
+  document.body.appendChild(box);
+  const grid = box.querySelector('.hl-grid'), q = box.querySelector('input');
+  let items = null, filt = '';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function draw() {
+    if (!items) { grid.innerHTML = '<div class="hl-empty">正在读取全息资产 …</div>'; return; }
+    const w = q.value.trim().toLowerCase();
+    const L = items.filter(i => (!filt || i.src === filt) && (!w || (i.title + ' ' + i.file + ' ' + i.names.join(' ') + ' ' + i.desc).toLowerCase().includes(w)));
+    box.querySelector('.hl-count').textContent = `${L.length} / ${items.length} 件资产`;
+    grid.innerHTML = L.length ? L.map((i, k) => `<div class="hl-card" role="button" tabindex="0" data-file="${esc(i.file)}" style="animation-delay:${Math.min(k, 16) * 40}ms">
+      <svg viewBox="-6 -6 112 112" aria-hidden="true"><path d="${esc(i.thumb)}" stroke="currentColor" stroke-width=".75" opacity=".85" stroke-linecap="round" fill="none"/></svg>
+      <span class="hl-tag">${esc(i.src)}</span>
+      <span class="hl-meta"><b>${esc(i.title)}</b><em><i>${i.parts} 个部件</i>${esc(i.names.slice(0, 3).join(' · '))}</em>${i.desc ? `<p>${esc(i.desc)}</p>` : ''}</span></div>`).join('')
+      : '<div class="hl-empty">没有找到。新的拆解资产放进 ~/.jarvis/holo 就会出现在这里。</div>';
+  }
+  function open() {
+    box.hidden = false; requestAnimationFrame(() => box.classList.add('on'));
+    if (pop) pop.hidden = true;
+    draw();
+    const asked = Date.now(); window.holoLibAsked = asked;
+    setTimeout(() => { if (!items && window.holoLibAsked === asked && !box.hidden) grid.innerHTML = '<div class="hl-empty">语音服务没有回应，稍后再打开。</div>'; }, 5000);
+    if (!liveSend({ type: 'holo_list' })) { items = items || []; draw(); grid.innerHTML = '<div class="hl-empty">还没连上贾维斯的语音服务，稍后再打开。</div>'; }
+  }
+  function close() { box.classList.remove('on'); setTimeout(() => { box.hidden = true; }, 300); }
+  window.holoLibOpen = open; window.holoLibClose = close;
+  window.holoLibData = m => { items = m.items || []; if (!box.hidden) draw(); };
+  btn.addEventListener('click', e => { e.stopPropagation(); open(); });
+  mb.addEventListener('click', e => { e.stopPropagation(); open(); });
+  box.addEventListener('click', e => {
+    if (e.target === box || e.target.closest('.hl-x')) return close();
+    const c = e.target.closest('.hl-chips button');
+    if (c) { filt = c.dataset.f; box.querySelectorAll('.hl-chips button').forEach(b => b.setAttribute('aria-pressed', String(b === c))); return draw(); }
+    const card = e.target.closest('.hl-card');
+    if (card) { liveSend({ type: 'holo_show', file: card.dataset.file }); close(); }
+  });
+  q.addEventListener('input', draw);
+  grid.addEventListener('keydown', e => { const card = e.target.closest('.hl-card'); if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); card.click(); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) { e.stopPropagation(); close(); } }, true);
+})();

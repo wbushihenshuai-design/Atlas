@@ -1,0 +1,4 @@
+{"event":"session","data":{"session_id":"s_text"}}
+{"event":"delta","data":{"text":"[mock] 收到：hello（LLM_MOCK"}}
+{"event":"delta","data":{"text":"=1）"}}
+{"event":"done","data":{"session_id":"s_text","sessions":1,"messages":2,"memories":0}}

@@ -1,0 +1,55 @@
+# Complete loopback-only API proxy draft; validate with nginx -t before use.
+worker_processes 1;
+pid /tmp/atlas-searxng-nginx.pid;
+error_log stderr warn;
+
+events { worker_connections 64; }
+
+http {
+  access_log off;  # do not persist search queries in proxy logs
+  client_body_temp_path /tmp;
+  proxy_temp_path /tmp;
+  limit_req_zone $binary_remote_addr zone=atlas_searxng_req:10m rate=10r/m;
+  limit_conn_zone $binary_remote_addr zone=atlas_searxng_conn:10m;
+  limit_req_status 429;
+  limit_conn_status 429;
+
+  server {
+    listen 127.0.0.1:8888;
+    server_name localhost;
+    allow 127.0.0.1;
+    allow ::1;
+    deny all;
+    client_max_body_size 16k;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+
+    location = /search {
+      limit_except POST { deny all; }
+      limit_req zone=atlas_searxng_req burst=5;
+      limit_conn atlas_searxng_conn 2;
+      proxy_pass http://127.0.0.1:8889/search;
+      proxy_http_version 1.1;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      # Replace, never append to, caller-supplied forwarding headers.
+      proxy_set_header X-Forwarded-For $remote_addr;
+      proxy_set_header X-Forwarded-Proto http;
+      proxy_set_header Authorization "";
+      proxy_hide_header Access-Control-Allow-Origin;
+      proxy_connect_timeout 3s;
+      proxy_send_timeout 10s;
+      proxy_read_timeout 15s;
+    }
+
+    error_page 429 = @rate_limited;
+    location @rate_limited {
+      default_type application/json;
+      add_header Retry-After 5 always;
+      return 429 '{"error":"RATE_LIMITED"}\n';
+    }
+
+    location / { return 404; }
+  }
+}

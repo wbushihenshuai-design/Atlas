@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atlas 语音</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;
+       background:#0b0f14;color:#e6edf3;display:flex;flex-direction:column;align-items:center;
+       min-height:100vh;padding:32px 16px}
+  h1{font-size:20px;font-weight:600;margin:0 0 4px}
+  .sub{color:#8b98a5;font-size:12px;margin-bottom:24px}
+  #status{min-height:22px;font-size:14px;color:#7ee0a3;margin-bottom:20px;text-align:center}
+  #alwaysBtn{width:160px;height:160px;border-radius:50%;border:2px solid #2ea043;background:#122117;
+        color:#7ee0a3;font-size:17px;font-weight:600;cursor:pointer;user-select:none;touch-action:none;
+        transition:transform .08s,background .15s;outline:none}
+  #alwaysBtn.on{background:#1f6f3a;color:#fff}
+  #talk{margin-top:14px;padding:8px 16px;border-radius:8px;border:1px solid #2ea043;background:#122117;
+        color:#7ee0a3;font-size:13px;cursor:pointer;user-select:none;touch-action:none;outline:none}
+  #talk:active,#talk.rec{background:#1f6f3a;color:#fff}
+  #talk.speaking{border-color:#d29922;color:#d29922}
+  .gainrow{display:flex;align-items:center;gap:8px;margin-top:16px;color:#8b98a5;font-size:12px}
+  .gainrow input{width:160px}
+  .hint{color:#8b98a5;font-size:12px;margin-top:16px;text-align:center;line-height:1.6}
+  .card{width:100%;max-width:560px;background:#11161d;border:1px solid #232b36;border-radius:10px;
+        padding:14px 16px;margin-top:14px;font-size:14px;line-height:1.6;white-space:pre-wrap}
+  .card .who{color:#8b98a5;font-size:12px;display:block;margin-bottom:4px}
+  #sttCard{display:none}#replyCard{display:none}
+  .toggle{margin-top:18px;padding:10px 18px;border-radius:8px;border:1px solid #2ea043;background:#122117;
+          color:#7ee0a3;font-size:14px;cursor:pointer}
+  .toggle.on{background:#1f6f3a;color:#fff}
+</style>
+</head>
+<body>
+  <h1>atlas 语音</h1>
+  <div class="sub">本地耳朵和嘴 · Linux 大脑 · 零花费</div>
+  <div id="status">连接中…</div>
+  <button id="alwaysBtn">开始对话（常听）</button>
+  <div class="gainrow"><label for="gainSlider">麦克风增益</label><input type="range" id="gainSlider" min="1" max="8" step="0.5" value="3"><span id="gainVal">3</span></div>
+<div class="gainrow"><label for="rateSlider">语速</label><input type="range" id="rateSlider" min="0.9" max="1.4" step="0.05" value="1.1"><span id="rateVal">1.1</span></div>
+  <div class="hint">常听：直接说话；它念回答时你开口 = 打断它。<br>声音小就把增益调大。也可用“按住说话”。</div>
+  <button id="talk">按住说话</button>
+  <div class="card" id="sttCard"><span class="who">你（识别）</span><span id="stt"></span></div>
+  <div class="card" id="replyCard"><span class="who">atlas</span><span id="reply"></span></div>
+
+<script src="/assets/voice-space/vad/silero-vad.js"></script>
+<script>
+"use strict";
+const statusEl=document.getElementById('status');
+const talkBtn=document.getElementById('talk');
+const sttEl=document.getElementById('stt'),sttCard=document.getElementById('sttCard');
+const replyEl=document.getElementById('reply'),replyCard=document.getElementById('replyCard');
+const stateText={listening:'在听…',thinking:'思考中…',speaking:'正在说话（按下可打断）'};
+
+let ws=null,gen=1;
+let audioCtx=null,micReady=false,micStream=null,processor=null,source=null,gainNode=null,recRate=48000;
+let playingSrc=null,isPlaying=false,playQueue=[],playRate=1.1;
+function getCtx(){if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();return audioCtx;}
+let recording=false,chunks=[];
+
+function setStatus(t){statusEl.textContent=t;}
+function connect(){
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/voice-media');
+  window.__ws=ws; // test/debug hook
+  ws.onopen=()=>setStatus('已连接 · 点大按钮开始常听');
+  ws.onclose=()=>{setStatus('连接断开，3秒后重连…');setTimeout(connect,3000);};
+  ws.onmessage=(e)=>{
+    const m=JSON.parse(e.data);
+    if(typeof m.generation==='number')gen=Math.max(gen,m.generation);
+    switch(m.type){
+      case 'hello':gen=m.generation;break;
+      case 'generation':gen=m.value;stopPlayback();break;
+      case 'state':setStatus(stateText[m.state]||m.state);
+        talkBtn.classList.toggle('speaking',m.state==='speaking');break;
+      case 'stt':sttEl.textContent=m.text;sttCard.style.display=m.text?'block':'none';break;
+      case 'reply':replyEl.textContent=m.text;replyCard.style.display='block';break;
+      case 'audio':if(m.generation>=gen)playAudio(m.audio_b64,m.generation);break;
+      case 'audio_chunk':if(m.generation>=gen){const c=getCtx();if(c.state==='suspended')c.resume();enqueueBuffer(pcmToBuffer(m.data_b64,m.sample_rate||24000));}break;
+      case 'audio_end':break;
+      case 'error':setStatus('出错：'+m.message);break;
+    }
+  };
+}
+connect();
+
+async function ensureMic(){
+  if(micReady)return;
+  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
+  const ctx=getCtx();
+  recRate=ctx.sampleRate;
+  source=ctx.createMediaStreamSource(micStream);
+  gainNode=ctx.createGain();gainNode.gain.value=Number(document.getElementById('gainSlider').value)||3;
+  processor=ctx.createScriptProcessor(4096,1,1);
+  processor.onaudioprocess=(e)=>{const f32=e.inputBuffer.getChannelData(0);
+    if(recording)chunks.push(new Float32Array(f32));
+    if(alwaysOn)queue.push(resample16k(f32,recRate));};
+  source.connect(gainNode);gainNode.connect(processor);processor.connect(ctx.destination);
+  micReady=true;
+}
+function stopPlayback(){playQueue=[];if(playingSrc){try{playingSrc.stop();}catch(e){}playingSrc=null;}isPlaying=false;talkBtn.classList.remove('speaking');}
+function drainQueue(){
+  const ctx=getCtx();
+  if(!playQueue.length){isPlaying=false;playingSrc=null;talkBtn.classList.remove('speaking');return;}
+  isPlaying=true;talkBtn.classList.add('speaking');
+  const buf=playQueue.shift();
+  const src=ctx.createBufferSource();src.buffer=buf;src.playbackRate.value=playRate;src.connect(ctx.destination);
+  src.onended=()=>{if(playingSrc===src)drainQueue();};
+  playingSrc=src;src.start();
+}
+function enqueueBuffer(buf){playQueue.push(buf);if(!isPlaying)drainQueue();}
+function pcmToBuffer(b64,sr){
+  const ctx=getCtx();
+  const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+  const i16=new Int16Array(bytes.buffer);
+  const f32=new Float32Array(i16.length);
+  for(let i=0;i<i16.length;i++)f32[i]=i16[i]/32768;
+  const buf=ctx.createBuffer(1,f32.length,sr);buf.copyToChannel(f32,0);return buf;
+}
+async function playAudio(b64wav,g){
+  const ctx=getCtx();
+  if(ctx.state==='suspended'){try{await ctx.resume();}catch(e){}}
+  const bytes=Uint8Array.from(atob(b64wav),c=>c.charCodeAt(0));
+  let buf;try{buf=await ctx.decodeAudioData(bytes.buffer);}catch(e){return;}
+  if(g<gen)return; // stale generation after a barge-in
+  stopPlayback();
+  enqueueBuffer(buf);
+}
+function resampleToInt16(chunks,fromRate,toRate){
+  let len=0;for(const c of chunks)len+=c.length;
+  const all=new Float32Array(len);let o=0;for(const c of chunks){all.set(c,o);o+=c.length;}
+  if(fromRate===toRate){const out=new Int16Array(all.length);for(let i=0;i<all.length;i++)out[i]=Math.max(-1,Math.min(1,all[i]))*32767;return out;}
+  const n=Math.floor(all.length*toRate/fromRate);const out=new Int16Array(n);
+  for(let i=0;i<n;i++){const x=i*fromRate/toRate;const i0=Math.floor(x);const i1=Math.min(i0+1,all.length-1);const f=x-i0;
+    out[i]=Math.max(-1,Math.min(1,all[i0]*(1-f)+all[i1]*f))*32767;}
+  return out;
+}
+function b64(int16){const bytes=new Uint8Array(int16.buffer);let s='';const CH=8192;
+  for(let i=0;i<bytes.length;i+=CH)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH));return btoa(s);}
+
+talkBtn.addEventListener('pointerdown',async(e)=>{
+  e.preventDefault();
+  try{await ensureMic();}catch(err){setStatus('无法访问麦克风：'+err.message);return;}
+  if(audioCtx.state==='suspended')await audioCtx.resume();
+  if(isPlaying){stopPlayback();ws.send(JSON.stringify({type:'barge_in'}));}
+  recording=true;chunks=[];talkBtn.classList.add('rec');setStatus('在听…松开结束');
+});
+function endRec(){
+  if(!recording)return;recording=false;talkBtn.classList.remove('rec');
+  const pcm=resampleToInt16(chunks,recRate,16000);chunks=[];
+  if(pcm.length<1600){setStatus('太短了，按住多说一点');return;}
+  ws.send(JSON.stringify({type:'utterance',audio_b64:b64(pcm),sample_rate:16000}));
+  setStatus('识别中…');
+}
+talkBtn.addEventListener('pointerup',endRec);
+talkBtn.addEventListener('pointerleave',endRec);
+talkBtn.addEventListener('pointercancel',endRec);
+
+// ---- always-listening full-duplex: Silero VAD segments utterances + auto barge-in ----
+let alwaysOn=false,vad=null,queue=[],preRoll=[],uttActive=false,uttChunks=[],silenceMs=0;
+const alwaysBtn=document.getElementById('alwaysBtn');
+const SILENCE_END_MS=650,PRE_ROLL_MS=300;
+function resample16k(f32,fromRate){
+  if(fromRate===16000){const o=new Int16Array(f32.length);for(let i=0;i<f32.length;i++)o[i]=Math.max(-1,Math.min(1,f32[i]))*32767;return o;}
+  const n=Math.floor(f32.length*16000/fromRate);const out=new Int16Array(n);
+  for(let i=0;i<n;i++){const x=i*fromRate/16000;const i0=Math.floor(x);const i1=Math.min(i0+1,f32.length-1);const f=x-i0;
+    out[i]=Math.max(-1,Math.min(1,f32[i0]*(1-f)+f32[i1]*f))*32767;}
+  return out;
+}
+alwaysBtn.addEventListener('click',async()=>{
+  if(alwaysOn){stopAlways();return;}
+  try{await ensureMic();}catch(e){setStatus('无法访问麦克风：'+e.message);return;}
+  const ctx=getCtx();if(ctx.state==='suspended')await ctx.resume();
+  if(!window.AtlasLocalVad){setStatus('VAD 零件未加载');return;}
+  try{vad=await window.AtlasLocalVad.create({speechThreshold:0.5,confirmFrames:2});}
+  catch(e){setStatus('VAD 加载失败：'+e.message);return;}
+  alwaysOn=true;alwaysBtn.textContent='结束对话';alwaysBtn.classList.add('on');
+  setStatus('常听中 · 直接说话；它念时你开口=打断');
+  vadLoop();
+});
+function stopAlways(){
+  alwaysOn=false;if(vad){vad.dispose();vad=null;}
+  queue=[];preRoll=[];uttActive=false;uttChunks=[];
+  alwaysBtn.textContent='开始对话（常听）';alwaysBtn.classList.remove('on');
+  setStatus('已连接 · 点大按钮开始常听');
+}
+document.getElementById('gainSlider').addEventListener('input',(e)=>{
+  const v=Number(e.target.value);document.getElementById('gainVal').textContent=v;
+  if(gainNode)gainNode.gain.value=v;
+});
+document.getElementById('rateSlider').addEventListener('input',(e)=>{
+  const v=Number(e.target.value);document.getElementById('rateVal').textContent=v.toFixed(2);
+  playRate=v;
+  if(playingSrc){try{playingSrc.playbackRate.value=v;}catch(err){}}
+});
+async function vadLoop(){
+  while(alwaysOn){
+    if(queue.length){const s16=queue.shift();await handleVad(s16);}
+    else await new Promise(r=>setTimeout(r,8));
+  }
+}
+async function handleVad(s16){
+  preRoll.push(s16);let tot=0;for(const c of preRoll)tot+=c.length;
+  while(tot>16000*PRE_ROLL_MS/1000&&preRoll.length>1)tot-=preRoll.shift().length;
+  const r=await vad.push(s16);const speech=r?r.speech:false;
+  if(isPlaying&&speech){ // user spoke over the assistant -> barge-in
+    stopPlayback();ws.send(JSON.stringify({type:'barge_in'}));startUtt();
+  }
+  if(speech){if(!uttActive)startUtt();uttChunks.push(s16);silenceMs=0;}
+  else if(uttActive){uttChunks.push(s16);silenceMs+=s16.length/16;
+    if(silenceMs>=SILENCE_END_MS)finishUtt();}
+}
+function startUtt(){uttActive=true;uttChunks=preRoll.slice();silenceMs=0;}
+function finishUtt(){
+  uttActive=false;const chunks=uttChunks;uttChunks=[];
+  let len=0;for(const c of chunks)len+=c.length;
+  if(len<3200)return; // <0.2s: ignore blips
+  const all=new Int16Array(len);let o=0;for(const c of chunks){all.set(c,o);o+=c.length;}
+  ws.send(JSON.stringify({type:'utterance',audio_b64:b64(all),sample_rate:16000}));
+  setStatus('识别中…');
+}
+// test hooks (no-mic verification of always-listening + barge-in)
+window.__msgs=[];
+window.__testAlways=async()=>{ if(!window.AtlasLocalVad)return 'no-vad';
+  if(!vad)vad=await window.AtlasLocalVad.create({speechThreshold:0.5,confirmFrames:2});
+  ws.addEventListener('message',e=>{try{window.__msgs.push(JSON.parse(e.data))}catch(_){}});
+  alwaysOn=true; vadLoop(); return 'always-on'; };
+window.__feed=(a)=>{queue.push(a);};
+window.__vstate=()=>({alwaysOn,uttActive,isPlaying,gen,q:queue.length,utt:uttChunks.length,sil:silenceMs,vad:!!vad});
+</script>
+</body>
+</html>

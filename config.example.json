@@ -1,0 +1,6 @@
+{
+  "_说明": "把 api_key 填上、并保证能访问 base_url，即可脱离 mock 接真模型；兼容任何 OpenAI 协议端点（DeepSeek/通义/Kimi/智谱/OpenAI/Ollama/vLLM）。",
+  "base_url": "https://api.deepseek.com/v1",
+  "model": "deepseek-chat",
+  "api_key": ""
+}

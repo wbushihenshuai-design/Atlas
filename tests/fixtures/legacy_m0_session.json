@@ -1,0 +1,55 @@
+{
+  "session": {
+    "id": "s_legacy",
+    "title": "M0 旧会话",
+    "created_at": 1700000000.0,
+    "updated_at": 1700000001.0
+  },
+  "messages": [
+    {
+      "id": 1,
+      "role": "user",
+      "content": "旧问题",
+      "tool_calls": null,
+      "tool_call_id": null,
+      "name": null,
+      "created_at": 1700000002.0
+    },
+    {
+      "id": 2,
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_legacy",
+          "type": "function",
+          "function": {"name": "read_file", "arguments": "{\"path\":\"old.txt\"}"}
+        }
+      ],
+      "tool_call_id": null,
+      "name": null,
+      "created_at": 1700000003.0
+    },
+    {
+      "id": 3,
+      "role": "tool",
+      "content": "旧工具结果",
+      "tool_calls": null,
+      "tool_call_id": "call_legacy",
+      "name": "read_file",
+      "created_at": 1700000004.0
+    }
+  ],
+  "expected_messages": [
+    {"id": 1, "role": "user", "content": "旧问题", "created_at": 1700000002.0},
+    {"id": 2, "role": "assistant", "content": "", "created_at": 1700000003.0},
+    {"id": 3, "role": "tool", "content": "旧工具结果", "created_at": 1700000004.0}
+  ],
+  "expected_session": {
+    "id": "s_legacy",
+    "title": "M0 旧会话",
+    "updated_at": 1700000001.0,
+    "has_summary": 0,
+    "compacted_upto": 0
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/event-envelope.schema.json",
+  "title": "EventEnvelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "request_id", "workspace_id", "principal_id", "run_id", "parent_run_id", "seq", "type", "schema_version", "occurred_at", "producer", "persistence", "payload"],
+  "properties": {
+    "event_id": {"$ref": "./common.schema.json#/$defs/eventId"},
+    "request_id": {"$ref": "./common.schema.json#/$defs/requestId"},
+    "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+    "principal_id": {"$ref": "./common.schema.json#/$defs/principalId"},
+    "run_id": {"oneOf": [{"$ref": "./common.schema.json#/$defs/runId"}, {"type": "null"}]},
+    "parent_run_id": {"oneOf": [{"$ref": "./common.schema.json#/$defs/runId"}, {"type": "null"}]},
+    "seq": {"type": "integer", "minimum": 0},
+    "type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"},
+    "schema_version": {"type": "integer", "const": 1},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "producer": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "persistence": {"enum": ["durable", "transient"]},
+    "payload": {"type": "object"}
+  }
+}

@@ -1,0 +1,5 @@
+{"event":"session","data":{"session_id":"s_tool"}}
+{"event":"tool_call","data":{"name":"list_dir","args":{"path":"."},"id":"call_mock"}}
+{"event":"tool_result","data":{"name":"list_dir","result":"(空目录)","id":"call_mock"}}
+{"event":"delta","data":{"text":"[mock] 工具返回：(空目录)"}}
+{"event":"done","data":{"session_id":"s_tool","sessions":1,"messages":4,"memories":0}}

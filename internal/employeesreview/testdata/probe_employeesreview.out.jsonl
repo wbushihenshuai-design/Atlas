@@ -1,0 +1,238 @@
+{"case": "python", "out": {"version": "3.12.10", "platform": "win32", "os_name": "nt"}}
+{"case": "constants", "out": {"COLUMNS": ["结论", "发现", "做完没有", "核到哪", "没把握的地方", "经验", "要记进项目日志的"], "CONCLUSION_PLACEHOLDER": "过/不过", "COMPLETION_PLACEHOLDER": "成/部分/没成", "CRITICAL_MARKERS": ["[严重]", "［严重］"], "HANDBACK_LIMIT": 4000, "HANDBACK_MARKER": "…（交回超4000字，后面省略）", "HANDBACK_MARKER_LEN": 16}}
+{"case": "isspace-codepoints", "out": [9, 10, 11, 12, 13, 28, 29, 30, 31, 32, 133, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288]}
+{"case": "splitlines-codepoints", "out": [10, 11, 12, 13, 28, 29, 30, 133, 8232, 8233]}
+{"case": "splitlines-samples", "out": [[[], []], [[10], [[]]], [[97, 10, 98], [[97], [98]]], [[97, 10], [[97]]], [[97, 13, 10, 98], [[97], [98]]], [[97, 13, 98], [[97], [98]]], [[97, 11, 98, 12, 99, 28, 100, 29, 101, 30, 102, 133, 103, 8232, 104, 8233, 105], [[97], [98], [99], [100], [101], [102], [103], [104], [105]]], [[97, 31, 98], [[97, 31, 98]]], [[97, 128578, 98], [[97, 128578, 98]]]]}
+{"case": "strip-samples", "out": [["  结论：过  ", "结论：过"], ["\t\n\u000b\f\r\u001c\u001d\u001e\u001f     　x", "x"], ["x\u001f\u001c　  ", "x"], ["　", ""], ["a b", "a b"]]}
+{"case": "indent[none]", "out": 0}
+{"case": "indent[spaces]", "out": 4}
+{"case": "indent[tab]", "out": 4}
+{"case": "indent[tab-then-space]", "out": 5}
+{"case": "indent[space-then-tab]", "out": 5}
+{"case": "indent[mixed]", "out": 11}
+{"case": "indent[nbsp]", "out": 0}
+{"case": "indent[fullwidth-space]", "out": 0}
+{"case": "indent[empty]", "out": 0}
+{"case": "indent[only-spaces]", "out": 3}
+{"case": "columns[spec-good]", "out": {"结论": "过", "发现": "出处：src/a.py:10 结论：这里没问题\n小问题一处，不严重", "做完没有": "成", "经验": "无"}}
+{"case": "review[spec-good]", "out": {"conclusion": "过", "findings": ["出处：src/a.py:10 结论：这里没问题", "小问题一处，不严重"], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": "无", "project_log": null}}
+{"case": "verdict[spec-good]", "out": {"passed": true, "conclusion": "过", "critical": false, "findings": ["出处：src/a.py:10 结论：这里没问题", "小问题一处，不严重"], "completion": "done", "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过", "findings": ["出处：src/a.py:10 结论：这里没问题", "小问题一处，不严重"], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": "无", "project_log": null}}}
+{"case": "columns[spec-critical]", "out": {"结论": "过", "发现": "[严重] src/a.py:10 空指针"}}
+{"case": "review[spec-critical]", "out": {"conclusion": "过", "findings": ["[严重] src/a.py:10 空指针"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[spec-critical]", "out": {"passed": false, "conclusion": "过", "critical": true, "findings": ["[严重] src/a.py:10 空指针"], "completion": null, "reason": "发现里有[严重]，算不过。", "columns": {"conclusion": "过", "findings": ["[严重] src/a.py:10 空指针"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[spec-no-conclusion]", "out": {"发现": "有个小问题", "做完没有": "部分"}}
+{"case": "review[spec-no-conclusion]", "out": {"conclusion": null, "findings": ["有个小问题"], "completion": "partial", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[spec-no-conclusion]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": ["有个小问题"], "completion": "partial", "reason": "没写结论但有发现，也算不过。", "columns": {"conclusion": null, "findings": ["有个小问题"], "completion": "partial", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[spec-no-conclusion-no-findings]", "out": {"核到哪": "src/a.py"}}
+{"case": "review[spec-no-conclusion-no-findings]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": "src/a.py", "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[spec-no-conclusion-no-findings]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": "src/a.py", "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[spec-prompt-copy]", "out": {"结论": "过/不过", "发现": "（位置/问题/证据/多严重）", "做完没有": "成/部分/没成"}}
+{"case": "review[spec-prompt-copy]", "out": {"conclusion": null, "findings": ["（位置/问题/证据/多严重）"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[spec-prompt-copy]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": ["（位置/问题/证据/多严重）"], "completion": null, "reason": "没写结论但有发现，也算不过。", "columns": {"conclusion": null, "findings": ["（位置/问题/证据/多严重）"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[spec-last-wins]", "out": {"结论": "过", "发现": "第二遍改好了", "做完没有": "成"}}
+{"case": "review[spec-last-wins]", "out": {"conclusion": "过", "findings": ["第二遍改好了"], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[spec-last-wins]", "out": {"passed": true, "conclusion": "过", "critical": false, "findings": ["第二遍改好了"], "completion": "done", "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过", "findings": ["第二遍改好了"], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[all-seven-columns]", "out": {"结论": "过", "发现": "出处：src/a.py:10 结论：这里没问题\n[严重] src/b.py:2 类型不对\n小问题一处", "做完没有": "部分", "核到哪": "src/a.py:1-40", "没把握的地方": "边界条件没跑", "经验": "先看引用处再改", "要记进项目日志的": "换了索引\n（旧数据要回填）"}}
+{"case": "review[all-seven-columns]", "out": {"conclusion": "过", "findings": ["出处：src/a.py:10 结论：这里没问题", "[严重] src/b.py:2 类型不对", "小问题一处"], "completion": "partial", "checked_up_to": "src/a.py:1-40", "uncertain": "边界条件没跑", "experience": "先看引用处再改", "project_log": "换了索引\n（旧数据要回填）"}}
+{"case": "verdict[all-seven-columns]", "out": {"passed": false, "conclusion": "过", "critical": true, "findings": ["出处：src/a.py:10 结论：这里没问题", "[严重] src/b.py:2 类型不对", "小问题一处"], "completion": "partial", "reason": "发现里有[严重]，算不过。", "columns": {"conclusion": "过", "findings": ["出处：src/a.py:10 结论：这里没问题", "[严重] src/b.py:2 类型不对", "小问题一处"], "completion": "partial", "checked_up_to": "src/a.py:1-40", "uncertain": "边界条件没跑", "experience": "先看引用处再改", "project_log": "换了索引\n（旧数据要回填）"}}}
+{"case": "columns[empty]", "out": {}}
+{"case": "review[empty]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[empty]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[whitespace-only]", "out": {}}
+{"case": "review[whitespace-only]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[whitespace-only]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[header-no-content]", "out": {"结论": "", "发现": "", "做完没有": "", "核到哪": "", "没把握的地方": "", "经验": "", "要记进项目日志的": ""}}
+{"case": "review[header-no-content]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[header-no-content]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[inline-content]", "out": {"结论": "过", "核到哪": "src/a.py:1-40 全部看过"}}
+{"case": "review[inline-content]", "out": {"conclusion": "过", "findings": [], "completion": null, "checked_up_to": "src/a.py:1-40 全部看过", "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[inline-content]", "out": {"passed": true, "conclusion": "过", "critical": false, "findings": [], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过", "findings": [], "completion": null, "checked_up_to": "src/a.py:1-40 全部看过", "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[blank-lines-inside-column]", "out": {"发现": "一\n二"}}
+{"case": "review[blank-lines-inside-column]", "out": {"conclusion": null, "findings": ["一", "二"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[blank-lines-inside-column]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": ["一", "二"], "completion": null, "reason": "没写结论但有发现，也算不过。", "columns": {"conclusion": null, "findings": ["一", "二"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[unindented-text-ends-column]", "out": {"发现": "一"}}
+{"case": "review[unindented-text-ends-column]", "out": {"conclusion": null, "findings": ["一"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[unindented-text-ends-column]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": ["一"], "completion": null, "reason": "没写结论但有发现，也算不过。", "columns": {"conclusion": null, "findings": ["一"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[deeper-header-is-content]", "out": {"结论": "过\n结论：不过"}}
+{"case": "review[deeper-header-is-content]", "out": {"conclusion": "过\n结论：不过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[deeper-header-is-content]", "out": {"passed": false, "conclusion": "过\n结论：不过", "critical": false, "findings": [], "completion": null, "reason": "结论写了不过。", "columns": {"conclusion": "过\n结论：不过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[same-indent-header-switches]", "out": {"发现": "第一条", "结论": "过"}}
+{"case": "review[same-indent-header-switches]", "out": {"conclusion": "过", "findings": ["第一条"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[same-indent-header-switches]", "out": {"passed": true, "conclusion": "过", "critical": false, "findings": ["第一条"], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过", "findings": ["第一条"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[one-space-indented-header-ignored]", "out": {}}
+{"case": "review[one-space-indented-header-ignored]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[one-space-indented-header-ignored]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[tab-indented-header-ignored]", "out": {}}
+{"case": "review[tab-indented-header-ignored]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[tab-indented-header-ignored]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[tab-content]", "out": {"发现": "第一条\n第二条"}}
+{"case": "review[tab-content]", "out": {"conclusion": null, "findings": ["第一条", "第二条"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[tab-content]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": ["第一条", "第二条"], "completion": null, "reason": "没写结论但有发现，也算不过。", "columns": {"conclusion": null, "findings": ["第一条", "第二条"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[tab-vs-two-spaces]", "out": {"发现": "两个空格\n一个tab"}}
+{"case": "review[tab-vs-two-spaces]", "out": {"conclusion": null, "findings": ["两个空格", "一个tab"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[tab-vs-two-spaces]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": ["两个空格", "一个tab"], "completion": null, "reason": "没写结论但有发现，也算不过。", "columns": {"conclusion": null, "findings": ["两个空格", "一个tab"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[colon-variants]", "out": {"结论": "过", "做完没有": "成", "经验": "无"}}
+{"case": "review[colon-variants]", "out": {"conclusion": "过", "findings": [], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": "无", "project_log": null}}
+{"case": "verdict[colon-variants]", "out": {"passed": true, "conclusion": "过", "critical": false, "findings": [], "completion": "done", "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过", "findings": [], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": "无", "project_log": null}}}
+{"case": "columns[unicode-space-around-colon]", "out": {"结论": "过", "发现": "一"}}
+{"case": "review[unicode-space-around-colon]", "out": {"conclusion": "过", "findings": ["一"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[unicode-space-around-colon]", "out": {"passed": true, "conclusion": "过", "critical": false, "findings": ["一"], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过", "findings": ["一"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[nbsp-leading-line]", "out": {"结论": "过"}}
+{"case": "review[nbsp-leading-line]", "out": {"conclusion": "过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[nbsp-leading-line]", "out": {"passed": true, "conclusion": "过", "critical": false, "findings": [], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[x1c-leading-line]", "out": {"结论": "过"}}
+{"case": "review[x1c-leading-line]", "out": {"conclusion": "过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[x1c-leading-line]", "out": {"passed": true, "conclusion": "过", "critical": false, "findings": [], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[x0b-separates-lines]", "out": {"结论": "过", "发现": "问题"}}
+{"case": "review[x0b-separates-lines]", "out": {"conclusion": "过", "findings": ["问题"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[x0b-separates-lines]", "out": {"passed": true, "conclusion": "过", "critical": false, "findings": ["问题"], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过", "findings": ["问题"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[x1f-is-not-a-line-boundary]", "out": {"结论": "过\u001f发现："}}
+{"case": "review[x1f-is-not-a-line-boundary]", "out": {"conclusion": "过\u001f发现：", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[x1f-is-not-a-line-boundary]", "out": {"passed": true, "conclusion": "过\u001f发现：", "critical": false, "findings": [], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过\u001f发现：", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[not-a-header]", "out": {}}
+{"case": "review[not-a-header]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[not-a-header]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[duplicate-conclusion-last-empty]", "out": {"结论": ""}}
+{"case": "review[duplicate-conclusion-last-empty]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[duplicate-conclusion-last-empty]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[duplicate-findings-last-wins]", "out": {"发现": "第二遍"}}
+{"case": "review[duplicate-findings-last-wins]", "out": {"conclusion": null, "findings": ["第二遍"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[duplicate-findings-last-wins]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": ["第二遍"], "completion": null, "reason": "没写结论但有发现，也算不过。", "columns": {"conclusion": null, "findings": ["第二遍"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[crlf]", "out": {"结论": "过", "发现": "问题一\n[严重] 也在这里", "做完没有": "部分"}}
+{"case": "review[crlf]", "out": {"conclusion": "过", "findings": ["问题一", "[严重] 也在这里"], "completion": "partial", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[crlf]", "out": {"passed": false, "conclusion": "过", "critical": true, "findings": ["问题一", "[严重] 也在这里"], "completion": "partial", "reason": "发现里有[严重]，算不过。", "columns": {"conclusion": "过", "findings": ["问题一", "[严重] 也在这里"], "completion": "partial", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[ascii-conclusion]", "out": {"结论": "PASS", "做完没有": "done"}}
+{"case": "review[ascii-conclusion]", "out": {"conclusion": "PASS", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[ascii-conclusion]", "out": {"passed": false, "conclusion": "PASS", "critical": false, "findings": [], "completion": null, "reason": "结论看不出过/不过，按没写结论处理，不算过。", "columns": {"conclusion": "PASS", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-negative-bu-guo]", "out": {"结论": "不过", "发现": "问题", "做完没有": "没成"}}
+{"case": "review[conclusion-negative-bu-guo]", "out": {"conclusion": "不过", "findings": ["问题"], "completion": "not_done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-negative-bu-guo]", "out": {"passed": false, "conclusion": "不过", "critical": false, "findings": ["问题"], "completion": "not_done", "reason": "结论写了不过。", "columns": {"conclusion": "不过", "findings": ["问题"], "completion": "not_done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-negative-bu-tong-guo]", "out": {"结论": "不通过"}}
+{"case": "review[conclusion-negative-bu-tong-guo]", "out": {"conclusion": "不通过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-negative-bu-tong-guo]", "out": {"passed": false, "conclusion": "不通过", "critical": false, "findings": [], "completion": null, "reason": "结论写了不过。", "columns": {"conclusion": "不通过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-negative-wei-tong-guo]", "out": {"结论": "未通过"}}
+{"case": "review[conclusion-negative-wei-tong-guo]", "out": {"conclusion": "未通过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-negative-wei-tong-guo]", "out": {"passed": false, "conclusion": "未通过", "critical": false, "findings": [], "completion": null, "reason": "结论写了不过。", "columns": {"conclusion": "未通过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-negative-mei-tong-guo]", "out": {"结论": "没通过"}}
+{"case": "review[conclusion-negative-mei-tong-guo]", "out": {"conclusion": "没通过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-negative-mei-tong-guo]", "out": {"passed": false, "conclusion": "没通过", "critical": false, "findings": [], "completion": null, "reason": "结论写了不过。", "columns": {"conclusion": "没通过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-negative-wei-guo-quirk]", "out": {"结论": "未过"}}
+{"case": "review[conclusion-negative-wei-guo-quirk]", "out": {"conclusion": "未过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-negative-wei-guo-quirk]", "out": {"passed": true, "conclusion": "未过", "critical": false, "findings": [], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "未过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-positive-tong-guo]", "out": {"结论": "通过"}}
+{"case": "review[conclusion-positive-tong-guo]", "out": {"conclusion": "通过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-positive-tong-guo]", "out": {"passed": true, "conclusion": "通过", "critical": false, "findings": [], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "通过", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-positive-with-findings]", "out": {"结论": "过，有两处小问题", "发现": "小问题"}}
+{"case": "review[conclusion-positive-with-findings]", "out": {"conclusion": "过，有两处小问题", "findings": ["小问题"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-positive-with-findings]", "out": {"passed": true, "conclusion": "过，有两处小问题", "critical": false, "findings": ["小问题"], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "过，有两处小问题", "findings": ["小问题"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-unclear]", "out": {"结论": "再说"}}
+{"case": "review[conclusion-unclear]", "out": {"conclusion": "再说", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-unclear]", "out": {"passed": false, "conclusion": "再说", "critical": false, "findings": [], "completion": null, "reason": "结论看不出过/不过，按没写结论处理，不算过。", "columns": {"conclusion": "再说", "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-spaces-only]", "out": {"结论": ""}}
+{"case": "review[conclusion-spaces-only]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-spaces-only]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[conclusion-placeholder-with-real]", "out": {"结论": "过/不过 其实是过"}}
+{"case": "review[conclusion-placeholder-with-real]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[conclusion-placeholder-with-real]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[critical-fullwidth]", "out": {"结论": "过", "发现": "［严重］全角也算"}}
+{"case": "review[critical-fullwidth]", "out": {"conclusion": "过", "findings": ["［严重］全角也算"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[critical-fullwidth]", "out": {"passed": false, "conclusion": "过", "critical": true, "findings": ["［严重］全角也算"], "completion": null, "reason": "发现里有[严重]，算不过。", "columns": {"conclusion": "过", "findings": ["［严重］全角也算"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[critical-in-conclusion-only]", "out": {"结论": "[严重] 过", "发现": "小事"}}
+{"case": "review[critical-in-conclusion-only]", "out": {"conclusion": "[严重] 过", "findings": ["小事"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[critical-in-conclusion-only]", "out": {"passed": true, "conclusion": "[严重] 过", "critical": false, "findings": ["小事"], "completion": null, "reason": "结论写了过，且没有[严重]。", "columns": {"conclusion": "[严重] 过", "findings": ["小事"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[critical-multiple-findings]", "out": {"结论": "不过", "发现": "一\n[严重] 二"}}
+{"case": "review[critical-multiple-findings]", "out": {"conclusion": "不过", "findings": ["一", "[严重] 二"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[critical-multiple-findings]", "out": {"passed": false, "conclusion": "不过", "critical": true, "findings": ["一", "[严重] 二"], "completion": null, "reason": "发现里有[严重]，算不过。", "columns": {"conclusion": "不过", "findings": ["一", "[严重] 二"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[critical-no-conclusion]", "out": {"发现": "[严重] 空指针"}}
+{"case": "review[critical-no-conclusion]", "out": {"conclusion": null, "findings": ["[严重] 空指针"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[critical-no-conclusion]", "out": {"passed": false, "conclusion": null, "critical": true, "findings": ["[严重] 空指针"], "completion": null, "reason": "发现里有[严重]，算不过。", "columns": {"conclusion": null, "findings": ["[严重] 空指针"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[critical-marker-split-across-lines]", "out": {"发现": "[严\n重]"}}
+{"case": "review[critical-marker-split-across-lines]", "out": {"conclusion": null, "findings": ["[严", "重]"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[critical-marker-split-across-lines]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": ["[严", "重]"], "completion": null, "reason": "没写结论但有发现，也算不过。", "columns": {"conclusion": null, "findings": ["[严", "重]"], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-cheng]", "out": {"做完没有": "成"}}
+{"case": "review[completion-cheng]", "out": {"conclusion": null, "findings": [], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-cheng]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": "done", "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-wan-cheng]", "out": {"做完没有": "完成"}}
+{"case": "review[completion-wan-cheng]", "out": {"conclusion": null, "findings": [], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-wan-cheng]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": "done", "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": "done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-bu-fen]", "out": {"做完没有": "部分"}}
+{"case": "review[completion-bu-fen]", "out": {"conclusion": null, "findings": [], "completion": "partial", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-bu-fen]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": "partial", "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": "partial", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-bu-fen-wan-cheng]", "out": {"做完没有": "部分完成"}}
+{"case": "review[completion-bu-fen-wan-cheng]", "out": {"conclusion": null, "findings": [], "completion": "partial", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-bu-fen-wan-cheng]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": "partial", "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": "partial", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-mei-cheng]", "out": {"做完没有": "没成"}}
+{"case": "review[completion-mei-cheng]", "out": {"conclusion": null, "findings": [], "completion": "not_done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-mei-cheng]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": "not_done", "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": "not_done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-mei-cheng-gong]", "out": {"做完没有": "没成功"}}
+{"case": "review[completion-mei-cheng-gong]", "out": {"conclusion": null, "findings": [], "completion": "not_done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-mei-cheng-gong]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": "not_done", "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": "not_done", "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-zuo-wan-le]", "out": {"做完没有": "做完了"}}
+{"case": "review[completion-zuo-wan-le]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-zuo-wan-le]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-cha-bu-duo]", "out": {"做完没有": "差不多了"}}
+{"case": "review[completion-cha-bu-duo]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-cha-bu-duo]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-placeholder-with-real]", "out": {"做完没有": "成/部分/没成 实际部分"}}
+{"case": "review[completion-placeholder-with-real]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-placeholder-with-real]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "columns[completion-blank]", "out": {"做完没有": ""}}
+{"case": "review[completion-blank]", "out": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}
+{"case": "verdict[completion-blank]", "out": {"passed": false, "conclusion": null, "critical": false, "findings": [], "completion": null, "reason": "没写结论永远不算过。", "columns": {"conclusion": null, "findings": [], "completion": null, "checked_up_to": null, "uncertain": null, "experience": null, "project_log": null}}}
+{"case": "mentions[ascii-failure]", "out": false}
+{"case": "mentions[ascii-okapi]", "out": false}
+{"case": "mentions[ascii-ok-punct]", "out": true}
+{"case": "mentions[ascii-ok-fullwidth-bang]", "out": true}
+{"case": "mentions[ascii-fail-colon]", "out": true}
+{"case": "mentions[ascii-fail-plural]", "out": false}
+{"case": "mentions[ascii-fail-dot]", "out": true}
+{"case": "mentions[ascii-fail-digit]", "out": true}
+{"case": "mentions[ascii-fail-underscore]", "out": true}
+{"case": "mentions[ascii-fail-bare]", "out": true}
+{"case": "mentions[ascii-cased]", "out": true}
+{"case": "mentions[ascii-word-upper]", "out": true}
+{"case": "mentions[ascii-text-upper]", "out": true}
+{"case": "mentions[ascii-prefix-only]", "out": false}
+{"case": "mentions[cjk-through]", "out": true}
+{"case": "mentions[cjk-embedded]", "out": true}
+{"case": "mentions[cjk-case-irrelevant]", "out": true}
+{"case": "mentions[cjk-mixed-with-ascii]", "out": true}
+{"case": "mentions[empty-word]", "out": false}
+{"case": "mentions[empty-text]", "out": false}
+{"case": "mentions[both-empty]", "out": false}
+{"case": "mentions[re-i-long-s-guard]", "out": false}
+{"case": "mentions[re-i-kelvin-guard]", "out": false}
+{"case": "mentions[re-i-dotted-i-guard]", "out": false}
+{"case": "mentions[re-i-dotless-i-guard]", "out": false}
+{"case": "mentions[fold-s-matches-long-s]", "out": true}
+{"case": "mentions[fold-i-matches-dotted-i]", "out": true}
+{"case": "mentions[fold-k-matches-kelvin]", "out": true}
+{"case": "mentions[no-multi-char-fold-sharp-s]", "out": false}
+{"case": "mentions[non-ascii-pattern-no-fold]", "out": false}
+{"case": "mentions[dash-word]", "out": true}
+{"case": "mentions[dash-vs-underscore]", "out": false}
+{"case": "mentions[space-word]", "out": true}
+{"case": "mentions[double-space-word]", "out": false}
+{"case": "mentions[dot-word]", "out": true}
+{"case": "mentions[dot-word-not-any]", "out": false}
+{"case": "mentions[plus-word]", "out": true}
+{"case": "mentions[paren-word]", "out": true}
+{"case": "mentions[pipe-word]", "out": true}
+{"case": "mentions[class-word]", "out": true}
+{"case": "mentions[backslash-then-letter]", "out": false}
+{"case": "mentions[backslash-then-space]", "out": true}
+{"case": "mentions[dollar-then-space]", "out": true}
+{"case": "mentions[newline-word]", "out": true}
+{"case": "mentions[digit-word]", "out": true}
+{"case": "mentions[emoji-neighbour]", "out": true}
+{"case": "truncate[short]", "out": {"len": 4, "text": "结论：过"}}
+{"case": "truncate[exact-limit]", "out": {"len": 4000, "head": "字字字字字字字字", "tail": "字字字字字字字字"}}
+{"case": "truncate[over-limit]", "out": {"len": 4000, "head": "字字字字字字字字", "tail": "0字，后面省略）"}}
+{"case": "truncate[way-over-limit]", "out": {"len": 4000, "head": "字字字字字字字字", "tail": "0字，后面省略）"}}
+{"case": "truncate[ascii-over-limit]", "out": {"len": 4000, "head": "aaaaaaaa", "tail": "0字，后面省略）"}}
+{"case": "truncate[astral-over-limit]", "out": {"len": 4000, "head": "🙂🙂🙂🙂🙂🙂🙂🙂", "tail": "0字，后面省略）"}}
+{"case": "truncate[marker-only-limit]", "out": {"len": 16, "text": "…（交回超4000字，后面省略）"}}
+{"case": "truncate[zero-limit]", "out": {"len": 26, "text": "abcdefghij…（交回超4000字，后面省略）"}}
+{"case": "truncate[small-limit]", "out": {"len": 31, "text": "abcdefghijklmno…（交回超4000字，后面省略）"}}
+{"case": "truncate[negative-limit]", "out": {"len": 21, "text": "abcde…（交回超4000字，后面省略）"}}
+{"case": "truncate[large-limit]", "out": {"len": 26, "text": "abcdefghijklmnopqrstuvwxyz"}}

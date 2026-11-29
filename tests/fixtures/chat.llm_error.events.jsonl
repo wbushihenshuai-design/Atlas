@@ -1,0 +1,3 @@
+{"event":"session","data":{"session_id":"s_error"}}
+{"event":"error","data":{"stage":"llm","message":"RuntimeError: fake model unavailable"}}
+{"event":"done","data":{"session_id":"s_error","sessions":1,"messages":1,"memories":0}}

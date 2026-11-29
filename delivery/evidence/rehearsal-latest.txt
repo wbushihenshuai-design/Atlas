@@ -1,0 +1,7 @@
+WS8 delivery rehearsal: PASS
+runtime=Linux-6.18.33.1-microsoft-standard-WSL2-x86_64-with-glibc2.43 python=3.14.4 sqlite=3.46.1
+package_manager=uv locked_dependencies=PASS
+fresh_install=PASS loopback_smoke=PASS m1_upgrade=PASS repeat_migration=PASS
+after_cutover_rollback=PASS explicit_rollback=PASS uninstall_preserve=PASS confirmed_purge=PASS
+assertions=20 production_touched=false vm202_touched=false sudo_used=false
+evidence=delivery/evidence/rehearsal-latest.json sha256=c25c4a31c96a83b1535ecc578322891e82c861626d87f3f56fda9c1571873ec9

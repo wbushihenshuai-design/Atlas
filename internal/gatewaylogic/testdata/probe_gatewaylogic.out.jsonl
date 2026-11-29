@@ -1,0 +1,91 @@
+{"case": "python", "out": {"version": "3.12.10", "platform": "win32"}}
+{"case": "fp_run_body", "out": "b75556967f4b129c08f353edffe0a66a9ee89616c00197b4aaabf7e98d192670"}
+{"case": "fp_run_body_fresh_request_id", "out": "b75556967f4b129c08f353edffe0a66a9ee89616c00197b4aaabf7e98d192670"}
+{"case": "fp_run_body_dict_order", "out": "b75556967f4b129c08f353edffe0a66a9ee89616c00197b4aaabf7e98d192670"}
+{"case": "fp_nested_body_order", "out": "deddd36338a4ec11781b1bd8e383cc3a9cdb9c33d46de357d41e42079bd95f14"}
+{"case": "fp_nested_body_order_reordered", "out": "deddd36338a4ec11781b1bd8e383cc3a9cdb9c33d46de357d41e42079bd95f14"}
+{"case": "fp_query_none", "out": "5008601db4642c43eec6f51113f0e613dcd98a9794116dbfcadb4952324ca31e"}
+{"case": "fp_query_empty", "out": "5008601db4642c43eec6f51113f0e613dcd98a9794116dbfcadb4952324ca31e"}
+{"case": "fp_query_values", "out": "825e43b7eb070a406ea3a1942e19ea58df6bc02f29263b6ca5174cebfa465edc"}
+{"case": "fp_list_body", "out": "cdfa3f172dfb2f86077612650a9f95cf88dfa8250934936c4359572eb9dbbbb5"}
+{"case": "fp_list_body_no_request_id", "out": "90383dce77716ba828f8e5d58e30712e432a5b64ef063c4172fe8c44f8db40d6"}
+{"case": "fp_body_none", "out": "61bcac0170de91ac5b7f38abd549a622c8efa3496ee542af6f55b00c9ee25275"}
+{"case": "fp_body_string", "out": "a3be8f4477367144a515130f3ac5526e32ffbf123df77c98ba236deaa86a852a"}
+{"case": "fp_body_int", "out": "fabb0b5dad44b9d6af80d283e5911c49dadb3a7f073d54e0fc4e4aed512cb46e"}
+{"case": "fp_body_float", "out": "4083d27fb273f6d0f6595d6650517dd04881202cfb94df9f440def2d66b410e4"}
+{"case": "fp_body_bool", "out": "a1ae1c5a6f736fb7e11f096f82eb284a7cf8132f712de99c54ceaa9d66e9a8b2"}
+{"case": "fp_body_empty_dict", "out": "fe55882587060f3b7a690ea6d5ad2041f04cd5ec95dc45189798b2422b825ee8"}
+{"case": "fp_body_only_request_id", "out": "fe55882587060f3b7a690ea6d5ad2041f04cd5ec95dc45189798b2422b825ee8"}
+{"case": "fp_method_lowercase", "out": "5008601db4642c43eec6f51113f0e613dcd98a9794116dbfcadb4952324ca31e"}
+{"case": "fp_method_mixedcase", "out": "5008601db4642c43eec6f51113f0e613dcd98a9794116dbfcadb4952324ca31e"}
+{"case": "fp_parent_run_route", "out": "985d5b0d36dd9f1f189ac5fd5f8fef7d5a8073cd9b1ba1ea5aa32e009c09d4f5"}
+{"case": "fp_unicode_raw", "out": "47523fab2a96610d4649459ac7cb4a15cbcb4800207769e36c73b7c90e2720f7"}
+{"case": "fp_key_codepoint_sort", "out": "0e653b823350435be37b3a7ccea718fcfc7a95a29c5ba52f0ed264b1ac8aba42"}
+{"case": "fp_control_chars", "out": "5f8b8cb00f6893376bd1e3059c9b0462a76fe4e963e85e85d0383461fc4c5884"}
+{"case": "fp_quote_backslash", "out": "55ed6192e645dc32280883331ea43f298d5fef765f1e38300bda928fb6725a35"}
+{"case": "fp_line_separators", "out": "1dafdddc3f573ec215cee9f5afd5fa6ddc6b4826cb45f73cf35d73df042216f2"}
+{"case": "fp_numbers", "out": "fe2a07a3d2472ea8de37873faaddcfecf9cdf292412b1b75b7134bd5c79464e9"}
+{"case": "fp_int_vs_float", "out": ["5008601db4642c43eec6f51113f0e613dcd98a9794116dbfcadb4952324ca31e", "09abf68dd9e4a43667ed8712fc3acf0f0c3c5ad7d343be8afbad7ffff88bb7d5"]}
+{"case": "fp_special_floats", "out": "cfcc98d81442e54f262fcc307ffe06e9ff170b5f2c437a63368072bdd53fb308"}
+{"case": "fp_deep_nesting", "out": "7e3d5e5561e1963caac1e347409ef1d34ebdaec233243cc305d1f655f611c6ba"}
+{"case": "fp_default_str_datetime", "out": "9488a0529c51cdea6fe334415984a448e28982a0ddbe08870214fd3e08f771f5"}
+{"case": "fp_str_datetime", "out": "2026-01-02 03:04:05.123000+00:00"}
+{"case": "fp_big_int_2p70", "out": "1effd18fcb426cc427686d771cf184a9d23ea2a616bbd90ba04047b869f6dfb1"}
+{"case": "fp_lone_surrogate", "out": {"type": "UnicodeEncodeError"}}
+{"case": "fp_non_ascii_method_python", "out": "be9e71e8701b05714baaeaa575b31b1865b2a1fd85400b908289685a092f69f5"}
+{"case": "fp_non_ascii_method_upper", "out": "SS"}
+{"case": "fp_float_sweep", "out": ["0.0", "-0.0", "1.0", "-1.0", "0.1", "0.3333333333333333", "0.6666666666666666", "1e-05", "0.0001", "1e-07", "1.2e-08", "1000000.0", "1000000000000000.0", "1e+16", "1e+17", "1e+21", "1e+22", "1e-320", "5e-324", "1.7976931348623157e+308", "-1.7976931348623157e+308", "123.456", "-123.456", "1.5e+16", "9999999999999998.0", "1234567890123456.0", "0.0001234", "2.5", "-2.5", "3.141592653589793", "2.718281828459045", "1e+23", "703076.4779827399", "646045.0309167516", "-775249.5758326106", "872297.9388003622", "564420.2614312558", "899148.8414967861", "100037.13928651996", "-614858.4041785747", "-693208.661094697", "225193.93100190628", "237757.31988149486", "1163.2805643586908", "5.387548268674193e-10", "-8.441448990741517e-10", "7.805788413025392e-10", "-6.295796030200671e-10", "4.292110977923653e-11", "-8.353043279705213e-10"]}
+{"case": "id_new", "out": {"outcome": "new", "record": null, "live": 1}}
+{"case": "id_replay", "out": {"outcome": "replay", "record": {"fingerprint": "fp-A", "state": "complete", "status_code": 202, "body": {"run_id": "run_019b0000-0000-7000-8000-00000000000a", "events_url": "x"}, "operation_id": "run_019b0000-0000-7000-8000-00000000000a", "created_at": 1000.0, "expires_at": 1010.0}, "live": 1}}
+{"case": "id_reused", "out": {"outcome": "reused", "record": {"fingerprint": "fp-A", "state": "in_flight", "status_code": null, "body": null, "operation_id": null, "created_at": 1000.0, "expires_at": 1010.0}, "live": 1}}
+{"case": "id_in_flight", "out": {"outcome": "in_flight", "record": {"fingerprint": "fp-A", "state": "in_flight", "status_code": null, "body": null, "operation_id": "run_019b0000-0000-7000-8000-00000000000a", "created_at": 1000.0, "expires_at": 1010.0}, "live": 1}}
+{"case": "id_abort_then_live", "out": {"live": 0}}
+{"case": "id_abort_then_begin", "out": {"outcome": "new", "record": null}}
+{"case": "id_abort_keeps_complete", "out": {"outcome": "replay", "record": {"fingerprint": "fp-A", "state": "complete", "status_code": 202, "body": {"run_id": "run_019b0000-0000-7000-8000-00000000000a"}, "operation_id": null, "created_at": 1000.0, "expires_at": 1010.0}}}
+{"case": "id_ttl_before_expiry", "out": {"outcome": "replay"}}
+{"case": "id_ttl_at_expiry", "out": {"outcome": "new", "live": 1}}
+{"case": "id_purge_three_live", "out": {"live": 3}}
+{"case": "id_purge_lazy", "out": {"outcome": "new", "live": 1}}
+{"case": "id_missing_scope_noop", "out": {"live": 0}}
+{"case": "id_scope_principal_a", "out": {"outcome": "new"}}
+{"case": "id_scope_principal_b", "out": {"outcome": "new", "live": 2}}
+{"case": "id_operation_id_none", "out": {"record": {"fingerprint": "fp-A", "state": "in_flight", "status_code": null, "body": null, "operation_id": null, "created_at": 1000.0, "expires_at": 1010.0}}}
+{"case": "id_operation_id_empty", "out": {"record": {"fingerprint": "fp-A", "state": "in_flight", "status_code": null, "body": null, "operation_id": "", "created_at": 1000.0, "expires_at": 1010.0}}}
+{"case": "rs_replay_dict", "out": {"status_code": 202, "content": {"run_id": "run_019b0000-0000-7000-8000-00000000000a", "events_url": "https://gw/events", "replayed": true}, "headers": {"x-request-id": "req_019b0000-0000-7000-8000-000000000002", "idempotency-replayed": "true", "content-length": "102", "content-type": "application/json"}}}
+{"case": "rs_replay_list", "out": {"status_code": 200, "content": [1, 2, 3], "headers": {"x-request-id": "req_019b0000-0000-7000-8000-000000000002", "idempotency-replayed": "true", "content-length": "7", "content-type": "application/json"}}}
+{"case": "rs_replay_status_zero", "out": {"status_code": 200, "content": {"run_id": "run_019b0000-0000-7000-8000-00000000000a", "replayed": true}, "headers": {"x-request-id": "req_019b0000-0000-7000-8000-000000000002", "idempotency-replayed": "true", "content-length": "69", "content-type": "application/json"}}}
+{"case": "rs_replay_body_none", "out": {"status_code": 204, "content": null, "headers": {"x-request-id": "req_019b0000-0000-7000-8000-000000000002", "idempotency-replayed": "true", "content-type": "application/json"}}}
+{"case": "rs_replay_overwrites_replayed", "out": {"status_code": 200, "content": {"run_id": "run_019b0000-0000-7000-8000-00000000000a", "meta": {"nested": [1, 2]}, "replayed": true}, "headers": {"x-request-id": "req_019b0000-0000-7000-8000-000000000002", "idempotency-replayed": "true", "content-length": "93", "content-type": "application/json"}}}
+{"case": "rs_in_flight_run_id", "out": {"status_code": 202, "content": {"status": "in_progress", "run_id": "run_019b0000-0000-7000-8000-00000000000a"}, "headers": {"retry-after": "1", "x-request-id": "req_019b0000-0000-7000-8000-000000000002", "content-length": "76", "content-type": "application/json"}}}
+{"case": "rs_in_flight_none_id", "out": {"status_code": 202, "content": {"status": "in_progress"}, "headers": {"retry-after": "1", "x-request-id": "req_019b0000-0000-7000-8000-000000000002", "content-length": "24", "content-type": "application/json"}}}
+{"case": "rs_in_flight_empty_id", "out": {"status_code": 202, "content": {"status": "in_progress"}, "headers": {"retry-after": "1", "x-request-id": "req_019b0000-0000-7000-8000-000000000002", "content-length": "24", "content-type": "application/json"}}}
+{"case": "rs_in_flight_call_field", "out": {"status_code": 202, "content": {"status": "in_progress", "call_id": "call_019b0000-0000-7000-8000-00000000000c"}, "headers": {"retry-after": "1", "x-request-id": "req_019b0000-0000-7000-8000-000000000002", "content-length": "78", "content-type": "application/json"}}}
+{"case": "er_rate_limited_1000", "out": {"status_code": 429, "code": "RATE_LIMITED", "message": "request rate limited; retry with backoff", "retryable": true, "headers": {"Retry-After": "1000"}}}
+{"case": "er_rate_limited_half", "out": {"status_code": 429, "code": "RATE_LIMITED", "message": "request rate limited; retry with backoff", "retryable": true, "headers": {"Retry-After": "1"}}}
+{"case": "er_rate_limited_zero", "out": {"status_code": 429, "code": "RATE_LIMITED", "message": "request rate limited; retry with backoff", "retryable": true, "headers": {"Retry-After": "1"}}}
+{"case": "er_rate_limited_negative", "out": {"status_code": 429, "code": "RATE_LIMITED", "message": "request rate limited; retry with backoff", "retryable": true, "headers": {"Retry-After": "1"}}}
+{"case": "er_rate_limited_1_999", "out": {"status_code": 429, "code": "RATE_LIMITED", "message": "request rate limited; retry with backoff", "retryable": true, "headers": {"Retry-After": "2"}}}
+{"case": "er_rate_limited_2_001", "out": {"status_code": 429, "code": "RATE_LIMITED", "message": "request rate limited; retry with backoff", "retryable": true, "headers": {"Retry-After": "3"}}}
+{"case": "er_conflict_reused", "out": {"status_code": 409, "code": "IDEMPOTENCY_KEY_REUSED", "message": "Idempotency-Key reused with a different request", "retryable": false, "headers": {}}}
+{"case": "er_retry_after_sweep", "out": ["1", "1", "1", "2", "2", "2", "3", "1000", "1", "1", "1", "3600", "86399"]}
+{"case": "rl_capacity2_exhaust", "out": {"results": [0.0, 0.0, 1000.0], "state": {"capacity": 2.0, "refill": 0.001, "tokens": 0.0, "last": 1000.0}}}
+{"case": "rl_refill_exact_boundary", "out": {"results": [0.0, 0.0], "state": {"capacity": 1.0, "refill": 1.0, "tokens": 0.0, "last": 1001.0}}}
+{"case": "rl_partial_refill", "out": {"results": [0.0, 2.0], "state": {"capacity": 1.0, "refill": 0.4, "tokens": 0.2, "last": 1000.5}}}
+{"case": "rl_clamp_low", "out": {"init": {"capacity": 1.0, "refill": 1e-06, "tokens": 1.0, "last": 1000.0}, "consume": 0.0, "state": {"capacity": 1.0, "refill": 1e-06, "tokens": 0.0, "last": 1000.0}}}
+{"case": "rl_clamp_negative", "out": {"init": {"capacity": 1.0, "refill": 1e-06, "tokens": 1.0, "last": 1000.0}, "consume": 0.0, "state": {"capacity": 1.0, "refill": 1e-06, "tokens": 0.0, "last": 1000.0}}}
+{"case": "rl_nan_clamp", "out": {"init": {"capacity": 1.0, "refill": 1e-06, "tokens": 1.0, "last": 1000.0}, "consume": 0.0, "state": {"capacity": 1.0, "refill": 1e-06, "tokens": 0.0, "last": 1000.0}}}
+{"case": "rl_inf_capacity", "out": {"init": {"capacity": Infinity, "refill": 2.0, "tokens": Infinity, "last": 1000.0}, "results": [0.0, 0.0], "state": {"capacity": Infinity, "refill": 2.0, "tokens": Infinity, "last": 1000.0}}}
+{"case": "rl_clock_rewind", "out": {"consume": 1.5, "state": {"capacity": 1.0, "refill": 1.0, "tokens": -0.5, "last": 999.5}}}
+{"case": "rl_idle_capped_at_capacity", "out": {"consume": 0.0, "state": {"capacity": 3.0, "refill": 2.0, "tokens": 2.0, "last": 1100.0}}}
+{"case": "rl_fast_refill", "out": {"results": [0.0, 2.510205376893282e-14], "state": {"capacity": 1.0, "refill": 10000.0, "tokens": 0.9999999997489795, "last": 1000.0001}}}
+{"case": "rl_retry_boundary", "out": {"first": 0.0, "retry": 2.0, "after_retry": 0.0, "state": {"capacity": 1.0, "refill": 0.5, "tokens": 0.0, "last": 1002.0}}}
+{"case": "rl_fractional_capacity", "out": {"results": [0.0, 0.5, 0.5], "state": {"capacity": 1.5, "refill": 1.0, "tokens": 0.5, "last": 1000.0}}}
+{"case": "rl_same_instant", "out": {"consume": 999.7499999999999, "state": {"capacity": 2.0, "refill": 0.001, "tokens": 0.0002500000000000835, "last": 1000.25}}}
+{"case": "rl_limiter_init", "out": {"capacity": 2, "refill": 0.001, "buckets": 0}}
+{"case": "rl_limiter_p1", "out": {"check": 0.0, "buckets": 1}}
+{"case": "rl_limiter_p1_again", "out": {"check": 0.0, "buckets": 1}}
+{"case": "rl_limiter_p1_exhausted", "out": {"check": 1000.0, "buckets": 1}}
+{"case": "rl_limiter_p2_independent", "out": {"check": 0.0, "buckets": 2}}
+{"case": "rl_limiter_refill", "out": {"check": 998.0, "buckets": 2}}
+{"case": "rl_limiter_raw_attrs", "out": {"capacity": 0.5, "refill": 0.0}}
+{"case": "rl_limiter_clamped_bucket", "out": {"check": 0.0, "bucket": {"capacity": 1.0, "refill": 1e-06, "tokens": 0.0, "last": 700.0}}}

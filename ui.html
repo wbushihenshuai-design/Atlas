@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>atlas</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.65 system-ui,"Noto Sans CJK SC",sans-serif; background:#0d1117; color:#e6edf3;
+         display:flex; flex-direction:column; height:100vh; }
+  header { padding:10px 16px; border-bottom:1px solid #21262d; display:flex; gap:12px; align-items:center; font-size:13px; color:#8b949e; }
+  header b { color:#e6edf3; font-size:15px; }
+  #log { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:min(820px,92%); padding:10px 13px; border-radius:10px; white-space:pre-wrap; word-break:break-word; }
+  .user { align-self:flex-end; background:#1f6feb33; border:1px solid #1f6feb66; }
+  .bot  { align-self:flex-start; background:#161b22; border:1px solid #21262d; }
+  .tool { align-self:flex-start; background:#1a1f16; border:1px solid #2d4a22; font:12px/1.5 ui-monospace,monospace; color:#9fce8a; max-height:240px; overflow:auto; }
+  form { display:flex; gap:8px; padding:12px 16px; border-top:1px solid #21262d; }
+  input { flex:1; padding:11px 13px; border-radius:9px; border:1px solid #30363d; background:#0d1117; color:#e6edf3; font-size:15px; }
+  button { padding:11px 18px; border-radius:9px; border:1px solid #238636; background:#238636; color:#fff; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+</style>
+</head>
+<body>
+<header><b>atlas</b><span id="meta">连接中…</span></header>
+<div id="log"></div>
+<form id="f"><input id="q" placeholder="说点什么（试着说「读一下文件」，会触发工具调用）" autocomplete="off" /><button id="send">发送</button></form>
+<script>
+const log = document.getElementById('log'), meta = document.getElementById('meta');
+const q = document.getElementById('q'), send = document.getElementById('send'), f = document.getElementById('f');
+let sid = localStorage.getItem('atlas_sid') || null;
+
+fetch('/status').then(r => r.json()).then(s => {
+  meta.textContent = `model=${s.model} mock=${s.mock} sessions=${s.sessions} memories=${s.memories}`;
+}).catch(() => meta.textContent = 'status 不可用');
+
+function bubble(cls, text) {
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+
+f.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = q.value.trim(); if (!text) return;
+  q.value = ''; send.disabled = true;
+  bubble('user', text);
+  let bot = null;
+  try {
+    const res = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'},
+                                          body: JSON.stringify({ message: text, session_id: sid }) });
+    const reader = res.body.getReader(); const dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const frames = buf.split('\n\n'); buf = frames.pop();
+      for (const fr of frames) {
+        const ev = /event: (.*)/.exec(fr); const dt = /data: (.*)/.exec(fr);
+        if (!ev || !dt) continue;
+        const data = JSON.parse(dt[1]);
+        if (ev[1] === 'session') { sid = data.session_id; localStorage.setItem('atlas_sid', sid); }
+        else if (ev[1] === 'delta') { bot = bot || bubble('bot', ''); bot.textContent += data.text; log.scrollTop = log.scrollHeight; }
+        else if (ev[1] === 'tool_call') { bot = bubble('tool', `▶ ${data.name} ${JSON.stringify(data.args)}`); }
+        else if (ev[1] === 'tool_result') { bubble('tool', `◀ ${data.name}\n${data.result}`); bot = null; }
+        else if (ev[1] === 'done') { meta.textContent = `model=${meta.textContent.split(' ')[0].slice(6)} sessions=${data.sessions} memories=${data.memories}`; }
+      }
+    }
+  } catch (err) { bubble('bot', '请求失败: ' + err); }
+  send.disabled = false; q.focus();
+});
+q.focus();
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+{
+  "status": {
+    "dynamic_nonnegative_int": ["uptime_sec"],
+    "values": {
+      "ok": true,
+      "service": "atlas",
+      "version": "0.2.0",
+      "model": "golden-fake-model",
+      "mock": true,
+      "tools": 17,
+      "ctx_window": 1000,
+      "compact_at": 700,
+      "workspace": "${workspace}",
+      "sessions": 0,
+      "messages": 0,
+      "memories": 0
+    }
+  },
+  "config": {
+    "base_url": "http://127.0.0.1:9/v1",
+    "model": "golden-fake-model",
+    "has_key": false,
+    "mock": true,
+    "reasoning_effort": null,
+    "ctx_window": 1000,
+    "reserved_output": 100,
+    "headroom": 50,
+    "compact_at": 700,
+    "tools": [
+      "read_file",
+      "write_file",
+      "edit_file",
+      "list_dir",
+      "make_dir",
+      "delete_path",
+      "move_path",
+      "copy_path",
+      "search_files",
+      "run_shell",
+      "run_python",
+      "fetch_url",
+      "web_search",
+      "read_document",
+      "system_info",
+      "memory_save",
+      "memory_search"
+    ]
+  }
+}

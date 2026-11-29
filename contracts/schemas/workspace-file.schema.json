@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/workspace-file.schema.json",
+  "title": "WorkspaceFile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workspace_id", "path", "media_type", "size_bytes", "sha256", "revision", "etag", "updated_by_run_id", "updated_at"],
+  "properties": {
+    "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+    "path": {"type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^(?!/)(?!.*//).+$", "description": "Normalized relative path; service must additionally reject '..', NUL and symlink escapes."},
+    "media_type": {"type": "string"},
+    "size_bytes": {"type": "integer", "minimum": 0},
+    "sha256": {"$ref": "./common.schema.json#/$defs/ArtifactSha256"},
+    "revision": {"type": "integer", "minimum": 1},
+    "etag": {"type": "string", "pattern": "^\"[1-9][0-9]*-[0-9a-f]{64}\"$"},
+    "updated_by_run_id": {"$ref": "./common.schema.json#/$defs/runId"},
+    "updated_at": {"type": "string", "format": "date-time"}
+  }
+}

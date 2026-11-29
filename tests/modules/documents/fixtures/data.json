@@ -1,0 +1,41 @@
+{
+  "chart": {
+    "title": "季度收入（合成数据）",
+    "categories": ["Q1", "Q2", "Q3"],
+    "series": [
+      {"name": "实际", "values": [100, 130, 160]},
+      {"name": "目标", "values": [110, 140, 180]}
+    ]
+  },
+  "sheets": [
+    {
+      "name": "Revenue",
+      "headers": ["Quarter", "Actual", "Target", "Variance"],
+      "rows": [
+        ["Q1", 100, 110, null],
+        ["Q2", 130, 140, null],
+        ["Q3", 160, 180, null]
+      ],
+      "formulas": {
+        "D2": "=B2-C2",
+        "D3": "=B3-C3",
+        "D4": "=B4-C4"
+      },
+      "formats": {
+        "B2:D5": "0.00"
+      }
+    },
+    {
+      "name": "Costs",
+      "headers": ["Quarter", "Amount"],
+      "rows": [
+        ["Q1", 60],
+        ["Q2", 70],
+        ["Q3", 80]
+      ],
+      "formats": {
+        "B2": "#,##0.00"
+      }
+    }
+  ]
+}

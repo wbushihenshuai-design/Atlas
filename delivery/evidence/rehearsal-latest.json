@@ -1,0 +1,465 @@
+{
+  "assertions": [
+    {
+      "detail": {
+        "bind_host": "127.0.0.1",
+        "counts": {
+          "memories": 0,
+          "memories_fts": 0,
+          "messages": 0,
+          "sessions": 0
+        },
+        "dependency_versions_match": true,
+        "lock_sha256": "367d1ca5a40ed822e40d7eb7601e6f2c876ce938c1cf99ce3b74cbb5c3e87fd1",
+        "migration_changed": true,
+        "mock": true,
+        "package_manager": "uv",
+        "release_id": "m1-fresh-r1",
+        "schema_version": 1
+      },
+      "name": "fresh schema is explicit v1",
+      "passed": true
+    },
+    {
+      "detail": "uv",
+      "name": "locked dependencies match",
+      "passed": true
+    },
+    {
+      "detail": "127.0.0.1",
+      "name": "fresh install is loopback",
+      "passed": true
+    },
+    {
+      "detail": {
+        "bind": "127.0.0.1",
+        "counts": {
+          "memories": 0,
+          "messages": 0,
+          "sessions": 0
+        },
+        "http_status": 200,
+        "mock": true,
+        "service": "atlas",
+        "tools": 17,
+        "version": "0.2.0"
+      },
+      "name": "installed copy serves loopback status",
+      "passed": true
+    },
+    {
+      "detail": {
+        "memories": 2,
+        "memories_fts": 2,
+        "messages": 4,
+        "sessions": 2
+      },
+      "name": "fixture is unversioned current M1",
+      "passed": true
+    },
+    {
+      "detail": {
+        "after_counts": {
+          "memories": 2,
+          "memories_fts": 2,
+          "messages": 4,
+          "sessions": 2
+        },
+        "after_logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+        "backup_id": "b-20261120T152702.256537Z-62ba9b68",
+        "backup_schema_version": 0,
+        "before_counts": {
+          "memories": 2,
+          "memories_fts": 2,
+          "messages": 4,
+          "sessions": 2
+        },
+        "before_logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+        "environment_reused": true,
+        "from": 0,
+        "to": 1
+      },
+      "name": "upgrade automatically backs up M1",
+      "passed": true
+    },
+    {
+      "detail": {
+        "after_counts": {
+          "memories": 2,
+          "memories_fts": 2,
+          "messages": 4,
+          "sessions": 2
+        },
+        "after_logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+        "backup_id": "b-20261120T152702.256537Z-62ba9b68",
+        "backup_schema_version": 0,
+        "before_counts": {
+          "memories": 2,
+          "memories_fts": 2,
+          "messages": 4,
+          "sessions": 2
+        },
+        "before_logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+        "environment_reused": true,
+        "from": 0,
+        "to": 1
+      },
+      "name": "M1 data reconciles after migration",
+      "passed": true
+    },
+    {
+      "detail": {
+        "after_counts": {
+          "memories": 2,
+          "memories_fts": 2,
+          "messages": 4,
+          "sessions": 2
+        },
+        "after_logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+        "backup_id": "b-20261120T152702.256537Z-62ba9b68",
+        "backup_schema_version": 0,
+        "before_counts": {
+          "memories": 2,
+          "memories_fts": 2,
+          "messages": 4,
+          "sessions": 2
+        },
+        "before_logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+        "environment_reused": true,
+        "from": 0,
+        "to": 1
+      },
+      "name": "M1 migration reaches v1",
+      "passed": true
+    },
+    {
+      "detail": {
+        "changed": false,
+        "migration_rows": 1,
+        "sha256": "9c341103fa88e0bf7251db96a34f5d53e0c8b000c2fc3b71fc9ae896b449832f",
+        "sha256_unchanged": true
+      },
+      "name": "repeat migration is a byte-stable no-op",
+      "passed": true
+    },
+    {
+      "detail": {
+        "changed": false,
+        "migration_rows": 1,
+        "sha256": "9c341103fa88e0bf7251db96a34f5d53e0c8b000c2fc3b71fc9ae896b449832f",
+        "sha256_unchanged": true
+      },
+      "name": "migration remains single-row",
+      "passed": true
+    },
+    {
+      "detail": {
+        "active_release_after_recovery": "m1-upgrade-r2",
+        "backup_hash": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+        "database_hash_after": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+        "database_hash_before": "9c341103fa88e0bf7251db96a34f5d53e0c8b000c2fc3b71fc9ae896b449832f",
+        "injected_exit": 20,
+        "logical_digest_preserved": true,
+        "recovery": {
+          "active_release": "m1-upgrade-r2",
+          "backup_id": "b-20261120T152703.561768Z-20ab9fad",
+          "cutover": true,
+          "database_sha256": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+          "error": "injected failure after database/release cutover",
+          "error_type": "DeliveryError",
+          "status": "rolled_back"
+        }
+      },
+      "name": "post-cutover fault rolls back automatically",
+      "passed": true
+    },
+    {
+      "detail": {
+        "active_release_after_recovery": "m1-upgrade-r2",
+        "backup_hash": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+        "database_hash_after": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+        "database_hash_before": "9c341103fa88e0bf7251db96a34f5d53e0c8b000c2fc3b71fc9ae896b449832f",
+        "injected_exit": 20,
+        "logical_digest_preserved": true,
+        "recovery": {
+          "active_release": "m1-upgrade-r2",
+          "backup_id": "b-20261120T152703.561768Z-20ab9fad",
+          "cutover": true,
+          "database_sha256": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+          "error": "injected failure after database/release cutover",
+          "error_type": "DeliveryError",
+          "status": "rolled_back"
+        }
+      },
+      "name": "rollback restores previous release",
+      "passed": true
+    },
+    {
+      "detail": {
+        "active_release_after_recovery": "m1-upgrade-r2",
+        "backup_hash": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+        "database_hash_after": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+        "database_hash_before": "9c341103fa88e0bf7251db96a34f5d53e0c8b000c2fc3b71fc9ae896b449832f",
+        "injected_exit": 20,
+        "logical_digest_preserved": true,
+        "recovery": {
+          "active_release": "m1-upgrade-r2",
+          "backup_id": "b-20261120T152703.561768Z-20ab9fad",
+          "cutover": true,
+          "database_sha256": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+          "error": "injected failure after database/release cutover",
+          "error_type": "DeliveryError",
+          "status": "rolled_back"
+        }
+      },
+      "name": "rollback restores verified backup bytes",
+      "passed": true
+    },
+    {
+      "detail": {
+        "active_release_after_recovery": "m1-upgrade-r2",
+        "backup_hash": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+        "database_hash_after": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+        "database_hash_before": "9c341103fa88e0bf7251db96a34f5d53e0c8b000c2fc3b71fc9ae896b449832f",
+        "injected_exit": 20,
+        "logical_digest_preserved": true,
+        "recovery": {
+          "active_release": "m1-upgrade-r2",
+          "backup_id": "b-20261120T152703.561768Z-20ab9fad",
+          "cutover": true,
+          "database_sha256": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+          "error": "injected failure after database/release cutover",
+          "error_type": "DeliveryError",
+          "status": "rolled_back"
+        }
+      },
+      "name": "rollback preserves business data",
+      "passed": true
+    },
+    {
+      "detail": {
+        "active_release": "m1-fresh-r1",
+        "hash_matches_backup": true,
+        "logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+        "restored_backup": "b-20261120T152702.256537Z-62ba9b68",
+        "safety_backup": "b-20261120T152704.744724Z-4db5056a",
+        "schema_version": 0
+      },
+      "name": "explicit rollback restores code and M1 backup",
+      "passed": true
+    },
+    {
+      "detail": {
+        "memories": 2,
+        "memories_fts": 2,
+        "messages": 4,
+        "sessions": 2
+      },
+      "name": "restored M1 can migrate again without data drift",
+      "passed": true
+    },
+    {
+      "detail": {
+        "preserved": {
+          "backup_manifests": {
+            "b-20261120T152702.256537Z-62ba9b68": "17102b3829e418bf0490bd6f8e3e5a4050ab9ef56108137265cff8181b8db1d7",
+            "b-20261120T152703.561768Z-20ab9fad": "b744c38dc99410ece55ced720ddc22f1be7a34b7e67fe90ddccc93f23cdd0cd4",
+            "b-20261120T152704.744724Z-4db5056a": "5693b648a05bae39abc8540651bf4412b2298e50903d9f813e1b4e2d5f6f6708",
+            "b-20261120T152704.896495Z-4f78a337": "3f9ac81015bcfe3aeeadf3db4c19cdf21d219601d8222d1d73b68fe28ff0e842"
+          },
+          "config.json": "1e9cf9d8a601b11d632c8d0cc8396ae847b8156fcc9d9e020e2ff0e7dc7c8f0f",
+          "data/atlas.db": "10a311f81d87900cd0495224111e4dcbf7f46e13302539999494aa79abfcbca7",
+          "workspace/synthetic-preserve.txt": "837ef8ed79a1fc17ccc30c2a718beb98fadf4facd7966e61a88a4b004a6390dd"
+        },
+        "preserved_identical": true,
+        "releases_removed": true,
+        "status": "uninstalled",
+        "venvs_removed": true
+      },
+      "name": "uninstall preserves data config workspace and backups",
+      "passed": true
+    },
+    {
+      "detail": {
+        "preserved": {
+          "backup_manifests": {
+            "b-20261120T152702.256537Z-62ba9b68": "17102b3829e418bf0490bd6f8e3e5a4050ab9ef56108137265cff8181b8db1d7",
+            "b-20261120T152703.561768Z-20ab9fad": "b744c38dc99410ece55ced720ddc22f1be7a34b7e67fe90ddccc93f23cdd0cd4",
+            "b-20261120T152704.744724Z-4db5056a": "5693b648a05bae39abc8540651bf4412b2298e50903d9f813e1b4e2d5f6f6708",
+            "b-20261120T152704.896495Z-4f78a337": "3f9ac81015bcfe3aeeadf3db4c19cdf21d219601d8222d1d73b68fe28ff0e842"
+          },
+          "config.json": "1e9cf9d8a601b11d632c8d0cc8396ae847b8156fcc9d9e020e2ff0e7dc7c8f0f",
+          "data/atlas.db": "10a311f81d87900cd0495224111e4dcbf7f46e13302539999494aa79abfcbca7",
+          "workspace/synthetic-preserve.txt": "837ef8ed79a1fc17ccc30c2a718beb98fadf4facd7966e61a88a4b004a6390dd"
+        },
+        "preserved_identical": true,
+        "releases_removed": true,
+        "status": "uninstalled",
+        "venvs_removed": true
+      },
+      "name": "uninstall removes only code and environments",
+      "passed": true
+    },
+    {
+      "detail": {
+        "error": "purge confirmation deployment id does not match",
+        "ok": false
+      },
+      "name": "wrong purge confirmation is non-destructive",
+      "passed": true
+    },
+    {
+      "detail": {
+        "deployment_id": "np_717197065c7843f1bebd6f5dcf9ef578",
+        "ok": true,
+        "purged": true
+      },
+      "name": "only confirmed purge removes the temporary root",
+      "passed": true
+    }
+  ],
+  "confirmed_purge": {
+    "deployment_id": "np_717197065c7843f1bebd6f5dcf9ef578",
+    "ok": true,
+    "purged": true
+  },
+  "created_at": "2026-11-20T15:27:05Z",
+  "evidence_sha256_input": "canonical JSON excluding evidence_sha256_input and file_sha256",
+  "explicit_rollback": {
+    "active_release": "m1-fresh-r1",
+    "hash_matches_backup": true,
+    "logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+    "restored_backup": "b-20261120T152702.256537Z-62ba9b68",
+    "safety_backup": "b-20261120T152704.744724Z-4db5056a",
+    "schema_version": 0
+  },
+  "file_sha256": "c25c4a31c96a83b1535ecc578322891e82c861626d87f3f56fda9c1571873ec9",
+  "fresh_install": {
+    "bind_host": "127.0.0.1",
+    "counts": {
+      "memories": 0,
+      "memories_fts": 0,
+      "messages": 0,
+      "sessions": 0
+    },
+    "dependency_versions_match": true,
+    "lock_sha256": "367d1ca5a40ed822e40d7eb7601e6f2c876ce938c1cf99ce3b74cbb5c3e87fd1",
+    "migration_changed": true,
+    "mock": true,
+    "package_manager": "uv",
+    "release_id": "m1-fresh-r1",
+    "schema_version": 1
+  },
+  "injected_failure_rollback": {
+    "active_release_after_recovery": "m1-upgrade-r2",
+    "backup_hash": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+    "database_hash_after": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+    "database_hash_before": "9c341103fa88e0bf7251db96a34f5d53e0c8b000c2fc3b71fc9ae896b449832f",
+    "injected_exit": 20,
+    "logical_digest_preserved": true,
+    "recovery": {
+      "active_release": "m1-upgrade-r2",
+      "backup_id": "b-20261120T152703.561768Z-20ab9fad",
+      "cutover": true,
+      "database_sha256": "c8c5e8462d31226273ccae7fde4866fe8149bda5b433f92621e793c8463a6183",
+      "error": "injected failure after database/release cutover",
+      "error_type": "DeliveryError",
+      "status": "rolled_back"
+    }
+  },
+  "loopback_smoke": {
+    "bind": "127.0.0.1",
+    "counts": {
+      "memories": 0,
+      "messages": 0,
+      "sessions": 0
+    },
+    "http_status": 200,
+    "mock": true,
+    "service": "atlas",
+    "tools": 17,
+    "version": "0.2.0"
+  },
+  "m1_upgrade": {
+    "after_counts": {
+      "memories": 2,
+      "memories_fts": 2,
+      "messages": 4,
+      "sessions": 2
+    },
+    "after_logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+    "backup_id": "b-20261120T152702.256537Z-62ba9b68",
+    "backup_schema_version": 0,
+    "before_counts": {
+      "memories": 2,
+      "memories_fts": 2,
+      "messages": 4,
+      "sessions": 2
+    },
+    "before_logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+    "environment_reused": true,
+    "from": 0,
+    "to": 1
+  },
+  "passed": true,
+  "repeat_migration": {
+    "changed": false,
+    "migration_rows": 1,
+    "sha256": "9c341103fa88e0bf7251db96a34f5d53e0c8b000c2fc3b71fc9ae896b449832f",
+    "sha256_unchanged": true
+  },
+  "runtime": {
+    "package_manager": "uv",
+    "platform": "Linux-6.18.33.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "python": "3.14.4",
+    "sqlite": "3.46.1"
+  },
+  "schema_version": 1,
+  "scope": {
+    "database": "synthetic current-M1 SQLite only",
+    "deployment_root": "system-temp/atlas-delivery-*/deployment (removed by confirmed purge)",
+    "production_touched": false,
+    "source": "repository read-only snapshot",
+    "sudo_used": false,
+    "vm202_touched": false
+  },
+  "synthetic_source": {
+    "counts": {
+      "memories": 2,
+      "memories_fts": 2,
+      "messages": 4,
+      "sessions": 2
+    },
+    "foreign_key_violations": 0,
+    "integrity_check": "ok",
+    "logical_sha256": "df9f81d9faa6e2aeca0e5787d93b18a2c476f389df7eac5ef3635537945bc5d3",
+    "migrations": [],
+    "schema_version": 0,
+    "sha256": "fb0988ac635a77c1e4d476421c1f886366bfa6cf76857c12b916a0b368f9659a",
+    "watermarks": {
+      "s_alpha": 1,
+      "s_beta": 0
+    }
+  },
+  "uninstall": {
+    "preserved": {
+      "backup_manifests": {
+        "b-20261120T152702.256537Z-62ba9b68": "17102b3829e418bf0490bd6f8e3e5a4050ab9ef56108137265cff8181b8db1d7",
+        "b-20261120T152703.561768Z-20ab9fad": "b744c38dc99410ece55ced720ddc22f1be7a34b7e67fe90ddccc93f23cdd0cd4",
+        "b-20261120T152704.744724Z-4db5056a": "5693b648a05bae39abc8540651bf4412b2298e50903d9f813e1b4e2d5f6f6708",
+        "b-20261120T152704.896495Z-4f78a337": "3f9ac81015bcfe3aeeadf3db4c19cdf21d219601d8222d1d73b68fe28ff0e842"
+      },
+      "config.json": "1e9cf9d8a601b11d632c8d0cc8396ae847b8156fcc9d9e020e2ff0e7dc7c8f0f",
+      "data/atlas.db": "10a311f81d87900cd0495224111e4dcbf7f46e13302539999494aa79abfcbca7",
+      "workspace/synthetic-preserve.txt": "837ef8ed79a1fc17ccc30c2a718beb98fadf4facd7966e61a88a4b004a6390dd"
+    },
+    "preserved_identical": true,
+    "releases_removed": true,
+    "status": "uninstalled",
+    "venvs_removed": true
+  },
+  "wrong_purge_confirmation": {
+    "error": "purge confirmation deployment id does not match",
+    "ok": false
+  }
+}

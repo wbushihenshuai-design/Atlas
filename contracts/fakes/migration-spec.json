@@ -1,0 +1,23 @@
+{
+  "migration_id": "20261120120000_init_run",
+  "service": "run",
+  "schema_name": "run",
+  "from_version": 0,
+  "to_version": 1,
+  "phase": "expand",
+  "requires_downtime": false,
+  "destructive": false,
+  "prechecks": [
+    "确认当前 schema_version=0",
+    "确认备份恢复点可用且剩余磁盘大于 10 GiB"
+  ],
+  "steps": [
+    "创建 runs、messages、run_events 与 schema_migrations 表",
+    "创建 run_id+seq 唯一索引并验证约束"
+  ],
+  "rollback": {
+    "strategy": "drop_expansion",
+    "verified_by": "在空库回滚演练后核对 schema_version=0"
+  },
+  "owner": "run-service-owner"
+}

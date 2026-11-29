@@ -1,0 +1,15 @@
+{
+  "call_id": "call_019b0000-0000-7000-8000-000000000006",
+  "run_id": "run_019b0000-0000-7000-8000-000000000003",
+  "status": "succeeded",
+  "output": {"content": "    1| hello", "revision": 1},
+  "text": "    1| hello",
+  "artifacts": [],
+  "error": null,
+  "started_at": "2026-11-20T12:00:01Z",
+  "finished_at": "2026-11-20T12:00:01Z",
+  "attempt": 1,
+  "replayed": false,
+  "effect": {"outcome": "none", "retry_safe": true},
+  "truncation": null
+}

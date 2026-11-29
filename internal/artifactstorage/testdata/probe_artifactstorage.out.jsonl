@@ -1,0 +1,76 @@
+{"case": "python", "out": {"version": "3.12.10", "platform": "win32"}}
+{"case": "subtree[.]", "out": ["."]}
+{"case": "subtree[docs]", "out": ["docs", "docs/a.txt", "docs/sub", "docs/z.txt", "docs/sub/b.txt"]}
+{"case": "subtree[docs/sub]", "out": ["docs/sub", "docs/sub/b.txt"]}
+{"case": "subtree[nope]", "out": []}
+{"case": "subtree[gone.txt]", "out": []}
+{"case": "subtree[top.txt]", "out": ["top.txt"]}
+{"case": "ensure[docs/sub/new.txt,False]", "out": []}
+{"case": "ensure[docs/sub/new.txt,True]", "out": [{"path": "docs/sub/new.txt", "kind": "directory", "revision": 1, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "application/octet-stream", "aid": null}]}
+{"case": "ensure[.,False]", "out": []}
+{"case": "ensure[.,True]", "out": []}
+{"case": "ensure[a/b/c,False]", "out": [{"path": "a", "kind": "directory", "revision": 1, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "application/octet-stream", "aid": null}, {"path": "a/b", "kind": "directory", "revision": 1, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "application/octet-stream", "aid": null}]}
+{"case": "ensure[a/b/c,True]", "out": [{"path": "a", "kind": "directory", "revision": 1, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "application/octet-stream", "aid": null}, {"path": "a/b", "kind": "directory", "revision": 1, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "application/octet-stream", "aid": null}, {"path": "a/b/c", "kind": "directory", "revision": 1, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "application/octet-stream", "aid": null}]}
+{"case": "ensure[docs,False]", "out": []}
+{"case": "ensure[docs,True]", "out": []}
+{"case": "ensure[tombstone-parent]", "out": [{"path": "dead", "kind": "directory", "revision": 8, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "application/octet-stream", "aid": null}]}
+{"case": "ensure[file-parent]", "out": {"code": "REVISION_CONFLICT", "message": "a path parent is not a directory", "details": {}}}
+{"case": "dest_plan[docs->copy]", "out": [{"src": "docs", "dst": "copy", "rev": 1, "has_aid": false}, {"src": "docs/a.txt", "dst": "copy/a.txt", "rev": 1, "has_aid": true}, {"src": "docs/sub", "dst": "copy/sub", "rev": 1, "has_aid": false}, {"src": "docs/z.txt", "dst": "copy/z.txt", "rev": 1, "has_aid": true}, {"src": "docs/sub/b.txt", "dst": "copy/sub/b.txt", "rev": 1, "has_aid": true}]}
+{"case": "dest_plan[conflict]", "out": {"code": "REVISION_CONFLICT", "message": "copy/move would overwrite a live destination", "details": {"current": {"workspace_id": "ws_00000000-0000-7000-8000-000000000000", "path": "copy", "kind": "directory", "revision": 1, "etag": "\"1-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"", "updated_by_run_id": "run_00000000-0000-7000-8000-000000000000", "updated_at": "2026-01-01T00:00:00.000Z"}}}}
+{"case": "dest_plan[tombstone-dst]", "out": [{"dst": "copy", "rev": 5, "has_aid": true}]}
+{"case": "dest_plan[file->file]", "out": [{"src": "top.txt", "dst": "renamed.txt", "rev": 1}]}
+{"case": "commit_plan[move]", "out": [{"path": "moved", "kind": "directory", "rev": 1, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "text/plain", "has_aid": false}, {"path": "moved/b.txt", "kind": "file", "rev": 1, "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "size": 3, "media": "text/plain", "has_aid": true}, {"path": "docs/sub", "kind": "tombstone", "rev": 2, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "application/octet-stream", "has_aid": false}, {"path": "docs/sub/b.txt", "kind": "tombstone", "rev": 2, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "application/octet-stream", "has_aid": false}]}
+{"case": "commit_plan[copy]", "out": [{"path": "copied", "kind": "directory", "rev": 1, "sha": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0, "media": "text/plain", "has_aid": false}, {"path": "copied/b.txt", "kind": "file", "rev": 1, "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "size": 3, "media": "text/plain", "has_aid": true}]}
+{"case": "quota_used[10]", "out": 10}
+{"case": "quota_used[0]", "out": 0}
+{"case": "quota_distinct", "out": 15}
+{"case": "artifact_ref", "out": {"artifact_id": "art_00000000-0000-7000-8000-000000000000", "workspace_id": "ws_00000000-0000-7000-8000-000000000000", "uri": "artifact://art_00000000-0000-7000-8000-000000000000", "media_type": "text/plain", "size_bytes": 3, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "revision": 2, "created_by_run_id": "run_00000000-0000-7000-8000-000000000000", "created_at": "2026-01-01T00:00:00.000Z"}}
+{"case": "blob_sha", "out": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}
+{"case": "blob[ok]", "out": {"ok": true}}
+{"case": "blob[bad-size]", "out": {"code": "ARTIFACT_CORRUPT", "message": "immutable artifact content failed integrity verification"}}
+{"case": "blob[bad-sha]", "out": {"code": "ARTIFACT_CORRUPT", "message": "immutable artifact content failed integrity verification"}}
+{"case": "filesize[5,4]", "out": {"code": "FILE_TOO_LARGE", "message": "file exceeds the configured size limit", "details": {"max_bytes": 4, "size_bytes": 5}}}
+{"case": "filesize[4,4]", "out": {"ok": true}}
+{"case": "filesize[0,1]", "out": {"ok": true}}
+{"case": "quota[10,5,15]", "out": {"ok": true}}
+{"case": "quota[10,6,15]", "out": {"code": "QUOTA_EXCEEDED", "message": "workspace artifact quota exceeded", "details": {"quota_bytes": 15, "used_bytes": 10, "additional_bytes": 6}}}
+{"case": "quota[10,0,10]", "out": {"ok": true}}
+{"case": "quota[0,0,1]", "out": {"ok": true}}
+{"case": "limits[0,1]", "out": {"error": "ValueError", "message": "artifact limits must be positive"}}
+{"case": "limits[1,0]", "out": {"error": "ValueError", "message": "artifact limits must be positive"}}
+{"case": "limits[-1,5]", "out": {"error": "ValueError", "message": "artifact limits must be positive"}}
+{"case": "limits[1,1]", "out": {"ok": true}}
+{"case": "mkdir_db[file-conflict]", "out": {"code": "REVISION_CONFLICT", "message": "a file already exists at this path", "details": {}}}
+{"case": "mkdir_db[new-nested]", "out": [{"path": "fresh", "kind": "directory", "rev": 1}, {"path": "fresh/deep", "kind": "directory", "rev": 1}]}
+{"case": "mkdir_db[tombstone-revive]", "out": [{"path": "dead", "kind": "directory", "rev": 8}]}
+{"case": "mkdir_db[root]", "out": []}
+{"case": "list[docs,2,None]", "out": {"path": "docs", "entries": [{"path": "docs/a.txt", "name": "a.txt", "kind": "file", "revision": 1, "etag": "\"1-9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0\""}, {"path": "docs/sub", "name": "sub", "kind": "directory", "revision": 1, "etag": "\"1-97ee367b8b4b8b96532394a00c1758b17dd3289da0ac07ace45c8a6796a649bc\""}], "next_cursor": "2", "truncated": true}}
+{"case": "list[docs,2,0]", "out": {"path": "docs", "entries": [{"path": "docs/a.txt", "name": "a.txt", "kind": "file", "revision": 1, "etag": "\"1-9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0\""}, {"path": "docs/sub", "name": "sub", "kind": "directory", "revision": 1, "etag": "\"1-97ee367b8b4b8b96532394a00c1758b17dd3289da0ac07ace45c8a6796a649bc\""}], "next_cursor": "2", "truncated": true}}
+{"case": "list[docs,2,1]", "out": {"path": "docs", "entries": [{"path": "docs/sub", "name": "sub", "kind": "directory", "revision": 1, "etag": "\"1-97ee367b8b4b8b96532394a00c1758b17dd3289da0ac07ace45c8a6796a649bc\""}, {"path": "docs/z.txt", "name": "z.txt", "kind": "file", "revision": 1, "etag": "\"1-594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06\""}], "next_cursor": null, "truncated": false}}
+{"case": "list[docs,2,2]", "out": {"path": "docs", "entries": [{"path": "docs/z.txt", "name": "z.txt", "kind": "file", "revision": 1, "etag": "\"1-594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06\""}], "next_cursor": null, "truncated": false}}
+{"case": "list[docs,2,3]", "out": {"path": "docs", "entries": [], "next_cursor": null, "truncated": false}}
+{"case": "list[docs,2,99]", "out": {"path": "docs", "entries": [], "next_cursor": null, "truncated": false}}
+{"case": "list[docs,2,bad]", "out": {"code": "VALIDATION_FAILED", "message": "invalid directory cursor", "details": {}}}
+{"case": "list[docs,2,-1]", "out": {"code": "VALIDATION_FAILED", "message": "invalid directory cursor", "details": {}}}
+{"case": "list[docs,2,1_0]", "out": {"path": "docs", "entries": [], "next_cursor": null, "truncated": false}}
+{"case": "list[docs,2, 2 ]", "out": {"path": "docs", "entries": [{"path": "docs/z.txt", "name": "z.txt", "kind": "file", "revision": 1, "etag": "\"1-594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06\""}], "next_cursor": null, "truncated": false}}
+{"case": "list[docs,2,+1]", "out": {"path": "docs", "entries": [{"path": "docs/sub", "name": "sub", "kind": "directory", "revision": 1, "etag": "\"1-97ee367b8b4b8b96532394a00c1758b17dd3289da0ac07ace45c8a6796a649bc\""}, {"path": "docs/z.txt", "name": "z.txt", "kind": "file", "revision": 1, "etag": "\"1-594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06\""}], "next_cursor": null, "truncated": false}}
+{"case": "list[docs,2,١٢]", "out": {"path": "docs", "entries": [], "next_cursor": null, "truncated": false}}
+{"case": "list[docs,1000,None]", "out": {"path": "docs", "entries": [{"path": "docs/a.txt", "name": "a.txt", "kind": "file", "revision": 1, "etag": "\"1-9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0\""}, {"path": "docs/sub", "name": "sub", "kind": "directory", "revision": 1, "etag": "\"1-97ee367b8b4b8b96532394a00c1758b17dd3289da0ac07ace45c8a6796a649bc\""}, {"path": "docs/z.txt", "name": "z.txt", "kind": "file", "revision": 1, "etag": "\"1-594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06\""}], "next_cursor": null, "truncated": false}}
+{"case": "list[.,1000,None]", "out": {"path": ".", "entries": [{"path": "docs", "name": "docs", "kind": "directory", "revision": 1, "etag": "\"1-2230f3aa1d9457bfc4718dfeb58e0371a2c36d8022e2c13d038f7d0187b9a300\""}, {"path": "top.txt", "name": "top.txt", "kind": "file", "revision": 1, "etag": "\"1-e3b98a4da31a127d4bde6e43033f66ba274cab0eb7eb1c70ec41402bf6273dd8\""}], "next_cursor": null, "truncated": false}}
+{"case": "list[docs/sub,1000,None]", "out": {"path": "docs/sub", "entries": [{"path": "docs/sub/b.txt", "name": "b.txt", "kind": "file", "revision": 1, "etag": "\"1-3b64db95cb55c763391c707108489ae18b4112d783300de38e033b4c98c3deaf\""}], "next_cursor": null, "truncated": false}}
+{"case": "list[docs,0,None]", "out": {"code": "VALIDATION_FAILED", "message": "max_entries must be between 1 and 1000", "details": {}}}
+{"case": "list[docs,1001,None]", "out": {"code": "VALIDATION_FAILED", "message": "max_entries must be between 1 and 1000", "details": {}}}
+{"case": "list[docs,-5,None]", "out": {"code": "VALIDATION_FAILED", "message": "max_entries must be between 1 and 1000", "details": {}}}
+{"case": "list[missing,2,None]", "out": {"code": "NOT_FOUND", "message": "workspace directory does not exist", "details": {}}}
+{"case": "list[top.txt,2,None]", "out": {"code": "NOT_FOUND", "message": "workspace directory does not exist", "details": {}}}
+{"case": "mkdir[existing-dir]", "out": 1}
+{"case": "mkdir[file-conflict]", "out": {"code": "FORBIDDEN", "message": "directory creation encounters a non-directory or symbolic link", "details": {}}}
+{"case": "mkdir[new]", "out": 1}
+{"case": "mkdir[root]", "out": 1}
+{"case": "delete[sub]", "out": {"deleted": true, "path": "docs/sub", "kind": "tombstone", "revision": 2}}
+{"case": "delete[sub-tree-kinds]", "out": [["docs/sub", "tombstone", 2], ["docs/sub/b.txt", "tombstone", 2]]}
+{"case": "revive[sub]", "out": 3}
+{"case": "move[file]", "out": {"src": "docs/a.txt", "dst": "moved/a.txt", "moved_paths": 1, "artifacts": 1}}
+{"case": "copy[file]", "out": {"src": "docs/z.txt", "dst": "copied/z.txt", "copied_paths": 1, "artifacts": 1}}
+{"case": "real[too-large]", "out": {"code": "FILE_TOO_LARGE", "message": "file exceeds the configured size limit", "details": {"max_bytes": 1024, "size_bytes": 5000}}}

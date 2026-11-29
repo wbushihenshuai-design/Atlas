@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/tool-call.schema.json",
+  "title": "ToolCall",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["call_id", "request_id", "run_id", "workspace_id", "principal", "tool", "arguments", "idempotency_key", "deadline_at", "timeout_ms", "attempt", "approval_ref"],
+  "properties": {
+    "call_id": {"type": "string", "pattern": "^call_[0-9a-f-]{36}$"},
+    "request_id": {"$ref": "./common.schema.json#/$defs/requestId"},
+    "run_id": {"$ref": "./common.schema.json#/$defs/runId"},
+    "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+    "principal": {"$ref": "./common.schema.json#/$defs/Principal"},
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"}
+      }
+    },
+    "arguments": {"type": "object"},
+    "idempotency_key": {"$ref": "./common.schema.json#/$defs/idempotencyKey"},
+    "deadline_at": {"type": "string", "format": "date-time"},
+    "timeout_ms": {"type": "integer", "minimum": 1},
+    "attempt": {"type": "integer", "minimum": 1},
+    "approval_ref": {"oneOf": [{"$ref": "./common.schema.json#/$defs/ApprovalRef"}, {"type": "null"}]}
+  }
+}

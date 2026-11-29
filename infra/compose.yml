@@ -1,0 +1,37 @@
+# G0 基础设施声明：默认不自动启动，不暴露非回环端口。
+# 启动前由主 agent 在 .env（已 gitignore）中提供 POSTGRES_PASSWORD。
+name: atlas-infra
+
+services:
+  postgres:
+    image: docker.1ms.run/library/postgres:17-alpine  # local mirror image (docker.io blocked); alpine variant, pg_isready compatible
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set-in-local-env}
+      POSTGRES_DB: atlas
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas -d atlas"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 768m
+    cpus: 1.0
+
+  nats:
+    image: docker.1ms.run/library/nats:2.11-alpine  # 1ms.run mirror (docker.io blocked)
+    restart: unless-stopped
+    command: ["-m", "8222", "--auth", "${NATS_TOKEN:?set-in-local-env}"]
+    ports:
+      - "127.0.0.1:4222:4222"
+      - "127.0.0.1:8222:8222"
+    mem_limit: 128m
+    cpus: 0.5
+
+volumes:
+  postgres-data:

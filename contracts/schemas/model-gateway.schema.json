@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/model-gateway.schema.json",
+  "title": "ModelGatewayGenerateRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["request_id", "run_id", "attempt", "model", "messages", "tools", "stream", "reasoning_content_policy", "deadline_at"],
+  "properties": {
+    "request_id": {"$ref": "./common.schema.json#/$defs/requestId"},
+    "run_id": {"$ref": "./common.schema.json#/$defs/runId"},
+    "attempt": {"type": "integer", "minimum": 1},
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "name", "secret_ref"],
+      "properties": {
+        "provider": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1},
+        "secret_ref": {"oneOf": [{"$ref": "./common.schema.json#/$defs/SecretRef"}, {"type": "null"}]}
+      }
+    },
+    "messages": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ModelMessage"}},
+    "tools": {"type": "array", "items": {"$ref": "#/$defs/ModelToolDefinition"}},
+    "stream": {"type": "boolean", "const": true},
+    "reasoning_content_policy": {"const": "preserve_internal"},
+    "reasoning_effort": {"type": "string", "enum": ["minimal", "low", "medium", "high"]},
+    "temperature": {"type": "number", "minimum": 0, "maximum": 2},
+    "max_output_tokens": {"type": "integer", "minimum": 1},
+    "deadline_at": {"type": "string", "format": "date-time"}
+  },
+  "$defs": {
+    "ModelMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {
+        "role": {"enum": ["system", "user", "assistant", "tool"]},
+        "content": {"type": "string"},
+        "reasoning_content": {"type": "string"},
+        "tool_calls": {"type": "array", "items": {"$ref": "#/$defs/ModelToolCall"}},
+        "tool_call_id": {"type": "string"},
+        "name": {"type": "string"}
+      }
+    },
+    "ModelToolCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "arguments_json"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "arguments_json": {"type": "string", "description": "JSON-encoded arguments; validate before executing."}
+      }
+    },
+    "ModelToolDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description", "input_schema"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "description": {"type": "string"},
+        "input_schema": {"type": "object"}
+      }
+    }
+  }
+}

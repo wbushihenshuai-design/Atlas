@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/memory-record.schema.json",
+  "title": "MemoryRecord",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["memory_id", "workspace_id", "owner_principal_id", "session_id", "source_run_id", "kind", "text", "visibility", "revision", "embedding", "created_at", "updated_at"],
+  "properties": {
+    "memory_id": {"type": "string", "pattern": "^mem_[0-9a-f-]{36}$"},
+    "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+    "owner_principal_id": {"$ref": "./common.schema.json#/$defs/principalId"},
+    "session_id": {"oneOf": [{"$ref": "./common.schema.json#/$defs/sessionId"}, {"type": "null"}]},
+    "source_run_id": {"oneOf": [{"$ref": "./common.schema.json#/$defs/runId"}, {"type": "null"}]},
+    "kind": {"enum": ["fact", "preference", "task", "episode"]},
+    "text": {"type": "string", "minLength": 1, "maxLength": 32768},
+    "visibility": {"enum": ["principal", "workspace"]},
+    "revision": {"type": "integer", "minimum": 1},
+    "embedding": {"$ref": "#/$defs/Embedding"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "updated_at": {"type": "string", "format": "date-time"},
+    "expires_at": {"type": ["string", "null"], "format": "date-time"}
+  },
+  "$defs": {
+    "Embedding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile_id", "model", "model_revision", "tokenizer_revision", "dimensions", "normalization", "distance", "content_sha256", "status"],
+      "properties": {
+        "profile_id": {"type": "string", "pattern": "^emb_[a-z0-9_.-]+$"},
+        "model": {"type": "string", "minLength": 1},
+        "model_revision": {"type": "string", "minLength": 1},
+        "tokenizer_revision": {"type": "string", "minLength": 1},
+        "dimensions": {"type": "integer", "minimum": 1},
+        "normalization": {"enum": ["l2", "none"]},
+        "distance": {"enum": ["cosine", "l2", "dot"]},
+        "content_sha256": {"$ref": "./common.schema.json#/$defs/ArtifactSha256"},
+        "status": {"enum": ["pending", "ready", "failed"]}
+      }
+    }
+  }
+}

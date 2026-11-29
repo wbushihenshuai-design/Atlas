@@ -1,0 +1,25 @@
+{
+  "spec_version": "1.0",
+  "run_id": "run_019b0000-0000-7000-8000-000000000003",
+  "parent_run_id": null,
+  "session_id": "ses_019b0000-0000-7000-8000-000000000010",
+  "workspace_id": "ws_019b0000-0000-7000-8000-000000000002",
+  "state": "succeeded",
+  "output": {
+    "content": "你好！",
+    "reasoning_content": "确定使用中文回应。",
+    "reasoning_summary": "已生成简短中文问候。",
+    "artifacts": []
+  },
+  "usage": {"input_tokens": 8, "output_tokens": 3, "reasoning_tokens": 4, "cost_microusd": 0},
+  "steps": 1,
+  "tool_calls": 0,
+  "attempt": 1,
+  "last_seq": 3,
+  "created_at": "2026-11-20T12:00:00Z",
+  "started_at": "2026-11-20T12:00:00Z",
+  "finished_at": "2026-11-20T12:00:02Z",
+  "error": null,
+  "recovery": {"resumable": false, "checkpoint_seq": 3, "reason": null},
+  "feature_flags": {"reasoning.raw_internal": false}
+}

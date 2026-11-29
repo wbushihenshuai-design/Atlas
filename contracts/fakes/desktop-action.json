@@ -1,0 +1,26 @@
+{
+  "action_id": "act_019b0000-0000-7000-8000-00000000000b",
+  "request_id": "req_019b0000-0000-7000-8000-000000000001",
+  "run_id": "run_019b0000-0000-7000-8000-000000000003",
+  "workspace_id": "ws_019b0000-0000-7000-8000-000000000002",
+  "principal": {
+    "principal_id": "usr_019b0000-0000-7000-8000-000000000005",
+    "kind": "user",
+    "scopes": ["tools:execute"]
+  },
+  "desktop_session_id": "dsk_019b0000-0000-7000-8000-00000000000c",
+  "target": {"backend": "atspi_xtest", "window_id": "window:fake-1", "element_id": "button:ok"},
+  "kind": "click",
+  "arguments": {"button": 1},
+  "action_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "approval_ref": {
+    "approval_id": "apr_019b0000-0000-7000-8000-00000000000d",
+    "workspace_id": "ws_019b0000-0000-7000-8000-000000000002",
+    "action_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "approved_by": "usr_019b0000-0000-7000-8000-000000000005",
+    "approved_at": "2026-11-20T12:00:00Z",
+    "expires_at": "2026-11-20T12:05:00Z"
+  },
+  "idempotency_key": "fake-desktop-0001",
+  "deadline_at": "2026-11-20T12:10:00Z"
+}

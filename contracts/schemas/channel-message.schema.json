@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/channel-message.schema.json",
+  "title": "ChannelMessage",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["message_id", "channel", "direction", "workspace_id", "principal_id", "external_conversation_id", "external_sender_id", "external_message_id", "message_type", "text", "attachments", "reply_to_message_id", "correlation", "occurred_at"],
+  "properties": {
+    "message_id": {"type": "string", "pattern": "^msg_[0-9a-f-]{36}$"},
+    "channel": {"const": "wecom"},
+    "direction": {"enum": ["inbound", "outbound"]},
+    "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+    "principal_id": {"$ref": "./common.schema.json#/$defs/principalId"},
+    "external_conversation_id": {"type": "string", "minLength": 1},
+    "external_sender_id": {"type": "string", "minLength": 1},
+    "external_message_id": {"type": "string", "minLength": 1},
+    "message_type": {"enum": ["text", "image", "file", "audio"]},
+    "text": {"type": "string"},
+    "attachments": {"type": "array", "items": {"$ref": "./artifact-ref.schema.json"}},
+    "reply_to_message_id": {"type": ["string", "null"]},
+    "correlation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request_id", "run_id"],
+      "properties": {
+        "request_id": {"$ref": "./common.schema.json#/$defs/requestId"},
+        "run_id": {"oneOf": [{"$ref": "./common.schema.json#/$defs/runId"}, {"type": "null"}]}
+      }
+    },
+    "occurred_at": {"type": "string", "format": "date-time"}
+  },
+  "$defs": {
+    "ChannelReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["receipt_id", "message_id", "external_message_id", "status", "occurred_at", "error"],
+      "properties": {
+        "receipt_id": {"type": "string", "pattern": "^rcpt_[0-9a-f-]{36}$"},
+        "message_id": {"type": "string", "pattern": "^msg_[0-9a-f-]{36}$"},
+        "external_message_id": {"type": "string"},
+        "status": {"enum": ["accepted", "sent", "delivered", "read", "failed"]},
+        "occurred_at": {"type": "string", "format": "date-time"},
+        "error": {"oneOf": [{"$ref": "./common.schema.json#/$defs/Error"}, {"type": "null"}]}
+      }
+    }
+  }
+}

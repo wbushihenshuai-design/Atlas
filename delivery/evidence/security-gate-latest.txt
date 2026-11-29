@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-11-20T15:34:16.483836Z",
+  "ok": true,
+  "scope": {
+    "repository": "current checkout, read-only",
+    "tracked_files": 102,
+    "delivery_candidate_files": 12,
+    "matched_values_redacted": true,
+    "network_used": false
+  },
+  "tracked": {
+    "findings": [],
+    "scanned_files": 102,
+    "skipped_large_files": []
+  },
+  "delivery_candidates": {
+    "findings": [],
+    "scanned_files": 12,
+    "skipped_large_files": []
+  },
+  "gitignore": {
+    "required": {
+      "config.json": true,
+      ".env.production": true,
+      "data/atlas.db": true,
+      "data/atlas.db-wal": true,
+      "workspace/user-document.txt": true
+    },
+    "ok": true
+  },
+  "limitations": [
+    "High-confidence signatures and sensitive paths only; this is not an entropy scanner.",
+    "Files over 2 MiB are listed as skipped and require a separate scanner.",
+    "POSIX config mode 0600 is tested by delivery lifecycle tests, not by git metadata."
+  ]
+}

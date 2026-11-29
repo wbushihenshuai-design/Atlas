@@ -1,0 +1,11 @@
+{
+  "workspace_id": "ws_019b0000-0000-7000-8000-000000000002",
+  "path": "hello.txt",
+  "media_type": "text/plain",
+  "size_bytes": 6,
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "revision": 1,
+  "etag": "\"1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+  "updated_by_run_id": "run_019b0000-0000-7000-8000-000000000003",
+  "updated_at": "2026-11-20T12:00:01Z"
+}

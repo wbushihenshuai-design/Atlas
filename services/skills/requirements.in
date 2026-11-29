@@ -1,0 +1,3 @@
+# WS3a-only dependency; intentionally not added to the repository root.
+# PyYAML safe_load is used only for non-executable SKILL.md frontmatter.
+PyYAML>=6.0,<7

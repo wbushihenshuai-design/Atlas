@@ -1,0 +1,21 @@
+{
+  "manifest_version": 1,
+  "generated": "2026-11-22",
+  "authority": "contracts/ADDITIVE-WAVE1.md (main agent reviewed/approved, additive only)",
+  "execution_status": "deferred_postgres_gate",
+  "runtime_current": "sqlite_per_service_repository_auto_additive_upgrade",
+  "discipline": "migrations/README.md (backup-first, idempotent, single-write, rollback; main agent executes real migrations, sub-agents synthetic DB only)",
+  "backup_evidence": "data/atlas.db.bak-integration-20261122-1442* (VM202, pre-startup)",
+  "proposals": [
+    {"id": "memory_init_v0_v1", "service": "memory", "source": "services/memory/migration_spec.py", "phase": "expand", "content": "emotion_states (PK workspace+principal, ON CONFLICT DO UPDATE)", "status": "approved_deferred"},
+    {"id": "memory_backfill_v1_v2", "service": "memory", "source": "services/memory/migration_spec.py", "phase": "backfill", "content": "candidate/hormone backfill", "status": "approved_deferred", "depends_on": ["memory_init_v0_v1"]},
+    {"id": "employees_v1_v2", "service": "employees", "source": "services/employees/README.md + repository.py", "phase": "expand", "content": "employee_cards 8 new cols + run_events.published_at", "status": "approved_deferred"},
+    {"id": "scheduler_v1_v2", "service": "scheduler", "source": "services/scheduler/README.md + repository.py", "phase": "expand", "content": "occurrences.request_id + scheduler_events", "status": "approved_deferred"},
+    {"id": "tools_expand", "service": "tools", "source": "services/tools/migration-proposal.json", "phase": "expand", "content": "registry/calls/approvals", "status": "approved_deferred"},
+    {"id": "artifacts_expand", "service": "artifacts", "source": "services/artifacts/migration-proposal.json", "phase": "expand", "content": "blobs/files/revisions/preview grants", "status": "approved_deferred"},
+    {"id": "run_init_v0_v1", "service": "run", "source": "services/run/README.md#7", "phase": "init", "content": "runs/run_events/checkpoints/idempotency_records (7 tables)", "status": "approved_deferred"},
+    {"id": "gateway_idempotency_audit", "service": "gateway", "source": "services/gateway/README.md#7", "phase": "expand", "content": "idempotency_records + audit_log", "status": "approved_deferred"}
+  ],
+  "execution_order": ["memory_init_v0_v1", "employees_v1_v2", "scheduler_v1_v2", "tools_expand", "artifacts_expand", "run_init_v0_v1", "gateway_idempotency_audit", "memory_backfill_v1_v2"],
+  "note": "Real Postgres migration executed by main agent at the migration gate (infra postgres/nats deferred: docker.io blocked, needs daemon registry-mirror; compose already uses 1ms.run local images, .env secrets 0600 generated). Current SQLite owner DBs auto-upgrade additively on repository open; v1 code compatible with v2 schema."
+}

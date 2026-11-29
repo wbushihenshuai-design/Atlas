@@ -1,0 +1,6 @@
+{
+  "docx": {"table_count": 1, "contains": "Atlas 季度业务简报"},
+  "pptx": {"slide_count": 8, "chart_count": 1},
+  "xlsx": {"sheet_names": ["Revenue", "Costs", "Summary"], "formula_count": 9},
+  "pdf": {"minimum_page_count": 1, "contains": "Atlas 季度业务简报"}
+}

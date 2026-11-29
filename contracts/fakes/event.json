@@ -1,0 +1,20 @@
+{
+  "event_id": "evt_019b0000-0000-7000-8000-000000000004",
+  "request_id": "req_019b0000-0000-7000-8000-000000000001",
+  "workspace_id": "ws_019b0000-0000-7000-8000-000000000002",
+  "principal_id": "usr_019b0000-0000-7000-8000-000000000005",
+  "run_id": "run_019b0000-0000-7000-8000-000000000003",
+  "parent_run_id": null,
+  "seq": 1,
+  "type": "run.output.delta",
+  "schema_version": 1,
+  "occurred_at": "2026-11-20T12:00:01Z",
+  "producer": "run",
+  "persistence": "durable",
+  "payload": {
+    "message_id": "message_fake_1",
+    "content_delta": "你好",
+    "reasoning_content_delta": "",
+    "attempt": 1
+  }
+}

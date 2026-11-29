@@ -1,0 +1,4 @@
+# WS3a-only runtime dependency; already present in the parent project.
+# The client uses the MCP JSON-RPC protocol directly, not the optional official SDK.
+httpx>=0.27,<1
+# No PyPI 'mcp' package is required by this implementation.

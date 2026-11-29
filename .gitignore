@@ -1,0 +1,57 @@
+# Runtime secrets and local configuration
+config.json
+.env
+.env.*
+!.env.example
+*credentials*
+*secret*
+
+# Python
+.venv/
+.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime data (never commit user data)
+run/
+data/
+data-services/
+# Screenshots written by desktop actions with the default path
+desktop-shot-*.png
+workspace/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# JavaScript
+node_modules/
+web/dist/
+web/node_modules/
+
+# Test and temporary artifacts
+tests/tmp/
+tests/**/tmp/
+tmp/
+*.log
+*.pid
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# remote reference snapshot + transferred official assets (kept on disk, not committed)
+vm202-existing/
+*.tar
+web/assets/
+web/UI3.html
+
+
+# large binary model assets (never commit)
+models/
+

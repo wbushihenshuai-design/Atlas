@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/desktop-action.schema.json",
+  "title": "DesktopAction",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action_id", "request_id", "run_id", "workspace_id", "principal", "desktop_session_id", "target", "kind", "arguments", "action_sha256", "approval_ref", "idempotency_key", "deadline_at"],
+  "properties": {
+    "action_id": {"type": "string", "pattern": "^act_[0-9a-f-]{36}$"},
+    "request_id": {"$ref": "./common.schema.json#/$defs/requestId"},
+    "run_id": {"$ref": "./common.schema.json#/$defs/runId"},
+    "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+    "principal": {"$ref": "./common.schema.json#/$defs/Principal"},
+    "desktop_session_id": {"type": "string", "pattern": "^dsk_[0-9a-f-]{36}$"},
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["backend", "window_id", "element_id"],
+      "properties": {
+        "backend": {"enum": ["atspi_xtest", "xdg_portal"]},
+        "window_id": {"type": "string"},
+        "element_id": {"type": ["string", "null"]}
+      }
+    },
+    "kind": {"enum": ["click", "double_click", "type", "key", "scroll", "screenshot", "launch", "wait"]},
+    "arguments": {"type": "object"},
+    "action_sha256": {"$ref": "./common.schema.json#/$defs/ArtifactSha256"},
+    "approval_ref": {"oneOf": [{"$ref": "./common.schema.json#/$defs/ApprovalRef"}, {"type": "null"}]},
+    "idempotency_key": {"$ref": "./common.schema.json#/$defs/idempotencyKey"},
+    "deadline_at": {"type": "string", "format": "date-time"}
+  },
+  "$defs": {
+    "DesktopResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action_id", "status", "observation", "screenshot", "error"],
+      "properties": {
+        "action_id": {"type": "string", "pattern": "^act_[0-9a-f-]{36}$"},
+        "status": {"enum": ["succeeded", "failed", "cancelled", "indeterminate"]},
+        "observation": {"type": "object"},
+        "screenshot": {"oneOf": [{"$ref": "./artifact-ref.schema.json"}, {"type": "null"}]},
+        "error": {"oneOf": [{"$ref": "./common.schema.json#/$defs/Error"}, {"type": "null"}]}
+      }
+    }
+  }
+}

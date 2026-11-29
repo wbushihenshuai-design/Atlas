@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/audio-stream.schema.json",
+  "title": "AudioStreamItem",
+  "oneOf": [
+    {"$ref": "#/$defs/AudioChunk"},
+    {"$ref": "#/$defs/AudioStop"}
+  ],
+  "$defs": {
+    "AudioChunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "session_id", "workspace_id", "run_id", "generation", "seq", "codec", "sample_rate", "channels", "data_base64", "duration_ms", "final", "created_at"],
+      "properties": {
+        "kind": {"const": "chunk"},
+        "session_id": {"type": "string", "pattern": "^aud_[0-9a-f-]{36}$"},
+        "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+        "run_id": {"oneOf": [{"$ref": "./common.schema.json#/$defs/runId"}, {"type": "null"}]},
+        "generation": {"type": "integer", "minimum": 1},
+        "seq": {"type": "integer", "minimum": 1},
+        "codec": {"enum": ["opus", "pcm_s16le"]},
+        "sample_rate": {"type": "integer", "enum": [16000, 24000, 48000]},
+        "channels": {"type": "integer", "enum": [1, 2]},
+        "data_base64": {"type": "string", "contentEncoding": "base64"},
+        "duration_ms": {"type": "integer", "minimum": 1, "maximum": 250},
+        "final": {"type": "boolean"},
+        "created_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "AudioStop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "stop_id", "session_id", "workspace_id", "run_id", "generation", "after_seq", "reason", "requested_at"],
+      "properties": {
+        "kind": {"const": "stop"},
+        "stop_id": {"type": "string", "pattern": "^stp_[0-9a-f-]{36}$"},
+        "session_id": {"type": "string", "pattern": "^aud_[0-9a-f-]{36}$"},
+        "workspace_id": {"$ref": "./common.schema.json#/$defs/workspaceId"},
+        "run_id": {"oneOf": [{"$ref": "./common.schema.json#/$defs/runId"}, {"type": "null"}]},
+        "generation": {"type": "integer", "minimum": 1},
+        "after_seq": {"type": "integer", "minimum": 0},
+        "reason": {"enum": ["user_barge_in", "run_cancel", "completed", "error"]},
+        "requested_at": {"type": "string", "format": "date-time"}
+      }
+    }
+  }
+}

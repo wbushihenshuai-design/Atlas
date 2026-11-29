@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.atlas.invalid/schemas/tool-result.schema.json",
+  "title": "ToolResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["call_id", "run_id", "status", "output", "artifacts", "error", "started_at", "finished_at", "attempt", "replayed", "effect", "truncation"],
+  "properties": {
+    "call_id": {"type": "string", "pattern": "^call_[0-9a-f-]{36}$"},
+    "run_id": {"$ref": "./common.schema.json#/$defs/runId"},
+    "status": {"enum": ["succeeded", "failed", "cancelled", "approval_required", "indeterminate"]},
+    "output": {},
+    "text": {"type": "string", "description": "Optional legacy text projection; never parse ERROR prefixes in v1."},
+    "artifacts": {"type": "array", "items": {"$ref": "./artifact-ref.schema.json"}},
+    "error": {"oneOf": [{"$ref": "./common.schema.json#/$defs/Error"}, {"type": "null"}]},
+    "started_at": {"type": "string", "format": "date-time"},
+    "finished_at": {"type": "string", "format": "date-time"},
+    "attempt": {"type": "integer", "minimum": 1},
+    "replayed": {"type": "boolean"},
+    "effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "retry_safe"],
+      "properties": {
+        "outcome": {"enum": ["none", "committed", "unknown"]},
+        "retry_safe": {"type": "boolean"}
+      }
+    }
+    ,
+    "truncation": {
+      "oneOf": [{"type": "null"}, {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["original_bytes", "returned_bytes", "next_cursor"],
+        "properties": {
+          "original_bytes": {"type": "integer", "minimum": 0},
+          "returned_bytes": {"type": "integer", "minimum": 0},
+          "next_cursor": {"type": ["string", "null"]}
+        }
+      }]
+    }
+  }
+}

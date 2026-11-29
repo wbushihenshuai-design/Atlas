@@ -1,0 +1,29 @@
+{
+  "spec_version": "1.0",
+  "request_id": "req_019b0000-0000-7000-8000-000000000001",
+  "workspace_id": "ws_019b0000-0000-7000-8000-000000000002",
+  "principal": {
+    "principal_id": "usr_019b0000-0000-7000-8000-000000000005",
+    "kind": "user",
+    "scopes": ["run:write", "run:read", "tools:execute"]
+  },
+  "run_id": "run_019b0000-0000-7000-8000-000000000003",
+  "parent_run_id": null,
+  "session_id": "ses_019b0000-0000-7000-8000-000000000010",
+  "messages": [
+    {"role": "user", "content": "用中文问候我"}
+  ],
+  "model": {"name": "fake-chat", "reasoning_effort": "low", "temperature": 0.3},
+  "tool_policy": {"allowed_tools": ["read_file"], "approval_policy": "default"},
+  "budget": {
+    "deadline_at": "2026-11-20T12:10:00Z",
+    "max_elapsed_ms": 600000,
+    "max_steps": 6,
+    "max_tool_calls": 4,
+    "max_output_tokens": 1024,
+    "max_cost_microusd": 0
+  },
+  "idempotency_key": "fake-run-0001",
+  "feature_flags": {"reasoning.raw_internal": false},
+  "client": {"name": "fake-client", "version": "1.0.0", "channel": "test"}
+}

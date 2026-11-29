@@ -1,0 +1,31 @@
+{
+  "migration_id": "20261122000000_artifacts_expand_v1",
+  "service": "artifacts",
+  "schema_name": "artifacts",
+  "from_version": 0,
+  "to_version": 1,
+  "phase": "expand",
+  "requires_downtime": false,
+  "destructive": false,
+  "prechecks": [
+    "确认 artifacts schema 当前 schema_migrations 版本为 0（或不存在），且属主 role 与运行 role 分离",
+    "确认 PostgreSQL 剩余磁盘 >= 现有 SQLite blob 总量 x2（内容寻址 blob 回填需要双份空间）",
+    "确认锁等待超时设置 <= 5s，备份/恢复点已创建并记录 RPO",
+    "确认 gateway/run/tools 仍只经属主 API 访问产物，无跨 schema 直读"
+  ],
+  "steps": [
+    "CREATE TABLE artifacts.blobs (workspace_id TEXT, sha256 CHAR(64), size_bytes BIGINT, media_type TEXT, storage_key TEXT, created_at TIMESTAMPTZ, PRIMARY KEY(workspace_id, sha256))",
+    "CREATE TABLE artifacts.files (workspace_id TEXT, path TEXT, kind TEXT, revision BIGINT, artifact_id TEXT, sha256 CHAR(64), size_bytes BIGINT, media_type TEXT, updated_by_run_id TEXT, updated_at TIMESTAMPTZ, PRIMARY KEY(workspace_id, path))",
+    "CREATE TABLE artifacts.revisions (artifact_id TEXT PRIMARY KEY, workspace_id TEXT, sha256 CHAR(64), size_bytes BIGINT, media_type TEXT, revision BIGINT, created_by_run_id TEXT, created_at TIMESTAMPTZ)",
+    "CREATE TABLE artifacts.preview_grants (nonce TEXT PRIMARY KEY, artifact_id TEXT, workspace_id TEXT, principal_id TEXT, purpose TEXT, expires_at TIMESTAMPTZ, consumed_at TIMESTAMPTZ)",
+    "CREATE INDEX files_ws_kind ON artifacts.files(workspace_id, kind); CREATE INDEX revisions_ws_sha ON artifacts.revisions(workspace_id, sha256)",
+    "部署双写适配层：本地 SQLite 仍为真源，Postgres 表只接收影子写入；读路径不切换",
+    "回填任务分批扫描本地 blob（每批 <= 500，批间限流），按 sha256 校验字节后写入 blobs/revisions，checkpoint 持久化，重跑幂等",
+    "校验：行数 + 每 workspace SUM(DISTINCT sha256 字节) 与 SQLite 配额口径一致；tombstone revision 单调性抽查"
+  ],
+  "rollback": {
+    "strategy": "forward_fix",
+    "verified_by": "tools+artifacts+documents 工作流回归（tests/modules/tools/test_artifacts.py 原子写/恢复/配额用例）+ 主 agent 集成门禁"
+  },
+  "owner": "tools+artifacts+documents workflow (Wave 1)"
+}

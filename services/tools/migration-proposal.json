@@ -1,0 +1,31 @@
+{
+  "migration_id": "20261122000000_tools_expand_v1",
+  "service": "tools",
+  "schema_name": "tools",
+  "from_version": 0,
+  "to_version": 1,
+  "phase": "expand",
+  "requires_downtime": false,
+  "destructive": false,
+  "prechecks": [
+    "确认 tools schema 当前 schema_migrations 版本为 0（或不存在），属主 role 与运行 role 分离",
+    "确认幂等记录保留策略已配置（默认 24h，长任务 ToolSpec 可声明更长）",
+    "确认锁等待超时 <= 5s，备份/恢复点已创建",
+    "确认 run/gateway 不直读 tools schema，审批只经 tools API"
+  ],
+  "steps": [
+    "CREATE TABLE tools.registry (name TEXT, major_version INT, spec JSONB, registered_at TIMESTAMPTZ, PRIMARY KEY(name, major_version))",
+    "CREATE TABLE tools.calls (call_id TEXT PRIMARY KEY, principal_id TEXT, workspace_id TEXT, tool_name TEXT, idempotency_key TEXT, fingerprint CHAR(64), request JSONB, result JSONB, status TEXT, attempt INT, started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ, expires_at TIMESTAMPTZ)",
+    "CREATE UNIQUE INDEX calls_idempotency ON tools.calls(principal_id, workspace_id, tool_name, idempotency_key)",
+    "CREATE TABLE tools.approvals (approval_id TEXT PRIMARY KEY, workspace_id TEXT, action_sha256 CHAR(64), tool JSONB, arguments JSONB, status TEXT, created_at TIMESTAMPTZ, expires_at TIMESTAMPTZ, approved_by TEXT, approved_at TIMESTAMPTZ, consumed_at TIMESTAMPTZ)",
+    "CREATE INDEX approvals_ws_action ON tools.approvals(workspace_id, action_sha256, status)",
+    "部署双写适配层：进程内记录仍为真源，Postgres 只接收影子写入；恢复路径先读 Postgres 再回退进程内记录",
+    "回填历史 call/approval 记录分批（每批 <= 500）幂等写入，checkpoint 持久化",
+    "校验：calls 行数与幂等键唯一性；approvals 单次消费不变量（consumed_at 非空 => status=consumed）；过期清理任务试运行"
+  ],
+  "rollback": {
+    "strategy": "forward_fix",
+    "verified_by": "tools+artifacts+documents 工作流回归（tests/modules/tools/test_idempotency.py 与 test_approvals.py）+ 主 agent 集成门禁"
+  },
+  "owner": "tools+artifacts+documents workflow (Wave 1)"
+}

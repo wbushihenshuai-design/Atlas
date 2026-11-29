@@ -1,0 +1,23 @@
+{
+  "name": "read_file",
+  "version": "1.0.0",
+  "owner": "artifacts",
+  "description": "读取 workspace 内文本文件",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["path"],
+    "properties": {
+      "path": {"type": "string"},
+      "start": {"type": "integer", "minimum": 1},
+      "lines": {"type": "integer", "minimum": 1, "maximum": 2000}
+    }
+  },
+  "output_schema": {"type": "object", "required": ["content", "revision"]},
+  "risk": "read",
+  "idempotency": "idempotent",
+  "timeout_ms": {"default": 10000, "maximum": 30000},
+  "permissions": {"required_scopes": ["artifacts:read"], "workspace": "read"},
+  "approval": "never",
+  "legacy": {"name": "read_file", "string_result": true}
+}

@@ -1,0 +1,235 @@
+{
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "读取 workspace 内文本文件（带行号）",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {"type": "string"},
+            "start": {"type": "integer"},
+            "lines": {"type": "integer"}
+          },
+          "required": ["path"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "description": "写入/覆盖 workspace 内文本文件",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {"type": "string"},
+            "content": {"type": "string"}
+          },
+          "required": ["path", "content"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "edit_file",
+        "description": "把文件里的某段原文替换成新内容（逐字匹配，适合精确改代码）",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {"type": "string"},
+            "old": {"type": "string"},
+            "new": {"type": "string"},
+            "replace_all": {"type": "boolean"}
+          },
+          "required": ["path", "old", "new"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_dir",
+        "description": "列出 workspace 内目录",
+        "parameters": {
+          "type": "object",
+          "properties": {"path": {"type": "string"}},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "make_dir",
+        "description": "创建目录",
+        "parameters": {
+          "type": "object",
+          "properties": {"path": {"type": "string"}},
+          "required": ["path"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "delete_path",
+        "description": "删除 workspace 内的文件或目录（不可恢复）",
+        "parameters": {
+          "type": "object",
+          "properties": {"path": {"type": "string"}},
+          "required": ["path"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "move_path",
+        "description": "移动/重命名文件或目录",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "src": {"type": "string"},
+            "dst": {"type": "string"}
+          },
+          "required": ["src", "dst"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "copy_path",
+        "description": "复制文件或目录",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "src": {"type": "string"},
+            "dst": {"type": "string"}
+          },
+          "required": ["src", "dst"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "search_files",
+        "description": "在 workspace 内按正则搜索（优先 ripgrep）",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pattern": {"type": "string"},
+            "path": {"type": "string"}
+          },
+          "required": ["pattern"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "run_shell",
+        "description": "在 workspace 内执行 shell 命令（20s 超时 + 危险命令拦截）",
+        "parameters": {
+          "type": "object",
+          "properties": {"command": {"type": "string"}},
+          "required": ["command"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "run_python",
+        "description": "用 python3 执行一段代码（20s 超时）",
+        "parameters": {
+          "type": "object",
+          "properties": {"code": {"type": "string"}},
+          "required": ["code"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "fetch_url",
+        "description": "抓取网页并抽取正文（去掉标签）",
+        "parameters": {
+          "type": "object",
+          "properties": {"url": {"type": "string"}},
+          "required": ["url"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "web_search",
+        "description": "网络搜索（DuckDuckGo HTML 端点）",
+        "parameters": {
+          "type": "object",
+          "properties": {"query": {"type": "string"}},
+          "required": ["query"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_document",
+        "description": "读取 pdf/docx/xlsx/纯文本 的内容",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {"type": "string"},
+            "max_chars": {"type": "integer"}
+          },
+          "required": ["path"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "system_info",
+        "description": "查看本机 CPU/内存/磁盘/进程概况",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "memory_save",
+        "description": "把值得长期记住的事写入记忆",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "text": {"type": "string"},
+            "kind": {"type": "string"}
+          },
+          "required": ["text"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "memory_search",
+        "description": "按关键词检索长期记忆",
+        "parameters": {
+          "type": "object",
+          "properties": {"query": {"type": "string"}},
+          "required": ["query"]
+        }
+      }
+    }
+  ]
+}
