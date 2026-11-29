@@ -1,13 +1,16 @@
 """3D particle machine hologram archive & projection (adapted from GDDXX-Jarvis, GPL-3.0).
 
-Serves the 7 built-in MIT engineering teardowns in `holo_samples/` plus any user
-additions placed in `~/.jarvis/holo/`. Pure stdlib — decoupled from external globals.
+Serves the bundled lightweight demo teardown in `holo_samples/`, the cloud-unlock
+high-precision models listed in `holo_catalog.json` (cached under `data/holo_cache/`
+after WeChat activation), plus any user additions placed in `~/.jarvis/holo/`.
+Pure stdlib — decoupled from external globals.
 """
 from __future__ import annotations
 
 import base64
 import json
 import math
+import os
 import random
 import re
 import struct
@@ -15,9 +18,19 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = Path(__file__).resolve().parent / "holo_samples"
+CATALOG_FILE = Path(__file__).resolve().parent / "holo_catalog.json"
 USER_HOLO = Path.home() / ".jarvis" / "holo"
-PLACES = [USER_HOLO, SAMPLES]
+
+
+def cache_dir() -> Path:
+    """Local cache for cloud-unlocked high-precision point clouds (Plan C)."""
+    return Path(os.environ.get("ATLAS_HOLO_CACHE_DIR", str(REPO_ROOT / "data" / "holo_cache")))
+
+
+def places() -> list[Path]:
+    return [USER_HOLO, SAMPLES, cache_dir()]
 
 ZH: dict[str, dict[str, Any]] = {
     "raptor": {
@@ -72,11 +85,43 @@ ZH: dict[str, dict[str, Any]] = {
 _CURRENT: dict[str, Any] = {}
 _LAST_SHOW: dict[str, Any] = {}
 _THUMB_CACHE: dict[str, tuple[float, str]] = {}
+_CATALOG_CACHE: tuple[float, list[dict[str, Any]]] | None = None
+
+
+def cloud_catalog() -> list[dict[str, Any]]:
+    """Manifest of all 7 teardowns: 1 bundled demo + 6 cloud-unlock models."""
+    global _CATALOG_CACHE
+    try:
+        mt = CATALOG_FILE.stat().st_mtime
+        if _CATALOG_CACHE and _CATALOG_CACHE[0] == mt:
+            return _CATALOG_CACHE[1]
+        data = json.loads(CATALOG_FILE.read_text(encoding="utf-8"))
+        models = [m for m in data.get("models", []) if isinstance(m, dict) and m.get("model_id")]
+        _CATALOG_CACHE = (mt, models)
+        return models
+    except Exception:
+        return []
+
+
+def _cached_holo(stem: str) -> Path | None:
+    p = cache_dir() / f"{stem}.holo.json"
+    return p if p.is_file() else None
+
+
+def _thumb_cached(path: Path) -> str:
+    try:
+        mt = path.stat().st_mtime
+        cached = _THUMB_CACHE.get(str(path))
+        if not cached or cached[0] != mt:
+            _THUMB_CACHE[str(path)] = (mt, _thumb(json.loads(path.read_text(encoding="utf-8"))))
+        return _THUMB_CACHE[str(path)][1]
+    except Exception:
+        return ""
 
 
 def _figures() -> list[tuple[Path, str]]:
     seen: list[tuple[Path, str]] = []
-    for d in PLACES:
+    for d in places():
         if not d.is_dir():
             continue
         for f in sorted(d.glob("*.html")):
@@ -155,45 +200,77 @@ def catalog() -> list[dict[str, Any]]:
             "src": "内置" if f.parent == SAMPLES else "本地",
             "at": int(f.stat().st_mtime),
             "thumb": "",
+            "bundled": f.parent == SAMPLES,
+            "locked": False,
         }
         stem = f.stem[:-6] if f.stem.endswith("-light") else f.stem
-        for c in [f.with_suffix(".holo.json"), *[d / (stem + ".holo.json") for d in PLACES]]:
+        for c in [f.with_suffix(".holo.json"), *[d / (stem + ".holo.json") for d in places()]]:
             if c.is_file():
-                try:
-                    mt = c.stat().st_mtime
-                    cached = _THUMB_CACHE.get(str(c))
-                    if not cached or cached[0] != mt:
-                        _THUMB_CACHE[str(c)] = (mt, _thumb(json.loads(c.read_text(encoding="utf-8"))))
-                    item["thumb"] = _THUMB_CACHE[str(c)][1]
-                    break
-                except Exception:
-                    continue
+                item["thumb"] = _thumb_cached(c)
+                break
         out.append(item)
+    # Cloud-unlock high-precision models from the manifest (cached locally once unlocked).
+    seen_files = {it["file"] for it in out}
+    for m in cloud_catalog():
+        stem = str(m["model_id"])
+        if stem in seen_files:
+            continue
+        cached = _cached_holo(stem)
+        labels = m.get("labels") or {}
+        out.append({
+            "file": stem,
+            "title": str(m.get("title") or stem)[:42],
+            "parts": int(m.get("parts") or len(labels)),
+            "names": [str(v.get("name", k)) for k, v in labels.items()][:14],
+            "desc": str(m.get("desc") or "")[:160],
+            "src": "云端",
+            "at": int(cached.stat().st_mtime) if cached else 0,
+            "thumb": _thumb_cached(cached) if cached else "",
+            "bundled": False,
+            "locked": cached is None,
+        })
     return out
 
 
-def _pick_figure(query: str) -> tuple[Path, str] | None:
+def _score_hay(want: str, hay: str, aliases: list[str]) -> float:
+    words = [w for w in re.findall(r"[a-z0-9]+", want) if len(w) > 2]
+    score = float(sum(2 for w in words if w in hay))
+    score += sum(2.0 + len(alias) for alias in aliases if alias in want)
+    return score
+
+
+def _best_figure(query: str) -> tuple[Path, str, float] | None:
     want = (query or "").lower()
     best: tuple[Path, str] | None = None
     best_score = -1.0
     for f, text in _figures():
         m = re.search(r'role="img" aria-label="([^"]+)"', text)
         hay = (f.stem + " " + (m.group(1)[:300] if m else "")).lower()
-        words = [w for w in re.findall(r"[a-z0-9]+", want) if len(w) > 2]
-        score = float(sum(2 for w in words if w in hay))
-        for key, z in ZH.items():
-            if key in hay:
-                score += sum(2.0 + len(alias) for alias in z.get("aliases", []) if alias in want)
+        key = next((k for k in ZH if k in hay), None)
+        aliases = ZH.get(key or "", {}).get("aliases", [])
+        score = _score_hay(want, hay, aliases)
         if score > best_score:
             best_score = score
             best = (f, text)
-    if best_score >= 2.0:
-        return best
-    # Default fallback to raptor-engine when user says "拆解一台发动机" generically
-    for f, text in _figures():
-        if "raptor" in f.stem:
-            return (f, text)
-    return figs[0] if (figs := _figures()) else None
+    if best and best_score >= 2.0:
+        return (best[0], best[1], best_score)
+    return None
+
+
+def _best_cloud(query: str) -> tuple[dict[str, Any], float] | None:
+    want = (query or "").lower()
+    best: dict[str, Any] | None = None
+    best_score = -1.0
+    for m in cloud_catalog():
+        hay = f"{m.get('model_id', '')} {m.get('title', '')} {m.get('name_zh', '')}".lower()
+        aliases = [str(a).lower() for a in m.get("aliases", [])]
+        score = _score_hay(want, hay, aliases)
+        if score > best_score:
+            best_score = score
+            best = m
+    if best and best_score >= 2.0:
+        return (best, best_score)
+    return None
 
 
 def build_show_message(f: Path, text: str) -> dict[str, Any]:
@@ -203,7 +280,7 @@ def build_show_message(f: Path, text: str) -> dict[str, Any]:
     labels = {p: {"name": v[0], "say": v[1]} for p, v in z.get("labels", {}).items()}
     cloud = None
     stem = f.stem[:-6] if f.stem.endswith("-light") else f.stem
-    for c in [f.with_suffix(".holo.json"), *[d / (stem + ".holo.json") for d in PLACES]]:
+    for c in [f.with_suffix(".holo.json"), *[d / (stem + ".holo.json") for d in places()]]:
         if c.is_file():
             try:
                 cloud = json.loads(c.read_text(encoding="utf-8"))
@@ -229,12 +306,44 @@ def build_show_message(f: Path, text: str) -> dict[str, Any]:
     return msg
 
 
+def _cloud_show_message(m: dict[str, Any], cloud_path: Path) -> dict[str, Any]:
+    """Render a cloud-unlocked model from its cached point cloud alone (no figure page)."""
+    cloud = json.loads(cloud_path.read_text(encoding="utf-8"))
+    labels = {p: {"name": str(v.get("name", p)), "say": str(v.get("say", ""))}
+              for p, v in (m.get("labels") or {}).items()}
+    stagger = m.get("stagger") or [p for p in cloud.get("pieces", []) if p != "stand"]
+    data = {"pieces": labels, "stagger": stagger, "V": m.get("view") or [0.8, -0.6, 0.45]}
+    msg: dict[str, Any] = {
+        "type": "machine",
+        "action": "show",
+        "data": data,
+        "labels": labels,
+        "title": str(m.get("title") or m["model_id"])[:42],
+        "at": time.time(),
+        "cloud": cloud,
+    }
+    _LAST_SHOW.clear()
+    _LAST_SHOW.update(msg)
+    _CURRENT.clear()
+    _CURRENT.update({"pieces": data["pieces"], "labels": labels, "at": time.time(), "title": msg["title"]})
+    return msg
+
+
 def show_by_stem(stem: str, emit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
     for f, text in _figures():
         if f.stem == stem:
             msg = build_show_message(f, text)
             emit(msg)
             return {"ok": True, "title": msg["title"]}
+    m = next((x for x in cloud_catalog() if x.get("model_id") == stem), None)
+    if m is not None:
+        cached = _cached_holo(stem)
+        if cached is not None:
+            msg = _cloud_show_message(m, cached)
+            emit(msg)
+            return {"ok": True, "title": msg["title"]}
+        return {"ok": False, "locked": True, "model_id": stem,
+                "title": str(m.get("title") or stem), "error": "cloud model not unlocked"}
     return {"ok": False, "error": f"unknown hologram: {stem}"}
 
 
@@ -261,9 +370,24 @@ def match_spoken_command(text: str, emit: Callable[[dict[str, Any]], None]) -> s
             emit({"type": "machine", "action": "demo", "ensure": dict(_LAST_SHOW)})
             return "点火序列启动，请注意观察推进剂流向、预燃室与主燃烧室羽流。"
     if re.search(r"拆解|拆开|全息投影|看看.*内部结构", q):
-        picked = _pick_figure(q)
-        if picked:
-            msg = build_show_message(*picked)
+        fig = _best_figure(q)
+        cld = _best_cloud(q)
+        if cld and (not fig or cld[1] > fig[2]):
+            m = cld[0]
+            cached = _cached_holo(str(m["model_id"]))
+            if cached is not None:
+                msg = _cloud_show_message(m, cached)
+                emit(msg)
+                return f"已为你全息投影并拆解 {msg['title']}，你可以拖动旋转或点击单个总成查看。"
+            emit({"type": "holo_locked", "file": str(m["model_id"]), "title": str(m.get("title") or "")})
+            return (f"「{m.get('name_zh') or m['model_id']}」是云端高精度模型：请先微信扫码关注「狮宝网络」公众号完成免费激活，"
+                    "再在 3D 拆解库中解锁下载，即可立刻全息投影。")
+        if fig is None:
+            fs = _figures()
+            if fs:
+                fig = (fs[0][0], fs[0][1], 0.0)
+        if fig:
+            msg = build_show_message(fig[0], fig[1])
             emit(msg)
             return f"已为你全息投影并拆解 {msg['title']}，你可以拖动旋转或点击单个总成查看。"
     if re.search(r"星舰|starship", low):

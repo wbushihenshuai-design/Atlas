@@ -4,6 +4,18 @@
 
 每台机器独立运行、可配置：理解与决策交给你自选的大模型（DeepSeek／通义／Kimi／智谱／OpenAI／本地 Ollama，OpenAI 兼容端点），密钥与个人数据只存本机。多机集中是可选高级部署，**不是产品默认**。
 
+<p align="center">
+  <img src="docs/assets/shibao-wechat-qr.png" alt="狮宝网络 公众号二维码" width="520">
+</p>
+
+> ### 关注公众号「狮宝网络」· 扫码免费激活
+>
+> - 公众号：**狮宝网络**（微信认证服务号）
+> - 官网：**https://lionbao.com**
+> - 微信小程序：**狮子的宝**
+>
+> Atlas 个人非商业免费使用（PolyForm Noncommercial 1.0.0）。首次启动打开 `/hud/`，用微信扫码关注「狮宝网络」即可**免费激活**，并解锁**云端 3D 全息高精度模型库**（猛禽火箭发动机、航空涡扇、重型燃气轮机、四缸汽车发动机、六速变速箱、永磁同步电机 6 大高精度拆解模型，凭 openid 免费下载、即刻全息投影）。激活**不赠送**任何大模型额度或 API Key，大脑密钥仍由你自备。
+
 > 状态：**Jarvis Slim Core 单进程极简架构已上线**（常驻内存仅 `~61 MiB`，零 Node 前端构建依赖即可一键运行 Soma 磨砂 3D 全息控制台 `/hud/`，内置分级宿主机 Shell、Rust `vercel-labs/agent-browser` 无头浏览器、**零键鼠抢占** AT-SPI2 / `:99` 虚拟屏桌面操控、流式双向语音以及可选微信/打印机插件桥接；同时 100% 保留 Wave 1 完整 14 单元模式与 40 个 Go 属主包）。
 
 ## 快速开始（开源一键自检安装 · 推荐 Slim 模式）
@@ -89,6 +101,28 @@ cd web && npm test && npx tsc --noEmit                       # vitest 173＋tsc 
 - 终端真 bwrap（Linux）沙箱运行。
 - 24h soak 真执行＋签名/公证资源（macOS Developer ID／Windows 签名）。
 - 轻量指标整棵进程树同口径实测。
+
+## 微信激活门禁与云端 3D 资产（方案 C）
+
+<p align="center">
+  <img src="docs/assets/shibao-wechat-qr.png" alt="狮宝网络 公众号二维码" width="520">
+</p>
+
+**公众号「狮宝网络」（微信认证服务号）· 官网 https://lionbao.com · 微信小程序「狮子的宝」**
+
+- 首次启动 `/hud/` 会弹出**不可跳过**的扫码激活门：微信扫码关注「狮宝网络」后自动激活（复用 lionbao.com 公开 B2 认证服务号接口，无需任何 AppSecret）。
+- 激活记录 `{openid, sence_id, activated_at}` 用本机自动生成的 0600 密钥（`data/.wechat_gate_key`）做 HMAC-SHA256 签名后写入 `data/wechat_activation.json`（0600），手写假 JSON 无法绕过。未激活时 `/api/hud/*` 一律 403 `WECHAT_ACTIVATION_REQUIRED`，`/ws/hud` 以关闭码 4403 拒绝；`/hud/` 静态页、`/health/*`、`/login`、`/logout` 与 `/api/atlas/wechat/*` 保持放行以完成激活。
+- 公开仓库仅内置 **1 个轻量演示模型**（工业离心泵）开箱即玩；其余 **6 个高精度模型**在激活后凭 openid 从 `ATLAS_ASSET_HUB_URL` 下载，sha256 校验通过后缓存至 `data/holo_cache/`，3D 全息画布立刻渲染。模型清单见 `services/hud/holo_catalog.json`。
+- 运营 / 自托管可用极简云端资产分发服务（纯 stdlib）：
+
+  ```bash
+  python3 scripts/asset_hub_server.py --assets-dir /path/to/holo_samples --host 0.0.0.0 --port 8110
+  # 可选加固（可叠加）：--openid-whitelist openids.txt ｜ --token-secret <secret> ｜ --verify-url <openid 校验接口>
+  # 签发令牌：python3 scripts/asset_hub_server.py --assets-dir ... --token-secret <secret> --issue-token <openid>
+  ```
+
+- 相关环境变量见 `.env.example`：`ATLAS_WECHAT_GATE_ENABLED`（默认 `1`）、`ATLAS_LIONBAO_BASE`、`ATLAS_WECHAT_ACTIVATION_FILE`、`ATLAS_ASSET_HUB_URL`。
+- 坦诚说明：激活**只解锁云端 3D 资产**，不提供免费大模型额度或 API Key；个人非商业使用免费，商用需另行授权。
 
 ## 许可
 

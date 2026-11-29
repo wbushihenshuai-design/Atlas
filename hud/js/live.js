@@ -9,7 +9,19 @@ function connectVoice() {
   const wsUrl = window.JARVIS_WS_URL || (location.host ? `${wsProto}//${location.host}/ws/hud` : 'ws://127.0.0.1:8765');
   try { ws = new WebSocket(wsUrl); } catch (_) { return setTimeout(connectVoice, 3000); }
   ws.onopen = () => { live = ws; document.body.dataset.live = '1'; input.placeholder = '说「贾维斯」，或在这里打字'; if (state === 'idle') stateText.textContent = '待命中 · 说「贾维斯」'; };
-  ws.onclose = () => { if (live === ws) { live = null; delete document.body.dataset.live; } setTimeout(connectVoice, 3000); };
+  ws.onclose = ev => {
+    if (live === ws) { live = null; delete document.body.dataset.live; }
+    if (ev && (ev.code === 4403 || ev.code === 1006)) {
+      /* 4403 = gate close code (TestClient/direct ASGI); 1006 = browser handshake rejected
+         by the server (uvicorn turns a pre-accept close into HTTP 403). Re-check activation. */
+      if (window.hudWechatGate) {
+        window.hudWechatGate.refresh().then(s => { if (s.gate_enabled && !s.activated) window.hudWechatGate.lock(); });
+      }
+      setTimeout(connectVoice, ev.code === 4403 ? 15000 : 3000);
+      return;
+    }
+    setTimeout(connectVoice, 3000);
+  };
   ws.onerror = () => { try { ws.close(); } catch (_) {} };
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
@@ -52,6 +64,7 @@ function connectVoice() {
     else if (m.type === 'earth') earthCommand(m);
     else if (m.type === 'earth_data') { if (EW) EW.data(m); }
     else if (m.type === 'holo_list') { if (window.holoLibData) holoLibData(m); }
+    else if (m.type === 'holo_locked') { if (window.holoLibLocked) holoLibLocked(m); }
     else if (m.type === 'em') { if (window.emMsg) emMsg(m); }
     else if (m.type === 'hand') handMsg(m);
     else if (m.type === 'hand_frame') handFrame(m);
@@ -93,6 +106,12 @@ function meter(mic, wake) {
 }
 function liveSend(obj) { if (live && live.readyState === 1) { live.send(JSON.stringify(obj)); return true; } return false; }
 window.liveSend = liveSend;
+/* Immediate reconnect after WeChat activation (the previous socket may have been closed with 4403). */
+window.hudReconnectLive = () => {
+  const old = live; live = null;
+  if (old) { try { old.onclose = null; old.close(); } catch (_) {} }
+  connectVoice();
+};
 const demoHandle = handle;
 handle = q => { q = q.trim(); if (!q) return; if (window.hudWakeUp) window.hudWakeUp(); if (window.hudUnlockAudio) window.hudUnlockAudio(); if (window.hudStopTts) window.hudStopTts(); if (liveSend({ type: 'text', text: q, tts: typeof voiceOn !== 'undefined' ? !!voiceOn : false })) { openTalk(); typeOut('you', q, 12); } else demoHandle(q); };
 addEventListener('keydown', e => { if (e.key === 'Escape') liveSend({ type: 'interrupt' }); }, true);

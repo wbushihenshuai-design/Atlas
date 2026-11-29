@@ -7,7 +7,7 @@ Provides:
 2. Live daily schedule & completion report (`HudScheduleStore` + `scheduler :8107`)
    and zero-key live weather (`Open-Meteo`).
 3. Host CPU/MEM/NET telemetry, 14-unit agent cards, Bluetooth wake-word state sync,
-   and 7 built-in 3D holographic machine teardowns.
+   and 7 holographic machine teardowns (1 bundled demo + 6 cloud-unlock via WeChat activation).
 """
 from __future__ import annotations
 
@@ -1527,12 +1527,16 @@ class HudBridge:
                     await ws.send_text(json.dumps({"type": "holo_list", "items": items}, ensure_ascii=False))
                 elif mtype == "holo_show":
                     stem = str(msg.get("file") or "")
-                    await loop.run_in_executor(
+                    res = await loop.run_in_executor(
                         None,
                         hologram.show_by_stem,
                         stem,
                         lambda m: self.broadcast_sync(m, loop),
                     )
+                    if isinstance(res, dict) and res.get("locked"):
+                        await ws.send_text(json.dumps(
+                            {"type": "holo_locked", "file": stem, "title": res.get("title", "")},
+                            ensure_ascii=False))
                 elif mtype == "listen":
                     on = bool(msg.get("on"))
                     self.set_listening(on)

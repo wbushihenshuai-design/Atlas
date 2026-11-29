@@ -22,18 +22,40 @@ def _basic_auth(password: str) -> str:
     return f"Basic {raw}"
 
 
-def test_hologram_catalog_discovers_builtin_machines():
+def test_hologram_catalog_lists_bundled_demo_and_cloud_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # Public repo bundles only the lightweight demo; the 6 high-precision models stay
+    # listed as cloud-unlock entries (locked until downloaded after WeChat activation).
+    monkeypatch.setenv("ATLAS_HOLO_CACHE_DIR", str(tmp_path / "empty-cache"))
     items = hologram.catalog()
-    assert len(items) >= 7
+    assert len(items) == 7
     stems = {it["file"] for it in items}
-    assert {"raptor-engine", "car-engine", "aircraft-turbofan", "gearbox"} <= stems
+    assert {"raptor-engine", "car-engine", "aircraft-turbofan", "gearbox",
+            "gas-turbine", "electric-motor", "centrifugal-pump"} <= stems
+    pump = next(it for it in items if it["file"] == "centrifugal-pump")
+    assert pump["bundled"] is True and pump["locked"] is False and pump["src"] == "内置"
+    assert pump["parts"] >= 8
+    assert pump["thumb"].startswith("M")
     raptor = next(it for it in items if it["file"] == "raptor-engine")
+    assert raptor["bundled"] is False and raptor["locked"] is True and raptor["src"] == "云端"
     assert raptor["parts"] >= 8
-    assert raptor["thumb"].startswith("M")
 
 
-def test_hologram_spoken_command_emits_machine_projection():
+def test_hologram_spoken_command_cloud_locked_then_cached_projection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ATLAS_HOLO_CACHE_DIR", str(tmp_path / "cache"))
     emitted: list[dict] = []
+    # Not unlocked yet: the voice command guides to WeChat activation instead of projecting.
+    reply = hologram.match_spoken_command("拆解猛禽发动机给我看看", emitted.append)
+    assert reply is not None and "狮宝网络" in reply
+    assert len(emitted) == 1
+    assert emitted[0]["type"] == "holo_locked" and emitted[0]["file"] == "raptor-engine"
+    # After the cloud point cloud is cached, the same command projects it immediately.
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "raptor-engine.holo.json").write_text(json.dumps({
+        "format": "holo-points-v1", "scale": 0.1, "pieces": ["nozzle", "chamber"],
+        "moves": {"nozzle": [0, 0, 0], "chamber": [0, 0, 10]}, "count": 0, "points": "",
+    }), encoding="utf-8")
+    emitted.clear()
     reply = hologram.match_spoken_command("拆解猛禽发动机给我看看", emitted.append)
     assert reply is not None and "RAPTOR" in reply
     assert len(emitted) == 1

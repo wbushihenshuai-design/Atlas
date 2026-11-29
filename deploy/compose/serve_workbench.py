@@ -53,6 +53,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from starlette.types import ASGIApp, Receive, Scope, Send  # noqa: E402
 
+from services.hud import wechat_gate  # noqa: E402
 from services.hud.bridge import HudBridge  # noqa: E402
 from services.hud.slim_tools import SCREENSHOT_DIR  # noqa: E402
 
@@ -526,6 +527,11 @@ def create_app() -> FastAPI:
         out = await plugins.execute("wechat_ops", data)
         return JSONResponse({"ok": True, "output": out})
 
+    # 「狮宝网络」WeChat activation gate + cloud hologram unlock routes. Registered BEFORE the
+    # catch-all /api/{path:path} proxy so they win path matching; the gate middleware below
+    # independently blocks /api/hud/* and /ws/hud until a signed activation exists.
+    app.include_router(wechat_gate.router)
+
     # API routes registered BEFORE the static mount so they win path matching.
     app.add_api_route("/api/{path:path}", _proxy,
                       methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
@@ -544,6 +550,10 @@ def create_app() -> FastAPI:
             return RedirectResponse(url="/hud/", status_code=302)
     trust_subnets = _parse_trust_subnets(os.environ.get("ATLAS_WORKBENCH_TRUST_SUBNETS", ""))
     app.add_middleware(BasicAuthGate, trust_subnets=trust_subnets)
+    # Added last => outermost: the WeChat activation gate answers /api/hud/* and /ws/hud
+    # before any other middleware, while /hud/, /health/*, /login, /logout and
+    # /api/atlas/wechat/* pass through to the normal auth flow.
+    app.add_middleware(wechat_gate.WechatGateMiddleware)
     return app
 
 

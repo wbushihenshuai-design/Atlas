@@ -33,6 +33,10 @@
 #holoLib .hl-meta em i{font-style:normal;color:rgb(var(--sk-pri,217,223,108));margin-right:8px}
 #holoLib .hl-meta p{display:-webkit-box;margin:6px 0 0;font-size:11.5px;line-height:1.5;color:var(--ink-3);-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #holoLib .hl-tag{position:absolute;top:10px;right:10px;font:500 10px/1 var(--f-cn,sans-serif);padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.20);color:var(--ink);background:rgba(20,19,17,.58);backdrop-filter:blur(8px)}
+#holoLib .hl-lock{position:absolute;top:10px;left:10px;display:inline-flex;align-items:center;gap:4px;font:500 10px/1 var(--f-cn,sans-serif);padding:4px 9px;border-radius:999px;border:1px solid rgba(255,174,107,.45);color:#ffd9a8;background:rgba(30,22,12,.62);backdrop-filter:blur(8px)}
+#holoLib .hl-lock svg{width:11px;height:11px;flex:none}
+#holoLib .hl-card.busy{opacity:.65;pointer-events:none}
+#holoLib .hl-card .hl-busy{position:absolute;inset:0;display:grid;place-items:center;background:rgba(12,12,10,.55);font:500 12px/1 var(--f-cn,sans-serif);color:#ffd9a8;letter-spacing:.05em}
 #holoLib .hl-empty{grid-column:1/-1;text-align:center;padding:80px 0;color:var(--ink-2);font:13px/1.8 var(--f-cn,sans-serif)}
 #holoLib .hl-foot{padding:10px 24px;font:11px/1 var(--f-cn,sans-serif);color:var(--ink-3);border-top:1px solid rgba(255,255,255,.10);display:flex;gap:18px}
 @keyframes hlIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -50,24 +54,27 @@
   box.id = 'holoLib'; box.hidden = true;
   box.innerHTML = `<div class="hl-box" role="dialog" aria-label="3D 拆解库">
     <div class="hl-head"><h2>3D 拆解库<small>HOLOGRAPHIC TEARDOWN ARCHIVE</small></h2><span class="hl-grow"></span>
-      <div class="hl-chips"><button type="button" data-f="" aria-pressed="true">全部</button><button type="button" data-f="内置">内置</button><button type="button" data-f="Anatomy">Anatomy</button><button type="button" data-f="SimReady">SimReady</button></div>
+      <div class="hl-chips"><button type="button" data-f="" aria-pressed="true">全部</button><button type="button" data-f="内置">内置</button><button type="button" data-f="云端">云端</button><button type="button" data-f="Anatomy">Anatomy</button><button type="button" data-f="SimReady">SimReady</button></div>
       <input type="search" placeholder="搜索 发动机 / 机械臂 …" aria-label="搜索拆解资产">
       <button type="button" class="hl-x" aria-label="关闭">关闭 ESC</button></div>
     <div class="hl-grid"></div>
-    <div class="hl-foot"><span class="hl-count">--</span><span>点卡片直接投影 · 也可以对贾维斯说「拆解 ×××」</span></div></div>`;
+    <div class="hl-foot"><span class="hl-count">--</span><span>点卡片直接投影 · 🔒 云端模型关注「狮宝网络」激活后免费解锁 · 也可以说「拆解 ×××」</span></div></div>`;
   document.body.appendChild(box);
   const grid = box.querySelector('.hl-grid'), q = box.querySelector('input');
   let items = null, filt = '';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const LOCK_PH = 'M28 58a13 13 0 0 1 3-25 17 17 0 0 1 33-4 11 11 0 0 1 5 21l-1 8H29z M42 58v-7a8 8 0 0 1 16 0v7 M39 58h22v16H39z M50 63v6';
+  const lockIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2.4"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>';
   function draw() {
     if (!items) { grid.innerHTML = '<div class="hl-empty">正在读取全息资产 …</div>'; return; }
     const w = q.value.trim().toLowerCase();
-    const L = items.filter(i => (!filt || i.src === filt) && (!w || (i.title + ' ' + i.file + ' ' + i.names.join(' ') + ' ' + i.desc).toLowerCase().includes(w)));
+    const L = items.filter(i => (!filt || i.src === filt) && (!w || (i.title + ' ' + i.file + ' ' + (i.names || []).join(' ') + ' ' + i.desc).toLowerCase().includes(w)));
     box.querySelector('.hl-count').textContent = `${L.length} / ${items.length} 件资产`;
-    grid.innerHTML = L.length ? L.map((i, k) => `<div class="hl-card" role="button" tabindex="0" data-file="${esc(i.file)}" style="animation-delay:${Math.min(k, 16) * 40}ms">
-      <svg viewBox="-6 -6 112 112" aria-hidden="true"><path d="${esc(i.thumb)}" stroke="currentColor" stroke-width=".75" opacity=".85" stroke-linecap="round" fill="none"/></svg>
+    grid.innerHTML = L.length ? L.map((i, k) => `<div class="hl-card${i.locked ? ' locked' : ''}" role="button" tabindex="0" data-file="${esc(i.file)}" data-locked="${i.locked ? 1 : ''}" style="animation-delay:${Math.min(k, 16) * 40}ms">
+      <svg viewBox="-6 -6 112 112" aria-hidden="true"><path d="${esc(i.thumb || LOCK_PH)}" stroke="currentColor" stroke-width=".75" opacity="${i.thumb ? '.85' : '.4'}" stroke-linecap="round" fill="none"/></svg>
+      ${i.locked ? `<span class="hl-lock">${lockIcon}待解锁</span>` : ''}
       <span class="hl-tag">${esc(i.src)}</span>
-      <span class="hl-meta"><b>${esc(i.title)}</b><em><i>${i.parts} 个部件</i>${esc(i.names.slice(0, 3).join(' · '))}</em>${i.desc ? `<p>${esc(i.desc)}</p>` : ''}</span></div>`).join('')
+      <span class="hl-meta"><b>${esc(i.title)}</b><em><i>${i.parts} 个部件</i>${esc((i.names || []).slice(0, 3).join(' · '))}</em>${i.desc ? `<p>${esc(i.desc)}</p>` : ''}</span></div>`).join('')
       : '<div class="hl-empty">没有找到。新的拆解资产放进 ~/.jarvis/holo 就会出现在这里。</div>';
   }
   function open() {
@@ -76,11 +83,50 @@
     draw();
     const asked = Date.now(); window.holoLibAsked = asked;
     setTimeout(() => { if (!items && window.holoLibAsked === asked && !box.hidden) grid.innerHTML = '<div class="hl-empty">语音服务没有回应，稍后再打开。</div>'; }, 5000);
-    if (!liveSend({ type: 'holo_list' })) { items = items || []; draw(); grid.innerHTML = '<div class="hl-empty">还没连上贾维斯的语音服务，稍后再打开。</div>'; }
+    if (!liveSend({ type: 'holo_list' })) {
+      /* WebSocket 未连接（例如刚被 4403 门禁拦截）：直接走目录 API 兜底 */
+      fetch('/api/atlas/holo/catalog').then(r => r.json()).then(d => {
+        if (d && d.ok && Array.isArray(d.models)) {
+          items = d.models.map(m => ({ file: m.model_id, title: m.title, parts: m.parts, names: m.names || [], desc: m.desc, src: m.bundled ? '内置' : '云端', thumb: '', locked: !!m.locked }));
+          if (!box.hidden) draw();
+        }
+      }).catch(() => {});
+      if (!items) { items = []; draw(); grid.innerHTML = '<div class="hl-empty">还没连上贾维斯的语音服务，正在读取资产目录…</div>'; }
+    }
+  }
+  async function unlockModel(card) {
+    const id = card.dataset.file;
+    const item = (items || []).find(i => i.file === id) || {};
+    card.classList.add('busy');
+    const busy = document.createElement('span'); busy.className = 'hl-busy'; busy.textContent = '云端解锁中…';
+    card.appendChild(busy);
+    try {
+      const r = await fetch('/api/atlas/holo/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model_id: id }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) {
+        if (d.code === 'WECHAT_ACTIVATION_REQUIRED' && window.hudWechatGate) window.hudWechatGate.lock();
+        else if (window.hudToast) window.hudToast('解锁失败：' + (d.message || ('HTTP ' + r.status)));
+        return;
+      }
+      item.locked = false;
+      card.dataset.locked = '';
+      const badge = card.querySelector('.hl-lock'); if (badge) badge.remove();
+      if (window.hudToast) window.hudToast('已解锁「' + (item.title || id) + '」，正在投影…');
+      if (liveSend({ type: 'holo_show', file: id })) close();
+      else { draw(); if (window.hudToast) window.hudToast('已解锁并缓存到本机，连上语音服务后即可投影'); }
+    } catch (_) {
+      if (window.hudToast) window.hudToast('解锁请求失败，请稍后重试');
+    } finally {
+      card.classList.remove('busy'); busy.remove();
+    }
   }
   function close() { box.classList.remove('on'); setTimeout(() => { box.hidden = true; }, 300); }
   window.holoLibOpen = open; window.holoLibClose = close;
   window.holoLibData = m => { items = m.items || []; if (!box.hidden) draw(); };
+  window.holoLibLocked = m => {
+    if (window.hudToast) window.hudToast('「' + (m.title || m.file || '该模型') + '」是云端高精度模型，扫码关注「狮宝网络」激活后可免费解锁');
+    open();
+  };
   btn.addEventListener('click', e => { e.stopPropagation(); open(); });
   mb.addEventListener('click', e => { e.stopPropagation(); open(); });
   box.addEventListener('click', e => {
@@ -88,7 +134,10 @@
     const c = e.target.closest('.hl-chips button');
     if (c) { filt = c.dataset.f; box.querySelectorAll('.hl-chips button').forEach(b => b.setAttribute('aria-pressed', String(b === c))); return draw(); }
     const card = e.target.closest('.hl-card');
-    if (card) { liveSend({ type: 'holo_show', file: card.dataset.file }); close(); }
+    if (card) {
+      if (card.dataset.locked) { unlockModel(card); return; }
+      liveSend({ type: 'holo_show', file: card.dataset.file }); close();
+    }
   });
   q.addEventListener('input', draw);
   grid.addEventListener('keydown', e => { const card = e.target.closest('.hl-card'); if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); card.click(); } });
