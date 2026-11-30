@@ -1,6 +1,6 @@
 'use strict';
 /* <<core:halo */
-/* 声环 · HI JARVIS Unified Cosmic Particle Core (Three.js + Custom GLSL, v5):
+/* 声环 · HI JARVIS Unified Cosmic Particle Core (Three.js + Custom GLSL, v6):
    1. Unified Morph Coordinates:
       - Inner woven silk & outer dot-matrix share one integrated angular phase and periodic targets
         across Idle Circle, Infinity (∞), and Soundwave;
@@ -75,17 +75,31 @@ SKCORES.halo = function () {
       return mix(c, vec3(1.00, 0.97, 0.94), pearl);
     }
 
-    /* 3D Lemniscate of Bernoulli (Infinity Symbol), 100% 2pi-periodic */
-    void infinityCurve(float t, out vec3 center, out vec2 normal2D) {
-      float st = sin(t);
-      float ct = cos(t);
-      float den = 1.0 + st * st;
-      float ax = 1.46;
-      float ay = 1.28;
-      center = vec3((ax * ct) / den, (ay * st * ct) / den, 0.10 * st);
-      vec2 tang = vec2(-ax * st * (2.0 + ct * ct), ay * (1.0 - 3.0 * st * st)) / (den * den);
-      tang /= max(length(tang), 1e-4);
-      normal2D = vec2(-tang.y, tang.x);
+    vec2 circleRadii(float angle) {
+      float leftSwell = 0.5 + 0.5 * cos(angle - 2.55);
+      float audioRip = uAudio * (0.016 * sin(8.0 * angle - uTime * 14.0) + 0.010 * cos(14.0 * angle + uTime * 20.0));
+      return vec2(
+        0.745 - 0.028 * leftSwell + 0.014 * sin(2.0 * angle - uPhase * 1.1) + audioRip,
+        1.055 + 0.024 * leftSwell + 0.010 * cos(2.0 * angle + uPhase * 0.8) + uAudio * 0.022
+      );
+    }
+
+    /* Deform one closed contour: circle -> peanut -> infinity.
+       Reversing the left lobe of a signed lemniscate through a position mix
+       creates a cusp and collapses the ribbon width. Keep both semicircles
+       ordered and let the waist close centrally instead. The small smooth
+       neck keeps the tangent defined at the crossing, inside the ribbon skin. */
+    void closedCoreCurve(float angle, float radius, float morph, out vec3 center, out vec2 normal2D) {
+      float st = sin(angle), ct = cos(angle);
+      float den = 1.0 + morph * st * st;
+      float neck = sqrt(1.0 - morph + morph * (ct * ct + 0.0004));
+      float ax = mix(radius, 1.46, morph);
+      float ay = mix(radius, 1.28, morph);
+      center = vec3(ax * ct / den, ay * st * neck / den, 0.10 * morph * st);
+      float dx = -ax * st * (den + 2.0 * morph * ct * ct) / (den * den);
+      float dy = ay * (ct * neck * den - morph * st * st * ct * den / neck
+                       - 2.0 * morph * st * st * ct * neck) / (den * den);
+      normal2D = normalize(vec2(dy, -dx));
     }
 
     /* Fold a closed angular domain onto the wave without an atan / 2pi cut.
@@ -250,9 +264,8 @@ SKCORES.halo = function () {
         /* === A. IDLE: 360-deg Seamless Circular Woven Ring === */
         float a = th + uFlowPhase;
         float leftSwell = 0.5 + 0.5 * cos(a - 2.55);
-        float audioRip = uAudio * (0.016 * sin(8.0 * a - uTime * 14.0) + 0.010 * cos(14.0 * a + uTime * 20.0));
-        float rInner = 0.745 - 0.028 * leftSwell + 0.014 * sin(2.0 * a - uPhase * 1.1) + audioRip;
-        float rOuter = 1.055 + 0.024 * leftSwell + 0.010 * cos(2.0 * a + uPhase * 0.8) + uAudio * 0.022;
+        vec2 radii = circleRadii(a);
+        float rInner = radii.x, rOuter = radii.y;
 
         float spiral1 = sin(u * 3.14159265 + 2.0 * a - uPhase * 1.20);
         float spiral2 = cos(u * 4.71238898 - 3.0 * a + uPhase * 0.88 + strand * 0.7);
@@ -270,15 +283,11 @@ SKCORES.halo = function () {
 
         /* === B. LISTENING / THINKING: Seamless 3D Infinity Symbol === */
         float tInf = a;
-        vec3 infCenter;
-        vec2 infNorm;
-        infinityCurve(tInf, infCenter, infNorm);
         float infBandW = 0.21 + 0.05 * sin(2.0 * tInf - uPhase * 1.5) + uAudio * 0.07;
         float infSpiral = sin(u * 3.14159265 + 2.0 * tInf - uPhase * 2.0);
         float infFray = (sd - 0.5) * 0.045 * pow(abs(u * 2.0 - 1.0), 2.2);
         float uInf = (u - 0.5) + 0.11 * infSpiral * sin(u * 3.14159265) + infFray;
         float micWave = uAudio * 0.032 * sin(10.0 * tInf - uTime * 18.0);
-        vec3 pInf = infCenter + vec3(infNorm * (uInf * infBandW + micWave), 0.045 * cos(u * 3.14159265 + 2.0 * tInf));
         float infRidge = pow(clamp(1.0 - abs(infSpiral), 0.0, 1.0), 3.0);
         float infEdge = pow(1.0 - abs(u * 2.0 - 1.0), 1.4);
         float hiInf = clamp(infRidge * 0.72 + (1.0 - infEdge) * 0.45 + uAudio * 0.30, 0.0, 1.0);
@@ -336,7 +345,16 @@ SKCORES.halo = function () {
         float hiWave = clamp(razorRim * 0.90 + heartGlow * 0.85, 0.0, 1.0);
         float alphaWave = (sheerVeil + 0.34 * razorRim + 0.075 * heartGlow) * endFade * (0.92 + 0.28 * eVoice);
 
-        vec3 corePos = mix(mix(pCirc, pInf, uListen), pWave, uSpeak) * uZoom;
+        float circleMid = (rInner + rOuter) * 0.5;
+        vec3 spine;
+        vec2 ribbonNormal;
+        closedCoreCurve(a, circleMid, uListen, spine, ribbonNormal);
+        /* Interpolate signed widths in the current contour frame, rather than
+           interpolating two opposing cross-sections until they cancel to zero. */
+        float widthOffset = mix(rCirc - circleMid, uInf * infBandW + micWave, uListen);
+        float ribbonZ = mix(pCirc.z, 0.045 * cos(u * 3.14159265 + 2.0 * tInf), uListen);
+        vec3 pRibbon = spine + vec3(ribbonNormal * widthOffset, ribbonZ);
+        vec3 corePos = mix(pRibbon, pWave, uSpeak) * uZoom;
 
         /* === D. CENTERED #brainWin TRANSFORMATION AND DISSOLVE BEHIND GLASS === */
         float bmRaw = clamp((uBrainMorph / 0.76) * 1.22 - sd * 0.22, 0.0, 1.0);
@@ -450,14 +468,13 @@ SKCORES.halo = function () {
         float tInf = ang;
         vec3 infC;
         vec2 infN;
-        infinityCurve(tInf, infC, infN);
+        closedCoreCurve(tInf, 0.9, 1.0, infC, infN);
         float sideSign = sd1 < 0.5 ? -1.0 : 1.0;
         vec2 dirN = infN * sideSign;
         float outFactor = smoothstep(-0.25, 0.25, dot(normalize(infC.xy + vec2(1e-4, 0.0)), dirN));
         /* Starts at 0.04 (inside the +/-0.105 woven infinity band) so inner and outer dots are 100% fused */
         float maxReach = mix(0.16 + 0.08 * n, 0.46 + 0.18 * n + 0.16 * uAudio, outFactor);
         float infDist = 0.04 + pow(s, 1.30) * maxReach;
-        vec3 pInf = infC + vec3(dirN * infDist, (sd2 - 0.5) * 0.06);
 
         /* === 3. Speaking Ultra-Sheer Aurora Glow (tucked tightly to keep wave slender like Image 2) === */
         float xNorm = waveCoordinate(ang);
@@ -467,7 +484,14 @@ SKCORES.halo = function () {
         float mistDist = (0.004 + pow(s, 2.0) * (0.048 + 0.060 * uBandMid)) * spEnv;
         vec3 pWave = vec3(xW, ySpine + (sd1 < 0.5 ? -1.0 : 1.0) * mistDist, (sd2 - 0.5) * 0.03);
 
-        vec3 corePos = mix(mix(pCirc, pInf, uListen), pWave, uSpeak) * uZoom;
+        vec2 radii = circleRadii(ang);
+        float circleMid = (radii.x + radii.y) * 0.5;
+        vec3 spine;
+        vec2 ribbonNormal;
+        closedCoreCurve(ang, circleMid, uListen, spine, ribbonNormal);
+        float widthOffset = mix(length(pCirc.xy) - circleMid, sideSign * infDist, uListen);
+        vec3 pRibbon = spine + vec3(ribbonNormal * widthOffset, mix(pCirc.z, (sd2 - 0.5) * 0.06, uListen));
+        vec3 corePos = mix(pRibbon, pWave, uSpeak) * uZoom;
 
         /* === 4. Centered #brainWin Transformation and Dissolve Behind Glass === */
         float bmRaw = clamp((uBrainMorph / 0.76) * 1.26 - sd1 * 0.26, 0.0, 1.0);
