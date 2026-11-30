@@ -16,6 +16,7 @@ it('requires saved configuration and a reply, preserves disabled credit entry, a
     if (url.endsWith('/chat')) { state.first_reply = true; result = {text:'接口回复'}; }
     return {ok:true,json:async () => structuredClone(result)};
   }));
+  Element.prototype.scrollIntoView = vi.fn();
   window.eval(source); await flush();
   const root = document.querySelector<HTMLElement>('#atlasSetup')!;
   const click = async (text: string) => {
@@ -31,7 +32,7 @@ it('requires saved configuration and a reply, preserves disabled credit entry, a
   await click('继续'); expect(root.textContent).toContain('请先发送第一句话');
   await click('发送第一句话'); expect(root.textContent).toContain('接口回复');
   await click('继续'); expect(root.textContent).toContain('让 Atlas 听见你');
-  await click('继续（可稍后配置）'); expect(root.textContent).toContain('连接个人微信');
-  await click('继续（可稍后配置）'); expect(root.textContent).toContain('你的 Atlas 准备好了');
+  await click('继续'); expect(root.textContent).toContain('连接个人微信');
+  await click('继续'); expect(root.textContent).toContain('你的 Atlas 准备好了');
   await click('进入 HUD'); expect(root.hidden).toBe(true); expect(state.completed).toBe(true);
 });

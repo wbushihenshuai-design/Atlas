@@ -239,3 +239,45 @@
     transition:none!important
   }
 }
+
+/* Keep navigation reachable when forms exceed the viewport height. */
+#atlasSetup .setup-shell {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#atlasSetup .setup-layout {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#atlasSetup header,
+#atlasSetup footer {
+  flex-shrink: 0;
+}
+
+#atlasSetup #setupTitle:focus {
+  outline: none;
+}
+
+@media (max-width: 640px) {
+  #atlasSetup .setup-layout {
+    display: block;
+  }
+
+  #atlasSetup aside {
+    margin-bottom: 20px;
+  }
+}
+
+#atlasSetup [hidden] {
+  display: none !important;
+}
+
+#atlasSetup button.primary:hover,
+#atlasSetup button[aria-pressed=true]:hover {
+  background: #caefff;
+  color: #0c293a;
+}

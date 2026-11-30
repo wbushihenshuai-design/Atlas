@@ -10,10 +10,14 @@
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
   const titles = ['你好，我是 Atlas。', '选择你的大脑', '收到第一条真实回复', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
-  const leads = ['几步设置，让这台设备上的 Atlas 为你工作。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '先试音，再试喊“贾维斯”，最后可选录入声纹。', '选择这台设备允许使用的微信能力。', '完成的项目可以使用，其余项目随时继续配置。'];
+  const leads = ['几步设置，让这台设备上的 Atlas 为你工作。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '语音可稍后配置。启用后先试音，再试喊“贾维斯”。', '按需选择微信能力，也可以稍后配置。', '完成的项目可以使用，其余项目随时继续配置。'];
   let state = null, step = 0, busy = false, lastFocus = null;
   const draft = {provider: 'deepseek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: ''};
-  function message(text, bad = false) { $('setupFeedback').textContent = text; $('setupFeedback').classList.toggle('error', bad); }
+  function message(text, bad = false) {
+    $('setupFeedback').textContent = text;
+    $('setupFeedback').classList.toggle('error', bad);
+    if (text) $('setupFeedback').scrollIntoView({block: 'nearest'});
+  }
   async function api(path = '', data) {
     const response = await fetch('/api/atlas/setup' + path, {method: data ? 'POST' : 'GET', headers: data ? {'Content-Type': 'application/json'} : {}, body: data ? JSON.stringify(data) : undefined, cache: 'no-store'});
     const result = await response.json();
@@ -23,10 +27,10 @@
   async function action(fn) {
     if (busy) return;
     busy = true; root.setAttribute('aria-busy', 'true');
-    root.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    root.querySelectorAll('button,input,select').forEach(button => { button.disabled = true; });
     message('正在处理…');
     try { await fn(); } catch (error) { message(error.message || '连接失败，请重试', true); }
-    finally { busy = false; root.removeAttribute('aria-busy'); root.querySelectorAll('button').forEach(button => { button.disabled = false; }); $('setupBack').disabled = step === 0; root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; }); }
+    finally { busy = false; root.removeAttribute('aria-busy'); root.querySelectorAll('button,input,select').forEach(button => { button.disabled = false; }); $('setupBack').disabled = step === 0; root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; }); }
   }
   function button(label, handler) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
@@ -63,7 +67,7 @@
   function render() {
     $('setupTitle').textContent = titles[step]; $('setupLead').textContent = leads[step]; $('setupProgress').textContent = (step + 1) + ' / 6';
     $('setupContent').replaceChildren(); message(''); $('setupBack').disabled = step === 0;
-    $('setupNext').textContent = step === 5 ? '进入 HUD' : (step === 3 || step === 4) ? '继续（可稍后配置）' : '继续';
+    $('setupNext').textContent = step === 5 ? '进入 HUD' : '继续';
     root.dataset.step = String(step);
     if (step === 0) { line('先接入大脑并收到回复。语音与个人微信按需开启。'); button('先看看 HUD', async () => close()); }
     if (step === 1) modelView(draft.provider === 'ollama' ? 'local' : 'cloud');
@@ -105,6 +109,7 @@
       line('从 HUD 菜单的“设置”可重新检查和修改授权。');
     }
     root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; });
+    root.querySelector('.setup-layout').scrollTop = 0;
     const main = root.querySelector('main');
     main.style.animation = 'none';
     void main.offsetWidth;
