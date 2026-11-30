@@ -74,19 +74,12 @@
     ensureCard();
     ENR.startedMicHere = !(window.hudIsWebRec && window.hudIsWebRec());
     if (window.hudSetEnrolling) window.hudSetEnrolling(true);
-    if (window.hudEnsureMicForEnroll) window.hudEnsureMicForEnroll();
     if (window.liveSend && window.liveSend({ type: 'voiceprint_start', tts: true })) {
+      if (window.hudEnsureMicForEnroll) window.hudEnsureMicForEnroll();
       return;
     }
-    enrollUpdate({
-      start: true,
-      lines: [
-        '贾维斯，我是你的主人，记住我的声音。',
-        '贾维斯，帮我看看今天的日程和系统状态。',
-        '以后只有听到我的声线，你才响应唤醒。',
-      ],
-      got: 0,
-    });
+    if (window.hudToast) window.hudToast('语音服务未连接，请稍后重试');
+    closeCard();
   }
 
   function enrollUpdate(m) {

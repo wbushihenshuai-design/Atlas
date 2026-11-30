@@ -117,6 +117,10 @@ class SlimAgentCore:
     def provider_config(self) -> ProviderConfig:
         if self._provider is not None:
             return self._provider
+        from services.hud.setup_store import saved_provider
+        saved = saved_provider()
+        if saved is not None:
+            return saved
         return ProviderConfig(
             provider_id=os.environ.get("ATLAS_MODEL_PROVIDER_ID", "sb2"),
             base_url=os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1"),
@@ -382,6 +386,8 @@ class SlimAgentCore:
                         messages.append({"role": "tool", "tool_call_id": cid, "content": out_text})
                         continue
 
+                    from services.hud import setup_store
+                    wechat_revision = setup_store.read().get('wechat_revision', 0) if tname == 'wechat_ops' else None
                     decision, reason = self.tools.check_policy(
                         tname, parsed_args, interactive_hud=interactive_approval
                     )
@@ -425,6 +431,16 @@ class SlimAgentCore:
                             messages.append({"role": "tool", "tool_call_id": cid, "content": out_text})
                             continue
 
+                    if tname == "wechat_ops":
+                        # Recheck grants after a possibly long human-approval wait.
+                        from services.hud.setup_store import wechat_policy
+                        if (wechat_policy(str(parsed_args.get("action") or ""))[0] == "block"
+                                or setup_store.read().get("wechat_revision", 0) != wechat_revision):
+                            out_text = "BLOCKED: 微信授权或连接已改变，请重新发起操作"
+                            if on_tool_end:
+                                await on_tool_end(cid, tname, out_text, "failed")
+                            messages.append({"role": "tool", "tool_call_id": cid, "content": out_text})
+                            continue
                     out_text = await self.tools.execute(tname, parsed_args)
                     ui_status = "failed" if out_text.startswith(("ERROR:", "BLOCKED:")) else "completed"
                     if on_tool_end:

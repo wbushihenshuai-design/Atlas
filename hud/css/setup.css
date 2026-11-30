@@ -1,0 +1,241 @@
+#atlasSetup {
+  position:fixed;
+  inset:0;
+  z-index:2100;
+  display:grid;
+  place-items:center;
+  padding:20px;
+  background:#07111aeb;
+  backdrop-filter:blur(20px);
+  color:#edf4fa;
+  font:16px/1.6 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif
+}
+
+#atlasSetup[hidden] {
+  display:none
+}
+
+#atlasSetup * {
+  box-sizing:border-box
+}
+
+#atlasSetup .setup-shell {
+  width:min(850px,100%);
+  max-height:94dvh;
+  overflow:auto;
+  background:radial-gradient(ellipse at 12% 40%,#193f50,#101e2c 45%,#0b1620);
+  border:1px solid #385063;
+  border-radius:28px;
+  padding:28px;
+  box-shadow:0 24px 100px #0007
+}
+
+#atlasSetup header,#atlasSetup footer {
+  display:flex;
+  align-items:center;
+  gap:16px;
+  flex-wrap:wrap
+}
+
+#atlasSetup header b {
+  letter-spacing:.22em
+}
+
+#atlasSetup header span {
+  color:#a9c4d6;
+  margin-left:auto
+}
+
+#atlasSetup footer {
+  justify-content:flex-end;
+  margin-top:22px
+}
+
+#atlasSetup .setup-layout {
+  display:grid;
+  grid-template-columns:180px minmax(0,1fr);
+  gap:32px;
+  align-items:center;
+  padding:28px 0
+}
+
+#atlasSetup h2 {
+  margin:0 0 12px;
+  font-size:30px;
+  font-weight:500;
+  letter-spacing:-.03em
+}
+
+#atlasSetup p {
+  margin:10px 0;
+  color:#c2d4e2
+}
+
+#atlasSetup label {
+  display:block;
+  margin:14px 0 6px
+}
+
+#atlasSetup input,#atlasSetup select {
+  display:block;
+  width:100%;
+  margin-top:6px;
+  padding:12px;
+  border-radius:12px;
+  border:1px solid #496073;
+  color:#f4faff;
+  background:#0b1823;
+  font:inherit
+}
+
+#atlasSetup button {
+  border:1px solid #496073;
+  border-radius:12px;
+  padding:10px 16px;
+  min-height:44px;
+  background:#1a3041;
+  color:#edf7ff;
+  font:inherit;
+  cursor:pointer
+}
+
+#atlasSetup button:hover {
+  background:#29495d
+}
+
+#atlasSetup button:focus-visible,#atlasSetup input:focus-visible,#atlasSetup select:focus-visible {
+  outline:3px solid #9be1ff;
+  outline-offset:3px
+}
+
+#atlasSetup button:disabled {
+  opacity:.5;
+  cursor:default
+}
+
+#atlasSetup .primary,#atlasSetup [aria-pressed=true] {
+  background:#b5e9ff;
+  color:#0c293a
+}
+
+#setupContent>button {
+  margin:8px 8px 0 0
+}
+
+#atlasSetup .setup-choices {
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  margin:16px 0
+}
+
+#atlasSetup .setup-check {
+  display:flex;
+  gap:12px;
+  align-items:center
+}
+
+#atlasSetup .setup-check input {
+  width:22px;
+  height:22px;
+  margin:0
+}
+
+#atlasSetup .setup-qr {
+  display:block;
+  width:min(250px,100%);
+  border-radius:14px
+}
+
+#atlasSetup .error {
+  color:#ffb7b7
+}
+
+#atlasSetup .setup-core {
+  width:140px;
+  height:140px;
+  border-radius:50%;
+  position:relative;
+  background:radial-gradient(circle,#c2f7ff 0,#487f96 12%,#12364a 35%,#0c2334 60%,#659bb6 68%,#153849 72%);
+  box-shadow:0 0 65px #5ed3fa25;
+  animation:setupWake .85s ease-out both
+}
+
+#atlasSetup .setup-core i {
+  position:absolute;
+  inset:5px;
+  border:1px solid #b1e9ff;
+  border-radius:50%;
+  transform:rotate(35deg) scaleX(.45)
+}
+
+#atlasSetup .setup-core i:nth-child(2) {
+  transform:rotate(-45deg) scaleX(.45)
+}
+
+#atlasSetup main {
+  animation:setupStep .22s ease-out
+}
+
+#setupFeedback {
+  white-space:pre-wrap;
+  overflow-wrap:anywhere
+}
+
+@keyframes setupWake {
+  from {
+    opacity:.15;
+    transform:scale(.85)
+  }
+  to {
+    opacity:1;
+    transform:scale(1)
+  }
+}
+
+@keyframes setupStep {
+  from {
+    opacity:.3;
+    transform:translateY(8px)
+  }
+  to {
+    opacity:1;
+    transform:translateY(0)
+  }
+}
+
+@media(max-width:640px) {
+  #atlasSetup {
+    padding:10px
+  }
+  #atlasSetup .setup-shell {
+    padding:20px;
+    border-radius:20px
+  }
+  #atlasSetup .setup-layout {
+    grid-template-columns:1fr;
+    gap:20px;
+    padding:20px 0
+  }
+  #atlasSetup aside {
+    display:grid;
+    place-items:center
+  }
+  #atlasSetup .setup-core {
+    width:72px;
+    height:72px
+  }
+  #atlasSetup h2 {
+    font-size:25px
+  }
+  #atlasSetup footer button {
+    flex:1
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  #atlasSetup * {
+    animation:none!important;
+    transition:none!important
+  }
+}

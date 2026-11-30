@@ -11,8 +11,7 @@ public WordPress B2 endpoints (no AppSecret involved):
 
 Once activated, the record ``{openid, sence_id, activated_at}`` is persisted with an
 HMAC-SHA256 signature keyed by a locally generated 0600 secret (``data/.wechat_gate_key``),
-so a hand-written fake JSON cannot bypass the gate. While the gate is enabled and no valid
-activation exists:
+so a hand-written fake JSON cannot bypass the gate. With ATLAS_WECHAT_REQUIRE_HUD=1 and no valid activation:
 
 * every ``/api/hud/*`` request is answered with HTTP 403 ``WECHAT_ACTIVATION_REQUIRED``;
 * the ``/ws/hud`` WebSocket is closed with code 4403 (reason ``WECHAT_ACTIVATION_REQUIRED``);
@@ -22,7 +21,7 @@ activation exists:
 Plan C cloud assets: the public repo bundles only one lightweight demo hologram; the six
 high-precision models are downloaded per ``openid`` from ``ATLAS_ASSET_HUB_URL`` after
 activation, sha256-verified and cached under ``data/holo_cache/`` for instant 3D rendering.
-No free LLM quota or API keys are granted — activation only unlocks the cloud asset library.
+Trial-credit redemption is reserved for future development. Activation currently unlocks cloud assets only.
 """
 from __future__ import annotations
 
@@ -309,6 +308,7 @@ async def wechat_me() -> dict[str, Any]:
     return {
         "ok": True,
         "gate_enabled": gate_enabled(),
+        "require_activation_for_hud": os.environ.get("ATLAS_WECHAT_REQUIRE_HUD", "0") == "1",
         "activated": record is not None,
         "openid_masked": mask_openid(record["openid"]) if record else "",
         "activated_at": record["activated_at"] if record else None,
@@ -455,6 +455,9 @@ class WechatGateMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
+        if os.environ.get("ATLAS_WECHAT_REQUIRE_HUD", "0") != "1":
+            await self.app(scope, receive, send)
+            return
         if scope["type"] == "websocket":
             if path == "/ws/hud" and gate_enabled() and read_activation() is None:
                 await send({"type": "websocket.close", "code": 4403, "reason": GATE_CODE})

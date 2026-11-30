@@ -291,6 +291,9 @@ def test_hijack_free_desktop_and_wechat_plugin_safety(tmp_path: Path, monkeypatc
     monkeypatch.setenv("ATLAS_PRINTER_ENABLED", "auto")
     assert empty_hub.tool_definitions() == []
 
+    from services.hud import setup_store
+    monkeypatch.setenv("ATLAS_SETUP_FILE", str(tmp_path / "setup.json"))
+    setup_store.update({"wechat_permissions": {"read": True, "send": True, "call": True, "add_friend": True}})
     # 4. Home host with wxread + wechat-send-simple.sh exposes wechat_ops & enforces PROOF OK / exit 8 / exit 10
     fake_wxread = tmp_path / "wxread"
     fake_wxsend = tmp_path / "wechat-send-simple.sh"
@@ -304,8 +307,8 @@ def test_hijack_free_desktop_and_wechat_plugin_safety(tmp_path: Path, monkeypatc
     assert [d["function"]["name"] for d in hub.tool_definitions()] == ["wechat_ops"]
     assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "weixin", "text": "hi"})[0] == "block"
     assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "gh_123", "text": "hi"})[0] == "block"
-    # Normal message runs without popup in default `redline_only` mode; money/family secret message prompts confirmation!
-    assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "sunnexiao", "text": "晚上七点回家"}, interactive_hud=True)[0] == "allow"
+    # All outgoing messages now require confirmation after explicit capability consent.
+    assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "sunnexiao", "text": "晚上七点回家"}, interactive_hud=True)[0] == "ask"
     assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "sunnexiao", "text": "帮我转账 500 元"}, interactive_hud=True)[0] == "ask"
     assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "sunnexiao", "text": "家里的门禁暗号是123"}, interactive_hud=True)[0] == "ask"
 

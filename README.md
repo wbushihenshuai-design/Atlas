@@ -14,7 +14,7 @@
 > - 官网：**https://lionbao.com**
 > - 微信小程序：**狮子的宝**
 >
-> Atlas 个人非商业免费使用（PolyForm Noncommercial 1.0.0）。首次启动打开 `/hud/`，用微信扫码关注「狮宝网络」即可**免费激活**，并解锁**云端 3D 全息高精度模型库**（猛禽火箭发动机、航空涡扇、重型燃气轮机、四缸汽车发动机、六速变速箱、永磁同步电机 6 大高精度拆解模型，凭 openid 免费下载、即刻全息投影）。激活**不赠送**任何大模型额度或 API Key，大脑密钥仍由你自备。
+> Atlas 个人非商业免费使用（PolyForm Noncommercial 1.0.0）。首次启动打开 `/hud/`，完成欢迎、模型接入与真实回复验证，语音和个人微信按需配置。扫码关注「狮宝网络」可解锁**云端 3D 全息高精度模型库**（猛禽火箭发动机、航空涡扇、重型燃气轮机、四缸汽车发动机、六速变速箱、永磁同步电机 6 大高精度拆解模型，凭 openid 免费下载、即刻全息投影）。激活**不赠送**任何大模型额度或 API Key，大脑密钥仍由你自备。
 
 > 状态：**Jarvis Slim Core 单进程极简架构已上线**（常驻内存仅 `~61 MiB`，零 Node 前端构建依赖即可一键运行 Soma 磨砂 3D 全息控制台 `/hud/`，内置分级宿主机 Shell、Rust `vercel-labs/agent-browser` 无头浏览器、**零键鼠抢占** AT-SPI2 / `:99` 虚拟屏桌面操控、流式双向语音以及可选微信/打印机插件桥接；同时 100% 保留 Wave 1 完整 14 单元模式与 40 个 Go 属主包）。
 
@@ -110,8 +110,8 @@ cd web && npm test && npx tsc --noEmit                       # vitest 173＋tsc 
 
 **公众号「狮宝网络」（微信认证服务号）· 官网 https://lionbao.com · 微信小程序「狮子的宝」**
 
-- 首次启动 `/hud/` 会弹出**不可跳过**的扫码激活门：微信扫码关注「狮宝网络」后自动激活（复用 lionbao.com 公开 B2 认证服务号接口，无需任何 AppSecret）。
-- 激活记录 `{openid, sence_id, activated_at}` 用本机自动生成的 0600 密钥（`data/.wechat_gate_key`）做 HMAC-SHA256 签名后写入 `data/wechat_activation.json`（0600），手写假 JSON 无法绕过。未激活时 `/api/hud/*` 一律 403 `WECHAT_ACTIVATION_REQUIRED`，`/ws/hud` 以关闭码 4403 拒绝；`/hud/` 静态页、`/health/*`、`/login`、`/logout` 与 `/api/atlas/wechat/*` 保持放行以完成激活。
+- 公众号入口提供扫码激活，默认仅在解锁云端资产时使用；设置 `ATLAS_WECHAT_REQUIRE_HUD=1` 可恢复全局激活门：微信扫码关注「狮宝网络」后自动激活（复用 lionbao.com 公开 B2 认证服务号接口，无需任何 AppSecret）。
+- 激活记录 `{openid, sence_id, activated_at}` 用本机自动生成的 0600 密钥（`data/.wechat_gate_key`）做 HMAC-SHA256 签名后写入 `data/wechat_activation.json`（0600），手写假 JSON 无法绕过。启用全局激活门后，未激活时 `/api/hud/*` 一律 403 `WECHAT_ACTIVATION_REQUIRED`，`/ws/hud` 以关闭码 4403 拒绝；`/hud/` 静态页、`/health/*`、`/login`、`/logout` 与 `/api/atlas/wechat/*` 保持放行以完成激活。
 - 公开仓库仅内置 **1 个轻量演示模型**（工业离心泵）开箱即玩；其余 **6 个高精度模型**在激活后凭 openid 从 `ATLAS_ASSET_HUB_URL` 下载，sha256 校验通过后缓存至 `data/holo_cache/`，3D 全息画布立刻渲染。模型清单见 `services/hud/holo_catalog.json`。
 - 运营 / 自托管可用极简云端资产分发服务（纯 stdlib）：
 
@@ -132,3 +132,16 @@ cd web && npm test && npx tsc --noEmit                       # vitest 173＋tsc 
 - ❌ **禁止**：任何形式的商业用途（包括但不限于商业运营、SaaS 托管收费、集成至商业产品或企业内部商业化部署）。如需商业授权，请单独联系作者。
 
 第三方组件许可证见各模块说明与 [跨平台研究](docs/CROSS-PLATFORM-RESEARCH.md)。本仓库**不捆绑第三方非授权模型权重或影视角色声音**。
+
+## 首次设置（Slim HUD）
+
+打开 `/hud/` 可完成六屏设置，菜单「设置 · 大脑、语音与微信」可重新进入。
+
+- 先测试并保存模型，再发送第一句话。模型测试区分对话与工具调用能力。保存前会重新验证，失败保留旧配置。
+- 新用户的模型、设置进度与个人微信授权保存在 `data/setup.json`，文件从创建起为 0600。服务重启后读取；部署环境显式提供 `LLM_API_KEY` 时以环境为准，网页不覆盖。
+- 麦克风由明确的语音按钮申请。HTTPS 或本机 localhost 下可试音、试喊「贾维斯 / Jarvis」，声纹录入及删除复用已有服务端回执。云端 ASR/TTS 可能处理音频。
+- 微信支持本机助手或 HTTPS 桥接配置。读取、发送、加好友、拨号分别授权，默认关闭。外发逐次确认；非交互桥接遇到需确认的操作返回拒绝。更换连接方式会撤销原授权。
+- 公众号与「狮子的宝」小程序体验额度入口标为开发中，尚未发放额度或自动生成模型密钥。未来应由服务端验证领取、兑换并保存配置，不能信任浏览器提交的额度。
+- 向导报告助手文件/桥接地址配置情况，尚不验证真实微信登录账号；真实语音、播报与微信设备应按实际回执验收。
+
+回归测试 `python -m pytest tests/modules/hud -o addopts=""`。新安装应完成真实文字对话，重启后仍可使用；自检不向微信联系人发送消息。

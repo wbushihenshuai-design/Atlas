@@ -1,114 +1,149 @@
-/* 「接入大脑」: connect a language model. Opens by itself the first time (no model saved yet), and from menu > 大脑.
-   Talks to jarvis/onboard.py over the voice service's socket: llm_status / llm_models / llm_test / llm_save.
-   The saved key never comes back to this page; leaving the key field empty keeps the saved one. */
+/* First-run settings use the authenticated host API; no credentials are kept in browser storage. */
 (() => {
-  const css = `
-#llmPanel{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(18,16,14,.62);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
-#llmPanel[hidden]{display:none}
-#llmPanel .box{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;background:linear-gradient(155deg,rgba(52,49,44,.76),rgba(24,22,19,.88));backdrop-filter:blur(36px) saturate(170%);-webkit-backdrop-filter:blur(36px) saturate(170%);border:1px solid rgba(255,255,255,.26);border-radius:24px;padding:24px 26px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 28px 64px rgba(0,0,0,.48);color:var(--ink);font-family:var(--f-cn)}
-#llmPanel h2{margin:0 0 6px;font-weight:500;font-size:18px;letter-spacing:.04em}
-#llmPanel h2 small{font-family:var(--f-latin);font-size:10px;letter-spacing:.2em;color:rgb(var(--sk-pri));margin-left:10px}
-#llmPanel p.lead{margin:0 0 16px;color:var(--ink-2);font-size:13px;line-height:1.6}
-#llmPanel .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
-#llmPanel .chips button{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);color:var(--ink-2);border-radius:999px;padding:6px 13px;font:inherit;font-size:12.5px;cursor:pointer}
-#llmPanel .chips button[aria-pressed=true]{border-color:rgb(var(--sk-pri));color:#161712;background:rgb(var(--sk-pri));font-weight:500}
-#llmPanel label{display:block;font-size:12px;color:var(--ink-2);margin:10px 0 4px;letter-spacing:.03em}
-#llmPanel label a{color:rgb(var(--sk-pri));margin-left:8px;text-decoration:none}
-#llmPanel input{width:100%;box-sizing:border-box;background:rgba(16,15,13,.42);border:1px solid rgba(255,255,255,.18);border-radius:12px;color:var(--ink);padding:9px 12px;font:13px var(--f-latin)}
-#llmPanel input:focus{outline:none;border-color:rgb(var(--sk-pri))}
-#llmPanel .row{display:flex;gap:8px;align-items:center}
-#llmPanel .row input{flex:1}
-#llmPanel .small{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:var(--ink-2);border-radius:999px;padding:8px 14px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
-#llmPanel .result{min-height:20px;margin:14px 0 4px;font-size:13px;line-height:1.6;color:var(--ink-2)}
-#llmPanel .result .ok{color:var(--ok)} #llmPanel .result .bad{color:var(--amber)}
-#llmPanel .acts{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
-#llmPanel .acts button{border-radius:999px;padding:8px 18px;font:inherit;font-size:13px;cursor:pointer;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:var(--ink)}
-#llmPanel .acts .go{border-color:rgb(var(--sk-pri));color:#161712;background:rgb(var(--sk-pri));font-weight:600}
-#llmPanel .acts button:disabled{opacity:.4;cursor:default}`;
-  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-
-  const el = document.createElement('div');
-  el.id = 'llmPanel'; el.hidden = true;
-  el.innerHTML = `<div class="box" role="dialog" aria-labelledby="llmTitle">
-  <h2 id="llmTitle">接入大脑<small>CONNECT A BRAIN</small></h2>
-  <p class="lead">贾维斯听、说、显示都在本机完成，理解和决策交给你选的大模型。选一个服务商，填上密钥，测试通过就能用。密钥只保存在这台电脑上。</p>
-  <div class="chips" id="llmChips"></div>
-  <label>接口地址 Base URL</label><input id="llmBase" spellcheck="false" placeholder="https://.../v1">
-  <label>密钥 API Key<a id="llmKeyLink" target="_blank" rel="noopener" hidden>去申请 ↗</a></label>
-  <input id="llmKey" type="password" spellcheck="false" autocomplete="off">
-  <label>模型 Model</label>
-  <div class="row"><input id="llmModel" list="llmModels" spellcheck="false"><datalist id="llmModels"></datalist><button class="small" id="llmList" type="button">获取模型列表</button></div>
-  <label>贾维斯怎么称呼你</label><input id="llmName" placeholder="sir">
-  <div class="result" id="llmResult"></div>
-  <div class="acts"><button type="button" id="llmLater">稍后</button><button type="button" id="llmTest">测试连接</button><button type="button" class="go" id="llmSave" disabled>保存</button></div>
-</div>`;
-  document.body.appendChild(el);
-  const $ = s => el.querySelector(s);
-  const S = { presets: [], provider: '', hasKey: false, tested: false, asked: false };
-  const send = o => (window.liveSend ? window.liveSend(o) : false);
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const form = () => ({ provider: S.provider, base_url: $('#llmBase').value.trim(), api_key: $('#llmKey').value.trim(), model: $('#llmModel').value.trim() });
-
-  function pick(id, keepFields) {
-    const p = S.presets.find(x => x.id === id) || S.presets[S.presets.length - 1];
-    if (!p) return;
-    S.provider = p.id; S.tested = false; $('#llmSave').disabled = true;
-    el.querySelectorAll('#llmChips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === p.id)));
-    if (!keepFields) { $('#llmBase').value = p.base_url; $('#llmModel').value = p.model; $('#llmKey').value = ''; }
-    const link = $('#llmKeyLink'); link.hidden = !p.key_url; link.href = p.key_url || '#';
-    link.textContent = p.id === 'ollama' ? '下载 Ollama ↗' : '去申请 ↗';
-    $('#llmKey').placeholder = !p.key ? '本地模型不需要密钥' : S.hasKey ? '已保存，留空则不修改' : '粘贴密钥';
-    $('#llmResult').textContent = '';
+  const root = document.createElement('section');
+  root.id = 'atlasSetup';
+  root.hidden = true;
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-labelledby', 'setupTitle');
+  root.innerHTML = `<div class="setup-shell"><header><b>ATLAS</b><span id="setupProgress"></span><button id="setupClose" aria-label="稍后继续设置">稍后</button></header><div class="setup-layout"><aside aria-hidden="true"><div class="setup-core"><i></i><i></i><span></span></div></aside><main><h2 id="setupTitle"></h2><p id="setupLead"></p><div id="setupContent"></div><p id="setupFeedback" role="status" aria-live="polite"></p></main></div><footer><button id="setupBack">上一步</button><button id="setupNext" class="primary">继续</button></footer></div>`;
+  document.body.appendChild(root);
+  const $ = id => root.querySelector('#' + id);
+  const titles = ['你好，我是 Atlas。', '选择你的大脑', '收到第一条真实回复', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
+  const leads = ['几步设置，让这台设备上的 Atlas 为你工作。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '先试音，再试喊“贾维斯”，最后可选录入声纹。', '选择这台设备允许使用的微信能力。', '完成的项目可以使用，其余项目随时继续配置。'];
+  let state = null, step = 0, busy = false, lastFocus = null;
+  const draft = {provider: 'deepseek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: ''};
+  function message(text, bad = false) { $('setupFeedback').textContent = text; $('setupFeedback').classList.toggle('error', bad); }
+  async function api(path = '', data) {
+    const response = await fetch('/api/atlas/setup' + path, {method: data ? 'POST' : 'GET', headers: data ? {'Content-Type': 'application/json'} : {}, body: data ? JSON.stringify(data) : undefined, cache: 'no-store'});
+    const result = await response.json();
+    if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '设置服务未就绪，请检查连接');
+    return result;
   }
-
-  function status(m) {
-    S.presets = m.presets || S.presets; S.hasKey = !!m.has_key;
-    $('#llmChips').innerHTML = S.presets.map(p => `<button type="button" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('');
-    el.querySelectorAll('#llmChips button').forEach(b => b.onclick = () => pick(b.dataset.id));
-    $('#llmName').value = m.name && m.name !== 'sir' ? m.name : '';
-    if (m.configured) { pick(m.provider || 'custom', true); $('#llmBase').value = m.base_url; $('#llmModel').value = m.model; }
-    else pick('deepseek');
-    if (!m.configured && !S.asked) { S.asked = true; open(); }
+  async function action(fn) {
+    if (busy) return;
+    busy = true; root.setAttribute('aria-busy', 'true');
+    root.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    message('正在处理…');
+    try { await fn(); } catch (error) { message(error.message || '连接失败，请重试', true); }
+    finally { busy = false; root.removeAttribute('aria-busy'); root.querySelectorAll('button').forEach(button => { button.disabled = false; }); $('setupBack').disabled = step === 0; root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; }); }
   }
-
-  function result(m) {
-    $('#llmTest').disabled = false;
-    if (m.kind === 'test') {
-      if (!m.ok) { $('#llmResult').innerHTML = `<span class="bad">✕ ${esc(m.error)}</span>`; return; }
-      S.tested = true; $('#llmSave').disabled = false;
-      $('#llmResult').innerHTML = `<span class="ok">✓ 对话正常</span>（${(m.ms / 1000).toFixed(1)} 秒）　` +
-        (m.tools ? '<span class="ok">✓ 工具调用正常</span>' : `<span class="bad">△ 不支持工具调用</span><br>${esc(m.warning || '')}`);
-    } else if (m.kind === 'models') {
-      if (!m.ok) { $('#llmResult').innerHTML = `<span class="bad">✕ ${esc(m.error)}</span>`; return; }
-      $('#llmModels').innerHTML = m.models.map(x => `<option value="${esc(x)}">`).join('');
-      $('#llmResult').textContent = `找到 ${m.models.length} 个模型，点模型框选择。`;
-    } else if (m.kind === 'saved') {
-      S.hasKey = !!m.has_key;
-      $('#llmResult').innerHTML = '<span class="ok">✓ 已保存。说 “Hey Jarvis” 试试吧。</span>';
-      setTimeout(close, 1200);
-    } else if (m.kind === 'status') status(m);
-    else if (m.kind === 'error') $('#llmResult').innerHTML = `<span class="bad">✕ ${esc(m.error)}</span>`;
+  function button(label, handler) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.onclick = () => action(handler); $('setupContent').appendChild(b); return b;
   }
-
-  function open() { el.hidden = false; setTimeout(() => $('#llmKey').focus(), 50); }
-  function close() { el.hidden = true; }
-
-  ['#llmBase', '#llmKey', '#llmModel'].forEach(s => $(s).addEventListener('input', () => { S.tested = false; $('#llmSave').disabled = true; }));
-  $('#llmTest').onclick = () => {
-    if (!send({ type: 'llm_test', ...form() })) { $('#llmResult').innerHTML = '<span class="bad">✕ 语音服务还没启动，稍等几秒再试。</span>'; return; }
-    $('#llmTest').disabled = true; $('#llmResult').textContent = '正在测试：先问一句话，再试一次工具调用…';
-  };
-  $('#llmList').onclick = () => { send({ type: 'llm_models', base_url: form().base_url, api_key: form().api_key }); $('#llmResult').textContent = '正在获取模型列表…'; };
-  $('#llmSave').onclick = () => send({ type: 'llm_save', ...form(), name: $('#llmName').value.trim() });
-  $('#llmLater').onclick = close;
-  el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
-
-  /* menu > 大脑 */
-  const pop = document.querySelector('#menuPop');
-  if (pop) {
-    const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '大脑<b>模型</b>';
-    b.onclick = e => { e.stopPropagation(); pop.hidden = true; send({ type: 'llm_status' }); open(); };
-    pop.appendChild(b);
+  function field(label, key, type = 'text') {
+    const wrap = document.createElement('label'); wrap.textContent = label;
+    const input = document.createElement('input'); input.type = type; input.value = draft[key] || ''; input.autocomplete = 'off'; input.spellcheck = false;
+    input.oninput = () => { draft[key] = input.value; message('修改后需要重新测试和保存。'); };
+    wrap.appendChild(input); $('setupContent').appendChild(wrap);
   }
-  window.ONBOARD = { msg: result, open, close };
+  function line(text) { const p = document.createElement('p'); p.textContent = text; $('setupContent').appendChild(p); }
+  function modelView(mode) {
+    $('setupContent').replaceChildren();
+    const choices = document.createElement('div'); choices.className = 'setup-choices'; $('setupContent').appendChild(choices);
+    for (const [value, label] of [['local', '本机 Ollama'], ['cloud', '云端模型'], ['trial', '公众号体验额度']]) {
+      const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', String(mode === value));
+      b.onclick = () => { if (mode !== value && value !== 'trial') Object.assign(draft, value === 'local' ? {provider:'ollama',base_url:'http://127.0.0.1:11434/v1',model:'qwen2.5:7b',api_key:''} : {provider:'custom',base_url:'https://api.deepseek.com/v1',model:'deepseek-chat',api_key:''}); modelView(value); }; choices.appendChild(b);
+    }
+    if (mode === 'trial') {
+      line('关注「狮宝网络」公众号，在「狮子的宝」小程序领取中转模型体验额度。');
+      const img = document.createElement('img'); img.src = '/hud/assets/shibao-wechat-qr.png'; img.alt = '狮宝网络公众号二维码'; img.className = 'setup-qr'; $('setupContent').appendChild(img);
+      line('开发中 · 领取接口尚未开放，金额以正式上线规则为准。领取成功后将支持自动配置云端大脑。');
+      const b = button('小程序领取额度 · 开发中', async () => {}); b.disabled = true; b.dataset.unavailable = 'true';
+      button('使用自己的模型', async () => modelView('cloud')); return;
+    }
+    if (state.managed) line('当前模型由部署环境管理。可测试和试聊，修改请在部署配置中进行。');
+    field('接口地址', 'base_url'); field('模型名称', 'model');
+    field(state.provider.has_key ? 'API Key（已保存，同地址留空保留）' : 'API Key（本机 Ollama 可留空）', 'api_key', 'password');
+    button('获取模型列表', async () => { const data = await api('/models', {...draft}); const select = document.createElement('select'); select.setAttribute('aria-label','选择模型'); for (const name of data.models) { const option = new Option(name,name); select.add(option); } select.onchange = () => { draft.model = select.value; modelView(mode); }; $('setupContent').appendChild(select); message(data.models.length ? '选择模型或手动填写。' : '服务未返回模型，请手动填写。'); });
+    button('测试连接', async () => { const check = await api('/model/test', {...draft}); message(check.chat_ok ? '对话已通过 · 工具调用' + (check.tools_ok ? '已通过' : '不可用') : '对话测试失败，请检查配置', !check.chat_ok); });
+    if (!state.managed) button('保存并重新验证', async () => { await api('/model/save', {...draft}); draft.api_key = ''; state = await api(); message('已保存到部署主机，重启后继续生效。'); });
+  }
+  function render() {
+    $('setupTitle').textContent = titles[step]; $('setupLead').textContent = leads[step]; $('setupProgress').textContent = (step + 1) + ' / 6';
+    $('setupContent').replaceChildren(); message(''); $('setupBack').disabled = step === 0;
+    $('setupNext').textContent = step === 5 ? '进入 HUD' : (step === 3 || step === 4) ? '继续（可稍后配置）' : '继续';
+    root.dataset.step = String(step);
+    if (step === 0) { line('先接入大脑并收到回复。语音与个人微信按需开启。'); button('先看看 HUD', async () => close()); }
+    if (step === 1) modelView(draft.provider === 'ollama' ? 'local' : 'cloud');
+    if (step === 2) {
+      line('点击发送「你好 Atlas，请用一句话介绍你自己。」');
+      button('发送第一句话', async () => { const reply = await api('/chat', {}); state = await api(); message(reply.text); });
+    }
+    if (step === 3) {
+      line('唤醒词为“贾维斯 / Jarvis”。语音识别服务：' + state.voice.asr + '；播报服务：' + state.voice.tts + '。云端服务会处理录音。');
+      line('请在 HTTPS 或本机 localhost 打开。启用后看 HUD 字幕确认识别文字，听一句回复，再试喊唤醒词。');
+      button('启用免提并试音', async () => { if (!window.liveSend || !window.liveSend({type:'llm_status'})) throw new Error('语音服务尚未连接'); if (!window.hudToggleWebMic) throw new Error('浏览器语音模块未就绪'); window.hudToggleWebMic(); message('请说一句话，识别文字和唤醒结果会显示在这里。'); });
+      button('录入三句声纹', async () => { if (!window.liveSend || !window.liveSend({type:'voiceprint_start'})) throw new Error('语音服务尚未连接'); close(); if (window.hudEnsureMicForEnroll) window.hudEnsureMicForEnroll(); });
+      button('删除声纹', async () => { if (!window.liveSend || !window.liveSend({type:'voiceprint_clear'})) throw new Error('语音服务尚未连接'); message('已发送删除请求，请查看 HUD 回执。'); });
+    }
+    if (step === 4) {
+      line(state.wechat.local_helpers ? '已检测到本机助手，微信登录及账号仍需核验。' : state.wechat.bridge_configured ? '已配置桥接地址，设备和微信账号仍需核验。' : '未检测到本机微信助手或桥接配置。请先在部署环境配置设备。');
+      const connection = document.createElement('select'); connection.setAttribute('aria-label', '微信连接方式');
+      connection.add(new Option('本机微信助手', 'local')); connection.add(new Option('远程桥接设备', 'bridge')); connection.value = state.wechat.mode;
+      $('setupContent').appendChild(connection);
+      const url = document.createElement('input'); url.placeholder = 'https://微信桥接设备地址'; url.setAttribute('aria-label','桥接地址'); url.value = state.wechat.url || '';
+      const token = document.createElement('input'); token.type = 'password'; token.placeholder = '桥接访问令牌（同地址留空保留）'; token.setAttribute('aria-label','桥接访问令牌'); token.autocomplete = 'off';
+      $('setupContent').append(url,token);
+      function showConnection() { url.hidden = token.hidden = connection.value !== 'bridge'; }
+      connection.onchange = showConnection; showConnection();
+      button('保存连接方式', async () => { await api('/wechat/connection', {mode:connection.value,url:url.value,token:token.value}); token.value = ''; state = await api(); render(); message('连接方式已保存，旧权限已撤销，请重新选择授权。账号尚未核验。'); });
+      if (state.wechat.mode === 'bridge') line('目标设备也会检查授权。桥接调用需要人工确认时会拒绝，请在目标设备 HUD 中执行。');
+      const grants = {...state.wechat_permissions};
+      for (const [key,label] of [['read','读取会话和联系人'],['send','发送消息（逐次确认）'],['add_friend','添加好友（逐次确认）'],['call','发起通话（逐次确认）']]) {
+        const wrap = document.createElement('label'); wrap.className = 'setup-check'; const input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!grants[key]; input.onchange = () => { grants[key] = input.checked; }; wrap.append(input, document.createTextNode(label)); $('setupContent').appendChild(wrap);
+      }
+      button('保存微信权限', async () => { await api('/wechat',grants); state = await api(); message('权限已保存。外发操作仍需逐次确认。'); });
+      button('撤销全部微信权限', async () => { await api('/wechat',{}); state = await api(); render(); message('个人微信权限已全部撤销。'); });
+      line('公众号关注用于领取活动或解锁资产，个人微信操作需要单独授权。');
+    }
+    if (step === 5) {
+      line('文字对话：' + (state.first_reply ? '已收到真实回复' : '待验证'));
+      line('工具调用：' + (state.model_check?.tools_ok ? '已通过' : '待验证或不可用'));
+      line('语音：请以实际试音和唤醒回执为准；微信账号：待核验。');
+      line('从 HUD 菜单的“设置”可重新检查和修改授权。');
+    }
+    root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; });
+    const main = root.querySelector('main');
+    main.style.animation = 'none';
+    void main.offsetWidth;
+    main.style.animation = '';
+    $('setupTitle').setAttribute('tabindex', '-1'); $('setupTitle').focus();
+  }
+  async function open() {
+    lastFocus = document.activeElement; root.hidden = false;
+    try { state = await api(); step = state.completed ? 1 : state.step; Object.assign(draft,{provider:state.provider.provider_id,base_url:state.provider.base_url,model:state.provider.model,api_key:''}); render(); }
+    catch (_) { $('setupTitle').textContent = '设置服务未连接'; $('setupLead').textContent = '请检查部署服务是否已启动。'; $('setupContent').replaceChildren(); message('当前页面无法读取真实配置。请稍后重试。',true); }
+  }
+  function close() { root.hidden = true; draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
+  $('setupClose').onclick = close;
+  $('setupBack').onclick = () => action(async () => { step = Math.max(0,step-1); await api('/state',{step}); render(); });
+  $('setupNext').onclick = () => action(async () => {
+    state = await api();
+    if (step === 1 && !state.configured) throw new Error('请先保存可用的大脑配置，或稍后继续。');
+    if (step === 2 && !state.first_reply) throw new Error('请先发送第一句话并收到回复。');
+    if (step === 5) { await api('/state',{step,completed:true}); close(); return; }
+    step++; await api('/state',{step}); render();
+  });
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { close(); return; }
+    if (event.key !== 'Tab') return;
+    const controls = [...root.querySelectorAll('button,input,select')].filter(el => !el.disabled && el.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+  window.addEventListener('atlas-voice-event', event => {
+    if (root.hidden || step !== 3) return;
+    const m = event.detail;
+    if (m.type === 'you' || m.type === 'heard') message('识别文字：' + (m.text || ''));
+    if (m.type === 'wake_ack') message(m.woke ? '唤醒已通过，现在可以继续说话。' : m.not_you ? '声纹未匹配，请重试或重新录入。' : '未识别到唤醒词，请试喊“贾维斯”。', !m.woke);
+    if (m.type === 'mic' && !m.ok) message(m.text || '麦克风不可用，仍可继续打字。', true);
+    if (m.type === 'tts_done') message('服务端已生成播报。请确认设备实际播放声音。');
+  });
+  const menu = document.querySelector('#menuPop');
+  if (menu) { const b = document.createElement('button'); b.textContent = '设置 · 大脑、语音与微信'; b.onclick = () => { menu.hidden = true; open(); }; menu.appendChild(b); }
+  window.ONBOARD = {open,close,msg:()=>{}};
+  api().then(data => { if (!data.completed && (!data.configured || data.step > 0)) open(); }).catch(()=>{});
 })();

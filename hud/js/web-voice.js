@@ -743,33 +743,12 @@
     }
   }
 
-  function tryAutoArmHandsFree(e) {
-    unlockAudio();
-    if (userMuted || continuous || startingMic) return;
-    if (e && e.target && e.target.closest && (e.target.closest('#mic') || e.target.closest('#btnMic'))) return;
-    startContinuousListen({ auto: true, keepSleep: voiceSleeping });
-  }
-
-  document.addEventListener('pointerdown', tryAutoArmHandsFree, { passive: true });
-  document.addEventListener('pointerup', tryAutoArmHandsFree, { passive: true });
-  document.addEventListener('touchstart', tryAutoArmHandsFree, { passive: true });
-  document.addEventListener('touchend', tryAutoArmHandsFree, { passive: true });
-  document.addEventListener('click', tryAutoArmHandsFree, { passive: true });
-  if (navigator.permissions && navigator.permissions.query) {
-    navigator.permissions.query({ name: 'microphone' }).then(st => {
-      if (st && st.state === 'granted' && !userMuted && !continuous) {
-        startContinuousListen({ auto: true, keepSleep: false });
-      }
-    }).catch(() => {});
-  }
-
+  // Microphone capture starts only from an explicit voice action.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !userMuted) {
       requestScreenWakeLock();
       if (continuous && audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(() => {});
-      } else if (!continuous && !startingMic) {
-        startContinuousListen({ auto: true, keepSleep: voiceSleeping });
       }
     }
   });

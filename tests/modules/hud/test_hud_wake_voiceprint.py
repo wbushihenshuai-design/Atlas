@@ -140,7 +140,7 @@ async def test_sleep_wake_word_and_voiceprint_gate_and_hud_ui(tmp_path: Path) ->
 
 
 @pytest.mark.asyncio
-async def test_wechat_ops_voice_call_and_policy(tmp_path: Path) -> None:
+async def test_wechat_ops_voice_call_and_policy(tmp_path: Path, monkeypatch) -> None:
     from services.hud.slim_plugins import SlimPluginHub
 
     fake_wxread = tmp_path / "wxread"
@@ -159,6 +159,9 @@ async def test_wechat_ops_voice_call_and_policy(tmp_path: Path) -> None:
         wxsend_to_bin=str(fake_send_to),
         wxsend_script=str(fake_send_to),
     )
+    from services.hud import setup_store
+    monkeypatch.setenv("ATLAS_SETUP_FILE", str(tmp_path / "setup.json"))
+    setup_store.update({"wechat_permissions": {"read": True, "send": True, "call": True, "add_friend": True}})
     assert hub.local_wechat_available()
     defs = hub.tool_definitions()
     wx_def = next(d for d in defs if d["function"]["name"] == "wechat_ops")
@@ -166,8 +169,8 @@ async def test_wechat_ops_voice_call_and_policy(tmp_path: Path) -> None:
     assert "voice_call" in actions and "video_call" in actions
     assert {"add_friend", "sessions", "read_chat", "find_messages"}.issubset(set(actions))
 
-    assert hub.check_policy("wechat_ops", {"action": "voice_call", "to": "demo_owner_wx"})[0] == "allow"
-    assert hub.check_policy("wechat_ops", {"action": "add_friend", "to": "demo_friend_wx"})[0] == "allow"
+    assert hub.check_policy("wechat_ops", {"action": "voice_call", "to": "demo_owner_wx"})[0] == "ask"
+    assert hub.check_policy("wechat_ops", {"action": "add_friend", "to": "demo_friend_wx"})[0] == "ask"
     assert hub.check_policy("wechat_ops", {"action": "add_friend", "to": "bad id;rm"})[0] == "block"
     assert hub.check_policy("wechat_ops", {"action": "voice_call", "to": "weixin"})[0] == "block"
     assert hub.check_policy("wechat_ops", {"action": "voice_call", "to": ""})[0] == "block"

@@ -328,5 +328,5 @@
   window.hudWechatGate = { lock, refresh: refreshMe, state: () => ({ ...state }) };
 
   mountBrandEntry();
-  refreshMe().then(s => { if (s.gate_enabled && !s.activated) lock(); });
+  refreshMe().then(s => { if (s.require_activation_for_hud && s.gate_enabled && !s.activated) lock(); });
 })();

@@ -81,10 +81,18 @@ class SlimPluginHub:
         ).strip()
         self.homeprinter_bin = Path(homeprinter_bin or os.environ.get("ATLAS_HOMEPRINTER_BIN") or (home / "bin" / "homeprinter"))
 
+    def refresh_setup_connection(self) -> None:
+        from services.hud.setup_store import read
+        connection = read().get('wechat_connection')
+        if connection:
+            self.wechat_remote_url = connection.get('url', '') if connection.get('mode') == 'bridge' else ''
+            self.wechat_remote_token = connection.get('token', '') if connection.get('mode') == 'bridge' else ''
+
     def local_wechat_available(self) -> bool:
         return self.wxread_bin.is_file() and (self.wxsend_script.is_file() or self.wxsend_to_bin.is_file())
 
     def wechat_available(self) -> bool:
+        self.refresh_setup_connection()
         flag = os.environ.get("ATLAS_WECHAT_ENABLED", "auto").strip().lower()
         if flag in ("0", "false", "no", "off"):
             return False
@@ -176,6 +184,10 @@ class SlimPluginHub:
 
     def check_policy(self, tool_name: str, args: dict[str, Any], *, interactive_hud: bool = True) -> tuple[str, str]:
         if tool_name == "wechat_ops":
+            from services.hud.setup_store import wechat_policy
+            grant, grant_reason = wechat_policy(str(args.get("action") or ""))
+            if grant == "block":
+                return grant, grant_reason
             act = str(args.get("action") or "").strip()
             if act in ("recent_messages", "sessions", "read_chat", "find_messages", "contacts", "call_dry_run"):
                 return "allow", "只读查阅微信消息库/会话/通讯录或拨号预检"
@@ -187,7 +199,7 @@ class SlimPluginHub:
 
                 if interactive_hud and policy_mode() == "strict":
                     return "ask", f"向微信号 {to} 发送好友申请需确认"
-                return "allow", "主人授权添加微信好友直通"
+                return grant, grant_reason
             if act == "send_message":
                 to = str(args.get("to") or "").strip()
                 txt = str(args.get("text") or "").strip()
@@ -202,7 +214,7 @@ class SlimPluginHub:
                     return "ask", f"向外发送微信内容触及敏感信息（{sens_reason}）"
                 if interactive_hud and policy_mode() == "strict":
                     return "ask", f"向微信联系人 {to} 发送消息需确认"
-                return "allow", "主人日常微信发送免批直通"
+                return grant, grant_reason
             if act in ("voice_call", "video_call"):
                 to = str(args.get("to") or "").strip()
                 if not to:
@@ -213,7 +225,7 @@ class SlimPluginHub:
 
                 if interactive_hud and policy_mode() == "strict":
                     return "ask", f"向微信联系人 {to} 发起{'语音' if act == 'voice_call' else '视频'}通话需确认"
-                return "allow", "主人授权微信语音/视频拨号直通"
+                return grant, grant_reason
             return "block", f"未知的 wechat_ops 动作: {act}"
 
         if tool_name == "home_printer":
@@ -234,8 +246,11 @@ class SlimPluginHub:
         return "block", f"未知插件工具: {tool_name}"
 
     async def execute(self, tool_name: str, args: dict[str, Any]) -> str:
+        self.refresh_setup_connection()
         if tool_name == "wechat_ops":
-            if not self.local_wechat_available() and self.wechat_remote_url:
+            from services.hud.setup_store import read
+            bridge_selected = read().get('wechat_connection', {}).get('mode') == 'bridge'
+            if self.wechat_remote_url and (bridge_selected or not self.local_wechat_available()):
                 return await self._exec_remote_wechat(args)
             return await asyncio.to_thread(self._exec_wechat, args)
         if tool_name == "home_printer":

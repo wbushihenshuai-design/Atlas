@@ -83,7 +83,8 @@ def stub(monkeypatch: pytest.MonkeyPatch) -> UpstreamStub:
 
 @pytest.fixture()
 def gate_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ATLAS_WECHAT_GATE_ENABLED", "1")  # explicit opt-in under pytest!
+    monkeypatch.setenv("ATLAS_WECHAT_GATE_ENABLED", "1")
+    monkeypatch.setenv("ATLAS_WECHAT_REQUIRE_HUD", "1")  # explicit opt-in under pytest!
     monkeypatch.setenv("ATLAS_WECHAT_ACTIVATION_FILE", str(tmp_path / "wechat_activation.json"))
     monkeypatch.setenv("ATLAS_HOLO_CACHE_DIR", str(tmp_path / "holo_cache"))
     monkeypatch.setenv("ATLAS_LIONBAO_BASE", "https://lionbao.com")

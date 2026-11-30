@@ -29,7 +29,7 @@ import httpx
 from fastapi import WebSocket, WebSocketDisconnect
 
 from services.gateway.sse import SseParser
-from services.hud import hologram, schedule_weather, sysmon
+from services.hud import hologram, schedule_weather, sysmon, setup_store
 from services.hud.slim_core import SlimAgentCore
 from services.hud.slim_tools import HOST_LABEL
 from services.voice.bt_wake_loop import split_wake
@@ -310,7 +310,7 @@ class HudBridge:
             return {
                 "type": "llm",
                 "kind": "status",
-                "configured": bool(cfg.api_key or cfg.base_url),
+                "configured": setup_store.configured(cfg),
                 "has_key": bool(cfg.api_key),
                 "provider": cfg.provider_id or "sb2",
                 "base_url": cfg.base_url,

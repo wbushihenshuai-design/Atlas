@@ -15,7 +15,7 @@ function connectVoice() {
       /* 4403 = gate close code (TestClient/direct ASGI); 1006 = browser handshake rejected
          by the server (uvicorn turns a pre-accept close into HTTP 403). Re-check activation. */
       if (window.hudWechatGate) {
-        window.hudWechatGate.refresh().then(s => { if (s.gate_enabled && !s.activated) window.hudWechatGate.lock(); });
+        window.hudWechatGate.refresh().then(s => { if (s.require_activation_for_hud && s.gate_enabled && !s.activated) window.hudWechatGate.lock(); });
       }
       setTimeout(connectVoice, ev.code === 4403 ? 15000 : 3000);
       return;
@@ -25,6 +25,7 @@ function connectVoice() {
   ws.onerror = () => { try { ws.close(); } catch (_) {} };
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
+    window.dispatchEvent(new CustomEvent('atlas-voice-event', {detail: m}));
     if (SK.core && SK.core.msg) try { SK.core.msg(m); } catch (_) {}   /* skins: the core reacts to what Jarvis is doing */
     if (EW && EW.live() && ['machine', 'starship', 'roadster', 'optimus'].includes(m.type) && !['hide', 'pause', 'resume'].includes(m.action || 'show')) EW.hide();   /* earth: another hologram takes the stage */
     if (m.type === 'state') {
