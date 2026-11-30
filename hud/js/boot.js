@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 Object.assign(window, { THREE, EffectComposer, RenderPass, UnrealBloomPass, OutputPass });
 const PARTS = ['wechat-gate.js', 'core.js', 'nav.js', 'machine.js', 'render.js', 'hand.js', 'skins.js', 'cores/kit.js', 'cores/halo.js', 'cores/neural.js', 'cores/nebula.js', 'cores/ion.js', 'cores/works.js', 'cores/factory.js', 'cores/spider.js', 'cores/ops.js', 'skin-picker.js', 'demos.js', 'demo-mode.js', 'loop.js', 'panels.js', 'creator.js', 'interaction.js', 'subtitles.js', 'talk.js', 'live.js', 'web-voice.js', 'holo-lib.js', 'earth-migration.js', 'tour.js', 'brain-window.js', 'voiceprint.js', 'start.js'];
-const CACHE_VER = '?v=first-run3';
+const CACHE_VER = '?v=halo-morph1';
 for (const p of [...PARTS, 'onboard.js', 'memory-hub.js']) {
   const s = document.createElement('script');
   s.src = 'js/' + p + CACHE_VER; s.async = false;

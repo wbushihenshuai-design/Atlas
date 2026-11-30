@@ -1,9 +1,9 @@
 'use strict';
 /* <<core:halo */
-/* 声环 · HI JARVIS Unified Cosmic Particle Core (Three.js + Custom GLSL, v4):
-   1. Unified Coordinate Space (Zero Separation!):
-      - Inner woven silk & outer dot-matrix share ONE exact group and overlap radially/normally
-        so inner and outer particles stay 100% connected across Idle Circle, Infinity (∞), and Soundwave;
+/* 声环 · HI JARVIS Unified Cosmic Particle Core (Three.js + Custom GLSL, v5):
+   1. Unified Morph Coordinates:
+      - Inner woven silk & outer dot-matrix share one integrated angular phase and periodic targets
+        across Idle Circle, Infinity (∞), and Soundwave;
       - Locked front-facing orientation (no 3D drag-flip turning the inner ring into a detached vertical oval).
    2. Refined Morph States:
       - Idle:      360° seamless circular ring + organically connected outer dot-matrix halo;
@@ -21,7 +21,7 @@ SKCORES.halo = function () {
 
   const cosmosGrp = new THREE.Group();
   scene.add(cosmosGrp);
-  /* Single unified group for ALL foreground core layers so inner & outer NEVER separate! */
+  /* Group transforms AND per-particle morph coordinates must agree across foreground layers. */
   const grp = new THREE.Group();
   scene.add(grp);
 
@@ -30,6 +30,7 @@ SKCORES.halo = function () {
   const HU = {
     uTime: { value: 0 },
     uPhase: { value: 0 },
+    uFlowPhase: { value: 0 },
     uAudio: { value: 0 },
     uBandLow: { value: 0 },
     uBandMid: { value: 0 },
@@ -82,9 +83,15 @@ SKCORES.halo = function () {
       float ax = 1.46;
       float ay = 1.28;
       center = vec3((ax * ct) / den, (ay * st * ct) / den, 0.10 * st);
-      vec2 tang = vec2(-ax * st * (1.0 + ct * ct), ay * cos(2.0 * t)) / (den * den);
+      vec2 tang = vec2(-ax * st * (2.0 + ct * ct), ay * (1.0 - 3.0 * st * st)) / (den * den);
       tang /= max(length(tang), 1e-4);
       normal2D = vec2(-tang.y, tang.x);
+    }
+
+    /* Fold a closed angular domain onto the wave without an atan / 2pi cut.
+       Both semicircles cover the full width at uniform density and meet at the tips. */
+    float waveCoordinate(float angle) {
+      return 1.0 - (2.0 / 3.14159265) * acos(clamp(cos(angle), -1.0, 1.0));
     }
 
     /* Exact arclength rounded-rectangle target for centered #brainWin transformation */
@@ -226,7 +233,7 @@ SKCORES.halo = function () {
   const ribMat = new THREE.ShaderMaterial({
     uniforms: HU,
     vertexShader: `
-      uniform float uTime, uPhase, uAudio, uBandLow, uBandMid, uBandHigh;
+      uniform float uTime, uPhase, uFlowPhase, uAudio, uBandLow, uBandMid, uBandHigh;
       uniform float uListen, uSpeak, uThink, uBrainMorph;
       uniform vec4 uBrainRect;
       uniform float uPixel, uFade, uZoom;
@@ -241,7 +248,7 @@ SKCORES.halo = function () {
         float sd = aG.w;
 
         /* === A. IDLE: 360-deg Seamless Circular Woven Ring === */
-        float a = th + uPhase * 0.11 * (strand < 1.5 ? 1.0 : -0.55);
+        float a = th + uFlowPhase;
         float leftSwell = 0.5 + 0.5 * cos(a - 2.55);
         float audioRip = uAudio * (0.016 * sin(8.0 * a - uTime * 14.0) + 0.010 * cos(14.0 * a + uTime * 20.0));
         float rInner = 0.745 - 0.028 * leftSwell + 0.014 * sin(2.0 * a - uPhase * 1.1) + audioRip;
@@ -262,8 +269,7 @@ SKCORES.halo = function () {
         float alphaCirc = 0.085 + 0.19 * ridge1 + 0.12 * ridge2 + 0.19 * innerRim + 0.06 * leftSwell;
 
         /* === B. LISTENING / THINKING: Seamless 3D Infinity Symbol === */
-        float infFlow = uPhase * (0.58 + 0.52 * uThink) * (strand < 1.5 ? 1.0 : -0.65);
-        float tInf = th + infFlow;
+        float tInf = a;
         vec3 infCenter;
         vec2 infNorm;
         infinityCurve(tInf, infCenter, infNorm);
@@ -279,7 +285,7 @@ SKCORES.halo = function () {
         float alphaInf = (0.10 + 0.22 * infRidge + 0.11 * infEdge) * (0.95 + 0.30 * uAudio);
 
         /* === C. SPEAKING: Smooth Luminous Aurora Silk Veils (Image 2 Exact Shape & Color) === */
-        float xNorm = (th / 3.14159265) - 1.0;
+        float xNorm = waveCoordinate(a);
         float xWave = xNorm * 1.78;
         /* Tight horizontal pinch -> razor-sharp horizontal tips at y=0 on both ends */
         float tipPinch = pow(max(0.0, 1.0 - xNorm * xNorm), 3.0);
@@ -345,8 +351,7 @@ SKCORES.halo = function () {
 
         float hi = mix(mix(hiCirc, hiInf, uListen), hiWave, uSpeak);
         float baseAlpha = mix(mix(alphaCirc, alphaInf, uListen), alphaWave, uSpeak);
-        float ringAng = mix(a, tInf, uListen);
-        float huePhase = fract((ringAng - 2.45) / 6.2831853 + strand * 0.065 + u * 0.08 - uPhase * 0.03);
+        float huePhase = fract((a - 2.45) / 6.2831853 + strand * 0.065 + u * 0.08 - uPhase * 0.03);
         vec3 cRing = haloColor(huePhase, u * 0.45, hi);
         vec3 cCore = mix(cRing, mix(cWave, vec3(1.0, 0.96, 0.90), razorRim * 0.28), uSpeak);
         vec3 cGlass = auroraStop(0.5 - 0.38 * (cardPos.x / max(uBrainRect.z, 0.1)));
@@ -390,7 +395,8 @@ SKCORES.halo = function () {
       const keep = Math.pow(1 - s * 0.82, 1.15);
       if (h > keep * 0.96 + 0.04) continue;
       haloCoords.push(x, y, (rng() - 0.5) * 0.04);
-      haloMeta.push(Math.atan2(y, x), s, rng(), rng());
+      const angle = (Math.atan2(y, x) + TAU) % TAU;
+      haloMeta.push(angle, s, rng(), rng());
     }
   }
   const haloGeo = new THREE.BufferGeometry();
@@ -401,7 +407,7 @@ SKCORES.halo = function () {
   const haloMat = new THREE.ShaderMaterial({
     uniforms: HU,
     vertexShader: `
-      uniform float uTime, uPhase, uAudio, uBandLow, uBandMid, uBandHigh;
+      uniform float uTime, uPhase, uFlowPhase, uAudio, uBandLow, uBandMid, uBandHigh;
       uniform float uListen, uSpeak, uThink, uBrainMorph;
       uniform vec4 uBrainRect;
       uniform float uPixel, uFade, uZoom;
@@ -427,11 +433,9 @@ SKCORES.halo = function () {
         float sd2 = aM.w;
 
         /* === 1. Idle Circular Dot-Matrix Halo (overlaps inner ribbon 0.88..1.05 seamlessly) === */
-        float rot = uPhase * 0.055;
-        float ca = cos(rot), sa = sin(rot);
-        vec2 xy = mat2(ca, -sa, sa, ca) * position.xy;
-        float ang = atan(xy.y, xy.x);
-        float r0 = length(xy);
+        float ang = ang0 + uFlowPhase;
+        float r0 = length(position.xy);
+        vec2 xy = vec2(cos(ang), sin(ang)) * r0;
 
         float waveRing = exp(-pow((r0 - (1.42 + 0.04 * sin(2.0 * ang - uPhase * 0.9) + uAudio * 0.10)) / 0.13, 2.0));
         float glint6 = exp(-pow(sin((ang + 1.5708) * 0.5) * 2.0, 2.0) / 0.022) * exp(-pow((r0 - 1.44) / 0.042, 2.0));
@@ -443,7 +447,7 @@ SKCORES.halo = function () {
         vec3 pCirc = vec3(xy * (1.0 + uAudio * 0.04 * sin(r0 * 10.0 - uTime * 14.0)), position.z);
 
         /* === 2. Listening Infinity Connected Stardust (diffuses directly from ribbon spine, 0 gap) === */
-        float tInf = ang0 + 3.14159265 + uPhase * 0.26 + (sd2 - 0.5) * 0.18;
+        float tInf = ang;
         vec3 infC;
         vec2 infN;
         infinityCurve(tInf, infC, infN);
@@ -456,7 +460,7 @@ SKCORES.halo = function () {
         vec3 pInf = infC + vec3(dirN * infDist, (sd2 - 0.5) * 0.06);
 
         /* === 3. Speaking Ultra-Sheer Aurora Glow (tucked tightly to keep wave slender like Image 2) === */
-        float xNorm = ang0 / 3.14159265;
+        float xNorm = waveCoordinate(ang);
         float xW = xNorm * 1.88;
         float spEnv = pow(max(0.0, 1.0 - xNorm * xNorm), 2.10);
         float ySpine = spEnv * (0.015 + 0.055 * uBandLow) * sin(xW * 2.3 - uTime * 3.5);
@@ -468,7 +472,7 @@ SKCORES.halo = function () {
         /* === 4. Centered #brainWin Transformation and Dissolve Behind Glass === */
         float bmRaw = clamp((uBrainMorph / 0.76) * 1.26 - sd1 * 0.26, 0.0, 1.0);
         float bm = bmRaw * bmRaw * (3.0 - 2.0 * bmRaw);
-        vec3 cardPos = brainCardTarget((ang0 + 3.14159265) / 6.2831853, sd1, sd2, uBrainRect, uTime);
+        vec3 cardPos = brainCardTarget(ang0 / 6.2831853, sd1, sd2, uBrainRect, uTime);
         float flight = sin(bm * 3.14159265);
         vec3 swirl = vec3(sin(sd1 * 14.0 + uTime * 2.0) * 0.18, cos(sd2 * 14.0 - uTime * 1.8) * 0.15, 0.14) * flight;
         vec3 finalPos = mix(corePos, cardPos, bm) + swirl;
@@ -477,13 +481,12 @@ SKCORES.halo = function () {
         gl_Position = projectionMatrix * mv;
 
         float glint = clamp(glint6 * 1.35 + glint3 * 1.15, 0.0, 1.0) * (1.0 - max(uListen, uSpeak));
-        float haloAng = mix(ang, tInf, uListen);
-        float huePhase = mix(
-          fract((haloAng - 2.45) / 6.2831853 + s * 0.07 - uPhase * 0.03),
-          fract(0.5 - xNorm * 0.36),
-          uSpeak
-        );
-        vec3 cCore = haloColor(huePhase, 0.25 + s * 0.75, waveRing * 0.30 + glint);
+        float huePhase = fract((ang - 2.45) / 6.2831853 + s * 0.07 - uPhase * 0.03);
+        float highlight = waveRing * 0.30 + glint;
+        vec3 cRing = haloColor(huePhase, 0.25 + s * 0.75, highlight);
+        vec3 cWave = haloColor(0.5 - xNorm * 0.36, 0.25 + s * 0.75, highlight);
+        /* Blend colors, not wrapped hue coordinates, so the palette seam stays closed. */
+        vec3 cCore = mix(cRing, cWave, uSpeak);
         vec3 cGlass = auroraStop(0.5 - 0.38 * (cardPos.x / max(uBrainRect.z, 0.1)));
         vC = mix(cCore, mix(cGlass, vec3(0.90, 0.95, 1.00), 0.45), bm * 0.85);
 
@@ -599,7 +602,7 @@ SKCORES.halo = function () {
     if (e && e.k === 'level') micLevel = Math.max(micLevel, e.v);
   };
 
-  let t = 0, phase = 0, fade = 0, audioEnv = 0;
+  let t = 0, phase = 0, flowPhase = 0, fade = 0, audioEnv = 0;
   let listenM = 0, speakM = 0, thinkM = 0, brainM = 0, sleepM = 0;
   let bLow = 0, bMid = 0, bHigh = 0;
 
@@ -645,6 +648,10 @@ SKCORES.halo = function () {
       const awakeSpeed = isThinking ? 0.94 : isSpeaking ? 0.52 : isListening ? 0.50 : 0.24;
       const targetSpeed = awakeSpeed * (1 - 0.65 * sleepM);
       phase += dt * targetSpeed;
+      /* Integrate speed changes: scaling the accumulated phase by a changing morph
+         weight makes long-running sessions jump. Every layer uses this same phase. */
+      const flowSpeed = 0.11 + (0.47 + 0.52 * thinkM) * listenM;
+      flowPhase = (flowPhase + dt * targetSpeed * flowSpeed) % TAU;
 
       /* Track centered #brainWin state & exact world-space rectangle (smooth 0.68s open/close choreography) */
       if (brainOpenNow) {
@@ -687,6 +694,7 @@ SKCORES.halo = function () {
       const gain = U.uGain.value;
       HU.uTime.value = t;
       HU.uPhase.value = phase;
+      HU.uFlowPhase.value = flowPhase;
       HU.uAudio.value = audioEnv;
       HU.uBandLow.value = bLow;
       HU.uBandMid.value = bMid;
