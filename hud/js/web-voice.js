@@ -180,7 +180,9 @@
         if (!savedPlaceholder) savedPlaceholder = '说「贾维斯」，或在这里打字';
         input.placeholder = userMuted
           ? '麦克风已手动静音 · 点右侧话筒恢复免提唤醒，或直接打字'
-          : '轻触屏幕任意处即自动开启免提「贾维斯」唤醒，或直接打字';
+          : window.HUD_GRAPHICS_AVAILABLE === false
+            ? '点击话筒开启免提，或在这里打字'
+            : '点击话筒或核心开启免提「贾维斯」唤醒，或直接打字';
       }
     }
     if (window.hudSyncMobileState) window.hudSyncMobileState();

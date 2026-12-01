@@ -68,4 +68,4 @@ function frame() {
   if (!window.EM_ON && !(EW && EW.live() && EW.state.appear >= 1 && (frameOdd = !frameOdd))) composer.render();   // idle under the 流浪地球 film
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+if (graphicsReady) requestAnimationFrame(frame);

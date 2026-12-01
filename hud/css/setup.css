@@ -253,6 +253,18 @@
   overscroll-behavior: contain;
 }
 
+@media (min-width: 641px) {
+  #atlasSetup aside {
+    align-self: start;
+    position: sticky;
+    top: 0;
+  }
+}
+
+#atlasSetup .setup-check {
+  min-height: 44px;
+}
+
 #atlasSetup header,
 #atlasSetup footer {
   flex-shrink: 0;
@@ -269,6 +281,12 @@
 
   #atlasSetup aside {
     margin-bottom: 20px;
+  }
+}
+
+@media (max-width: 640px) and (max-height: 600px) {
+  #atlasSetup aside {
+    display: none;
   }
 }
 

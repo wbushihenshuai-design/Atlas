@@ -1,11 +1,15 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>J.A.R.V.I.S · Soma Frosted Console</title>
 
-<link rel="stylesheet" href="css/hud.css?v=soma21">
-<link rel="stylesheet" href="css/setup.css?v=visual-qa1">
+<link rel="stylesheet" href="css/hud.css?v=ui-check2">
+<link rel="stylesheet" href="css/setup.css?v=ui-check2">
 </head><body class="clean-hud">
-<canvas id="stage" aria-label="贾维斯核心。点击开始对话，拖动可以旋转。" role="img"></canvas>
+<canvas id="stage" aria-label="贾维斯核心，点击开始对话" role="img"></canvas>
+<section id="graphicsFallback" role="status" hidden>
+  <strong>3D 核心暂不可用</strong>
+  <p>当前浏览器无法创建 3D 画面。你仍可使用文字对话，或从菜单继续设置。</p>
+</section>
 <div class="vignette"></div>
 <div class="haze" aria-hidden="true"></div><div class="shade l" aria-hidden="true"></div><div class="shade r" aria-hidden="true"></div>
 <div class="labels" id="labels" aria-hidden="true"><svg id="link"><defs><linearGradient id="lk" x1="0" x2="1"><stop offset="0" stop-color="#7FDBFF" stop-opacity=".1"></stop><stop offset="1" stop-color="#7FDBFF" stop-opacity=".85"></stop></linearGradient></defs><path id="linkPath" fill="none" stroke="url(#lk)" stroke-width="1.2"></path></svg></div>
@@ -165,6 +169,6 @@
 <script type="importmap">
 {"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
-<script type="module" src="js/boot.js?v=halo-morph2"></script>
+<script type="module" src="js/boot.js?v=ui-check2"></script>
 
 </body></html>

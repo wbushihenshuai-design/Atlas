@@ -72,7 +72,7 @@ addEventListener('keydown', e => {
 
 /* <<earth: 地球此刻 · Earth-now card wall (hud/demos/earthwatch.js) */
 let EW = null, frameOdd = false;
-import('../demos/earthwatch.js?v=20261031a').then(m => {
+if (graphicsReady) import('../demos/earthwatch.js?v=20261031a').then(m => {
   EW = window.EW = m.install({ THREE, send: (o) => liveSend(o),
     dim: (p) => { if (p > 0.001) { U.uGain.value = Math.min(U.uGain.value, 1 - Math.min(1, p * 1.6)); rainM.opacity *= 1 - p * 0.85; rpM.opacity *= 1 - p * 0.85;
       if (p > 0.3) orbits.visible = false; if (p > 0.05) labelBox.style.opacity = '0'; } } });

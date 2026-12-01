@@ -59,6 +59,15 @@ button{font:inherit;color:inherit}
 /* ---- Stage: ZERO foggy veil over the 3D core! Keep center 100% pure & vivid ---- */
 #stage{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;z-index:0}
 #stage.dragging{cursor:grabbing}
+#graphicsFallback{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);width:min(360px,calc(100vw - 48px));z-index:2;text-align:center;color:var(--ink)}
+#graphicsFallback[hidden]{display:none}
+#graphicsFallback strong{font-size:18px;font-weight:500}
+#graphicsFallback p{font-size:14px;line-height:1.7;color:var(--ink-2);margin:12px 0 0}
+body.graphics-limited #haloCenterMark,body.graphics-limited .labels{display:none!important}
+body.graphics-limited #stage{pointer-events:none}
+body.graphics-limited.brain-open #graphicsFallback{visibility:hidden}
+/* Inactive overlays must also disappear from keyboard and screen-reader navigation. */
+#sx:not(.on),#op:not(.on),#rd:not(.on),#handCam:not(.on),body:not(.demo.mach) #handChip,body:not(.demo) #demoBack{visibility:hidden}
 
 .vignette{
   position:fixed;inset:0;pointer-events:none;z-index:1;
@@ -219,7 +228,7 @@ body.demo #demoBack{opacity:1;pointer-events:auto;transform:none}
 .hud > *{pointer-events:auto}
 
 /* ---- Top Navigation Rail (Soma Pill Bar) ---- */
-.top{display:flex;align-items:center;gap:12px;min-width:0}
+.top{position:relative;z-index:30;display:flex;align-items:center;gap:12px;min-width:0}
 
 .brand{
   display:flex;align-items:center;gap:10px;
@@ -301,6 +310,7 @@ body.demo #demoBack{opacity:1;pointer-events:auto;transform:none}
 .menu-wrap{position:relative;display:inline-flex}
 .menu-pop{
   position:absolute;right:0;top:46px;min-width:196px;padding:6px;
+  max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain;
   border-radius:18px;border:1px solid var(--glass-border);
   background:rgba(32,30,27,.82);
   backdrop-filter:blur(28px) saturate(170%);-webkit-backdrop-filter:blur(28px) saturate(170%);
@@ -308,6 +318,13 @@ body.demo #demoBack{opacity:1;pointer-events:auto;transform:none}
   z-index:20;
 }
 .menu-pop[hidden]{display:none}
+@media (max-width:480px){
+  .hud .top .brand{padding-right:10px}
+  .hud .top .icons{gap:6px}
+  #btnPanelsToggle{display:none}
+  #wxBrandBtn{width:40px!important;padding:0!important;justify-content:center}
+  #wxBrandBtn span{display:none}
+}
 .menu-pop button,.menu-pop a.menu-link{
   width:100%;display:flex;justify-content:space-between;align-items:center;gap:16px;
   padding:9px 12px;border-radius:11px;background:none;border:0;cursor:pointer;font-size:13px;color:var(--ink);

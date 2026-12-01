@@ -1,10 +1,12 @@
 'use strict';
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.4, 0.9);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
+const composer = graphicsReady ? new EffectComposer(renderer) : {setSize() {}, setPixelRatio() {}};
+const bloom = graphicsReady ? new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.4, 0.9) : {strength: 0.4};
+if (graphicsReady) {
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
 
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;

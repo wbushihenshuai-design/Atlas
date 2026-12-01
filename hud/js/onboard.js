@@ -11,7 +11,7 @@
   const $ = id => root.querySelector('#' + id);
   const titles = ['你好，我是 Atlas。', '选择你的大脑', '收到第一条真实回复', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
   const leads = ['几步设置，让这台设备上的 Atlas 为你工作。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '语音可稍后配置。启用后先试音，再试喊“贾维斯”。', '按需选择微信能力，也可以稍后配置。', '完成的项目可以使用，其余项目随时继续配置。'];
-  let state = null, step = 0, busy = false, lastFocus = null;
+  let state = null, step = 0, busy = false, lastFocus = null, openToken = 0;
   const draft = {provider: 'deepseek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: ''};
   function message(text, bad = false) {
     $('setupFeedback').textContent = text;
@@ -26,11 +26,22 @@
   }
   async function action(fn) {
     if (busy) return;
+    const actionFocus = document.activeElement, actionStep = step;
+    $('setupTitle').setAttribute('tabindex', '-1');
+    $('setupTitle').focus({preventScroll: true});
     busy = true; root.setAttribute('aria-busy', 'true');
     root.querySelectorAll('button,input,select').forEach(button => { button.disabled = true; });
     message('正在处理…');
     try { await fn(); } catch (error) { message(error.message || '连接失败，请重试', true); }
-    finally { busy = false; root.removeAttribute('aria-busy'); root.querySelectorAll('button,input,select').forEach(button => { button.disabled = false; }); $('setupBack').disabled = step === 0; root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; }); }
+    finally {
+      busy = false; root.removeAttribute('aria-busy');
+      root.querySelectorAll('button,input,select').forEach(button => { button.disabled = false; });
+      $('setupBack').disabled = step === 0;
+      root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; });
+      if (!root.hidden && step === actionStep && actionFocus?.isConnected && !actionFocus.disabled && document.activeElement === $('setupTitle')) {
+        actionFocus.focus({preventScroll: true});
+      }
+    }
   }
   function button(label, handler) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
@@ -39,6 +50,7 @@
   function field(label, key, type = 'text') {
     const wrap = document.createElement('label'); wrap.textContent = label;
     const input = document.createElement('input'); input.type = type; input.value = draft[key] || ''; input.autocomplete = 'off'; input.spellcheck = false;
+    input.readOnly = !!state.managed;
     input.oninput = () => { draft[key] = input.value; message('修改后需要重新测试和保存。'); };
     wrap.appendChild(input); $('setupContent').appendChild(wrap);
   }
@@ -48,6 +60,7 @@
     const choices = document.createElement('div'); choices.className = 'setup-choices'; $('setupContent').appendChild(choices);
     for (const [value, label] of [['local', '本机 Ollama'], ['cloud', '云端模型'], ['trial', '公众号体验额度']]) {
       const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', String(mode === value));
+      if (state.managed && value !== 'trial') { b.disabled = true; b.dataset.unavailable = 'true'; }
       b.onclick = () => { if (mode !== value && value !== 'trial') Object.assign(draft, value === 'local' ? {provider:'ollama',base_url:'http://127.0.0.1:11434/v1',model:'qwen2.5:7b',api_key:''} : {provider:'custom',base_url:'https://api.deepseek.com/v1',model:'deepseek-chat',api_key:''}); modelView(value); }; choices.appendChild(b);
     }
     if (mode === 'trial') {
@@ -55,7 +68,7 @@
       const img = document.createElement('img'); img.src = '/hud/assets/shibao-wechat-qr.png'; img.alt = '狮宝网络公众号二维码'; img.className = 'setup-qr'; $('setupContent').appendChild(img);
       line('开发中 · 领取接口尚未开放，金额以正式上线规则为准。领取成功后将支持自动配置云端大脑。');
       const b = button('小程序领取额度 · 开发中', async () => {}); b.disabled = true; b.dataset.unavailable = 'true';
-      button('使用自己的模型', async () => modelView('cloud')); return;
+      button(state.managed ? '返回已配置模型' : '使用自己的模型', async () => modelView(draft.provider === 'ollama' ? 'local' : 'cloud')); return;
     }
     if (state.managed) line('当前模型由部署环境管理。可测试和试聊，修改请在部署配置中进行。');
     field('接口地址', 'base_url'); field('模型名称', 'model');
@@ -72,8 +85,8 @@
     if (step === 0) { line('先接入大脑并收到回复。语音与个人微信按需开启。'); button('先看看 HUD', async () => close()); }
     if (step === 1) modelView(draft.provider === 'ollama' ? 'local' : 'cloud');
     if (step === 2) {
-      line('点击发送「你好 Atlas，请用一句话介绍你自己。」');
-      button('发送第一句话', async () => { const reply = await api('/chat', {}); state = await api(); message(reply.text); });
+      line(state.first_reply ? '这套配置已收到真实回复。可以继续，也可以重新发送问候。' : '点击发送「你好 Atlas，请用一句话介绍你自己。」');
+      button(state.first_reply ? '重新发送问候' : '发送第一句话', async () => { const reply = await api('/chat', {}); state = await api(); message(reply.text); });
     }
     if (step === 3) {
       line('唤醒词为“贾维斯 / Jarvis”。语音识别服务：' + state.voice.asr + '；播报服务：' + state.voice.tts + '。云端服务会处理录音。');
@@ -117,24 +130,46 @@
     $('setupTitle').setAttribute('tabindex', '-1'); $('setupTitle').focus();
   }
   async function open() {
-    lastFocus = document.activeElement; root.hidden = false;
-    try { state = await api(); step = state.completed ? 1 : state.step; Object.assign(draft,{provider:state.provider.provider_id,base_url:state.provider.base_url,model:state.provider.model,api_key:''}); render(); }
-    catch (_) { $('setupTitle').textContent = '设置服务未连接'; $('setupLead').textContent = '请检查部署服务是否已启动。'; $('setupContent').replaceChildren(); message('当前页面无法读取真实配置。请稍后重试。',true); }
+    const token = ++openToken;
+    lastFocus = document.activeElement;
+    if (lastFocus?.closest('#menuPop')) lastFocus = document.querySelector('#btnMenu');
+    root.hidden = false;
+    state = null;
+    root.setAttribute('aria-busy', 'true');
+    $('setupTitle').textContent = '正在读取设置…'; $('setupLead').textContent = '';
+    $('setupContent').replaceChildren(); message('');
+    $('setupBack').disabled = true; $('setupNext').disabled = true;
+    $('setupTitle').setAttribute('tabindex', '-1'); $('setupTitle').focus({preventScroll:true});
+    try {
+      const data = await api();
+      if (token !== openToken || root.hidden) return;
+      state = data; step = state.completed ? 1 : state.step;
+      Object.assign(draft,{provider:state.provider.provider_id,base_url:state.provider.base_url,model:state.provider.model,api_key:''}); render();
+    }
+    catch (_) { if (token === openToken && !root.hidden) { $('setupTitle').textContent = '设置服务未连接'; $('setupLead').textContent = '请检查部署服务是否已启动。'; message('当前页面无法读取真实配置。请稍后重试。',true); } }
+    finally { if (token === openToken) { root.removeAttribute('aria-busy'); $('setupBack').disabled = !state || step === 0; $('setupNext').disabled = !state; } }
   }
-  function close() { root.hidden = true; draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
+  function close() { openToken++; root.hidden = true; root.removeAttribute('aria-busy'); draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
   $('setupClose').onclick = close;
   $('setupBack').onclick = () => action(async () => { step = Math.max(0,step-1); await api('/state',{step}); render(); });
   $('setupNext').onclick = () => action(async () => {
     state = await api();
     if (step === 1 && !state.configured) throw new Error('请先保存可用的大脑配置，或稍后继续。');
+    if (step === 1 && !state.managed) {
+      const endpoint = value => value.trim().replace(/\/+$/, '');
+      if (endpoint(draft.base_url) !== endpoint(state.provider.base_url) || draft.model.trim() !== state.provider.model || draft.api_key) {
+        throw new Error('模型配置有未保存的修改，请先保存并重新验证，或恢复原配置。');
+      }
+    }
     if (step === 2 && !state.first_reply) throw new Error('请先发送第一句话并收到回复。');
     if (step === 5) { await api('/state',{step,completed:true}); close(); return; }
     step++; await api('/state',{step}); render();
   });
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { close(); return; }
+    if (event.key === 'Escape') { event.stopPropagation(); close(); return; }
     if (event.key !== 'Tab') return;
     const controls = [...root.querySelectorAll('button,input,select')].filter(el => !el.disabled && el.getClientRects().length);
+    if (!controls.length) { event.preventDefault(); return; }
     const first = controls[0], last = controls.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }

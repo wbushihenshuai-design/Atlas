@@ -10,7 +10,24 @@ window.SKC = {pri: '127,219,255', line: '255,255,255', soft: '159,221,245', hi: 
 
 /* ---------------- WebGL core ---------------- */
 const canvas = $('#stage');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+let graphicsReady = true;
+const renderer = (() => {
+  try {
+    return new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  } catch (error) {
+    graphicsReady = false;
+    document.body.classList.add('graphics-limited');
+    const notice = $('#graphicsFallback');
+    if (notice) notice.hidden = false;
+    canvas.setAttribute('aria-label', '3D 核心暂不可用，文字对话和设置仍可使用');
+    canvas.setAttribute('aria-hidden', 'true');
+    console.warn('HUD graphics unavailable:', error.message);
+    // Keep the shared scene and UI state initialized when WebGL is unavailable.
+    // This adapter never renders a substitute 3D scene.
+    return {setPixelRatio() {}, setClearColor() {}, setSize() {}};
+  }
+})();
+window.HUD_GRAPHICS_AVAILABLE = graphicsReady;
 const DPR = Math.min(devicePixelRatio || 1, 2);
 renderer.setPixelRatio(DPR);
 renderer.setClearColor(0x000000, 1);

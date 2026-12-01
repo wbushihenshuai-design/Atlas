@@ -1,5 +1,6 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {readFileSync} from 'node:fs';
+import {within} from '@testing-library/react';
 const source = readFileSync('../hud/js/onboard.js', 'utf8');
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
@@ -35,4 +36,58 @@ it('requires saved configuration and a reply, preserves disabled credit entry, a
   await click('继续'); expect(root.textContent).toContain('连接个人微信');
   await click('继续'); expect(root.textContent).toContain('你的 Atlas 准备好了');
   await click('进入 HUD'); expect(root.hidden).toBe(true); expect(state.completed).toBe(true);
+});
+
+it.each([false, true])('handles saved and managed model edits correctly (managed=%s)', async managed => {
+  document.body.innerHTML = '<div id="menuPop"></div>';
+  const state = {configured:true, completed:false, first_reply:true, step:1, managed,
+    provider:{provider_id:'custom',base_url:'https://example.test/v1',model:'saved-model',has_key:true},
+    wechat_permissions:{},wechat:{mode:'local',local_helpers:false,bridge_configured:false,url:''},
+    voice:{asr:'dashscope',tts:'dashscope'},model_check:{tools_ok:true}};
+  vi.stubGlobal('fetch', vi.fn(async (url: string, opts?: {body?:string}) => {
+    if (url.endsWith('/state')) Object.assign(state, JSON.parse(opts?.body || '{}'));
+    return {ok:true,json:async () => structuredClone(state)};
+  }));
+  Element.prototype.scrollIntoView = vi.fn();
+  window.eval(source); await flush();
+  const root = document.querySelector<HTMLElement>('#atlasSetup')!;
+  const model = within(root).getByLabelText<HTMLInputElement>('模型名称');
+  if (managed) {
+    expect(model.readOnly).toBe(true);
+    expect(within(root).getByRole('button', {name:'本机 Ollama'})).toBeDisabled();
+    expect(within(root).queryByRole('button', {name:'保存并重新验证'})).toBeNull();
+    return;
+  }
+  model.value = 'unsaved-model'; model.dispatchEvent(new Event('input', {bubbles:true}));
+  const next = within(root).getByRole('button', {name:'继续'});
+  next.focus(); next.click(); await flush();
+  expect(state.step).toBe(1);
+  expect(root.textContent).toContain('未保存的修改');
+  expect(document.activeElement).toBe(next);
+  model.value = 'saved-model'; model.dispatchEvent(new Event('input', {bubbles:true}));
+  within(root).getByRole('button', {name:'继续'}).click(); await flush();
+  expect(state.step).toBe(2);
+  expect(root.textContent).toContain('这套配置已收到真实回复');
+});
+
+it('locks navigation while loading and ignores a response after the panel was closed', async () => {
+  document.body.innerHTML = '<button id="opener">设置</button><div id="menuPop"></div>';
+  let finish: ((value: unknown) => void) | undefined;
+  let calls = 0;
+  vi.stubGlobal('fetch', vi.fn(async () => {
+    if (++calls === 1) return {ok:true,json:async () => ({configured:true,completed:true})};
+    return await new Promise(resolve => { finish = resolve; });
+  }));
+  Element.prototype.scrollIntoView = vi.fn();
+  window.eval(source); await flush();
+  document.querySelector<HTMLButtonElement>('#opener')!.focus();
+  const panel = (window as unknown as {ONBOARD:{open:()=>Promise<void>}}).ONBOARD.open();
+  const root = document.querySelector<HTMLElement>('#atlasSetup')!;
+  expect(root.textContent).toContain('正在读取设置');
+  expect(within(root).getByRole('button', {name:'继续'})).toBeDisabled();
+  within(root).getByRole('button', {name:'稍后继续设置'}).click();
+  finish!({ok:true,json:async () => ({configured:true,completed:true})});
+  await panel; await flush();
+  expect(root.hidden).toBe(true);
+  expect(document.activeElement?.id).toBe('opener');
 });

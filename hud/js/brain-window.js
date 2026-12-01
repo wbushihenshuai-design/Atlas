@@ -4,6 +4,7 @@
    Voice stays quick; this is where bigger jobs are typed, watched step by step, approved and installed. */
 const BW = { open: false, busy: false, msgs: {}, tools: {}, asks: {}, el: null, tab: 'chat',
              images: [], usage: null, rotatePending: false, draft: '',
+             returnFocus: null,
              tabs: new Map(), order: [], current: null, closed: new Set() };
 
 function bwCur() { return BW.tabs.get(BW.current) || null; }
@@ -275,10 +276,23 @@ body.brain-open .bottom{opacity:0;pointer-events:none;transition:opacity .22s ea
 .bw-card p{margin:0;color:var(--ink-2);font-size:12px}.bw-card .acts{display:flex;gap:6px;margin-top:2px}
 .bw-card .acts button{font-size:11.5px;border-radius:999px;padding:4px 12px;cursor:pointer;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--ink-2)}
 .bw-card .acts button.go{color:#161712;background:rgb(var(--sk-pri));border-color:rgb(var(--sk-pri));font-weight:500}
-.icon-btn#btnBrain[aria-pressed="true"]{color:#161712;background:rgb(var(--sk-pri));border-color:rgb(var(--sk-pri));box-shadow:0 4px 14px rgba(var(--sk-pri),.35)}`;
+.icon-btn#btnBrain[aria-pressed="true"]{color:#161712;background:rgb(var(--sk-pri));border-color:rgb(var(--sk-pri));box-shadow:0 4px 14px rgba(var(--sk-pri),.35)}
+@media (max-width:480px){
+  #brainWin{height:min(92dvh,640px)}
+  #brainWin header{display:grid;grid-template-columns:8px auto minmax(0,1fr) 28px;gap:8px;padding:12px}
+  #brainWin header .dot{grid-column:1;grid-row:1}
+  #brainWin header b{grid-column:2;grid-row:1}
+  #brainWin header .sub{grid-column:3;grid-row:1}
+  #brainWin header .sp{display:none}
+  #brainWin header .bw-effort{grid-column:1/4;grid-row:2;justify-self:start}
+  #brainWin header #bwNew{grid-column:3/5;grid-row:2;justify-self:end}
+  #brainWin header #bwClose{grid-column:4;grid-row:1}
+}`;
   document.head.appendChild(css);
   const w = document.createElement('section');
+  const sendShortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↩' : 'Ctrl+Enter';
   w.id = 'brainWin'; w.setAttribute('aria-label', '大脑窗口'); w.dataset.state = 'off';
+  w.inert = true;
   w.innerHTML = `<header><span class="dot"></span><b>BRAIN</b><span class="sub" id="bwSub">GPT-5.6 · 中档 · 未连接</span><span class="sp"></span>
       <span class="bw-effort" id="bwEffort" role="group" aria-label="模型档位"><button type="button" data-effort="low" title="低档：快而省，适合简单活">低</button><button type="button" data-effort="high" title="中档：默认" aria-pressed="true">中</button><button type="button" data-effort="max" title="高档：最深，适合难活，慢一些">高</button></span>
       <button type="button" id="bwNew" title="新开一个对话">新对话</button><button type="button" id="bwClose" aria-label="收起大脑窗口">×</button></header>
@@ -291,7 +305,7 @@ body.brain-open .bottom{opacity:0;pointer-events:none;transition:opacity .22s ea
     <div class="tabs" role="tablist"><button type="button" role="tab" data-tab="chat" aria-selected="true">对话</button><button type="button" role="tab" data-tab="ab" aria-selected="false">能力与学习</button></div>
     <div class="pane" id="bwChat"></div>
     <div class="pane bw-ab" id="bwAb" hidden></div>
-    <footer><textarea id="bwIn" placeholder="让大脑做什么？可以粘贴截图。⌘↩ 发送"></textarea>
+    <footer><textarea id="bwIn" placeholder="让大脑做什么？可以粘贴截图。${sendShortcut} 发送"></textarea>
       <div class="row2"><span class="imgs" id="bwImgs"></span><button type="button" class="stop" id="bwStop" aria-label="停止"><span class="sq"></span></button><button type="button" class="send" id="bwSend">发送</button></div></footer>`;
   document.body.appendChild(w);
   BW.el = w;
@@ -347,7 +361,9 @@ body.brain-open .bottom{opacity:0;pointer-events:none;transition:opacity .22s ea
 })();
 function brainOpen(task) {
   if (!BW.tabs.size) bwNewTab({ id: 'default', note: '复杂的事在这里交给大脑：学新本事、做东西、修问题。每一步都会显示在这里，需要你同意的操作会先问你。', select: true });
-  BW.open = true; BW.el.classList.add('on');
+  if (!BW.open) BW.returnFocus = document.activeElement;
+  BW.open = true; BW.el.inert = false; BW.el.classList.add('on');
+  const dock = document.querySelector('.bottom'); if (dock) dock.inert = true;
   document.body.classList.add('brain-open');
   const b = document.getElementById('btnBrain'); if (b) b.setAttribute('aria-pressed', 'true');
   try { dormHold = false; wakeUI(); } catch (_) {}
@@ -367,10 +383,12 @@ function brainOpen(task) {
   if (BW.tab === 'ab') liveSend({ type: 'brain_abilities' });
 }
 function brainClose() {
-  BW.open = false; BW.el.classList.remove('on');
+  BW.open = false; BW.el.inert = true; BW.el.classList.remove('on');
+  const dock = document.querySelector('.bottom'); if (dock) dock.inert = false;
   document.body.classList.remove('brain-open');
   const b = document.getElementById('btnBrain'); if (b) b.setAttribute('aria-pressed', 'false');
   const ta = bwInput(); if (ta) ta.blur();
+  if (BW.returnFocus?.isConnected) BW.returnFocus.focus({preventScroll: true});
 }
 function brainTab(t) {
   bwTopView(t);

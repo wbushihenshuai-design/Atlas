@@ -92,6 +92,14 @@ input.addEventListener('focus', openTalk); input.addEventListener('blur', () => 
 $('#btnMic').addEventListener('click', () => toggleListen());
 $('#btnMenu').addEventListener('click', e => { const pop = $('#menuPop'); pop.hidden = !pop.hidden; e.currentTarget.setAttribute('aria-expanded', String(!pop.hidden)); });
 document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) { $('#menuPop').hidden = true; $('#btnMenu').setAttribute('aria-expanded', 'false'); } });
+// Entries can close the menu themselves; keep its accessibility state in sync.
+new MutationObserver(() => $('#btnMenu').setAttribute('aria-expanded', String(!$('#menuPop').hidden)))
+  .observe($('#menuPop'), {attributes: true, attributeFilter: ['hidden']});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#menuPop').hidden) {
+    e.stopPropagation(); $('#menuPop').hidden = true; $('#btnMenu').focus();
+  }
+});
 
 let listenTimer = null, sampleIdx = 0, heard = '';
 function startListen() {
