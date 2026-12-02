@@ -49,7 +49,7 @@
   }
   function field(label, key, type = 'text') {
     const wrap = document.createElement('label'); wrap.textContent = label;
-    const input = document.createElement('input'); input.type = type; input.value = draft[key] || ''; input.autocomplete = 'off'; input.spellcheck = false;
+    const input = document.createElement('input'); input.type = type; input.dataset.field = key; input.value = draft[key] || ''; input.autocomplete = 'off'; input.spellcheck = false;
     input.readOnly = !!state.managed;
     input.oninput = () => { draft[key] = input.value; message('修改后需要重新测试和保存。'); };
     wrap.appendChild(input); $('setupContent').appendChild(wrap);
@@ -163,7 +163,104 @@
     if (state.managed) line('当前模型由部署环境管理。可测试和试聊，修改请在部署配置中进行。');
     field('接口地址', 'base_url'); field('模型名称', 'model');
     field(state.provider.has_key ? 'API Key（已保存，同地址留空保留）' : 'API Key（本机 Ollama 可留空）', 'api_key', 'password');
-    button('获取模型列表', async () => { const data = await api('/models', {...draft}); const select = document.createElement('select'); select.setAttribute('aria-label','选择模型'); for (const name of data.models) { const option = new Option(name,name); select.add(option); } select.onchange = () => { draft.model = select.value; modelView(mode); }; $('setupContent').appendChild(select); message(data.models.length ? '选择模型或手动填写。' : '服务未返回模型，请手动填写。'); });
+    function mountModelPicker(models) {
+      const host = $('setupContent');
+      host.querySelectorAll('.setup-model-picker').forEach(el => el.remove());
+      if (!models.length) return;
+      const picker = document.createElement('div');
+      picker.className = 'setup-model-picker open';
+      const select = document.createElement('select');
+      select.className = 'setup-sr-only';
+      select.setAttribute('aria-label', '选择模型');
+      for (const name of models) select.add(new Option(name, name));
+      if (models.includes(draft.model)) select.value = draft.model;
+      select.onchange = () => {
+        draft.model = select.value;
+        const mi = host.querySelector('input[data-field="model"]');
+        if (mi) mi.value = draft.model;
+        syncPicker();
+      };
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'setup-model-trigger';
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'true');
+      const trigLabel = document.createElement('span');
+      trigLabel.className = 'setup-model-trigger-text';
+      const trigChev = document.createElement('span');
+      trigChev.className = 'setup-model-chev';
+      trigChev.setAttribute('aria-hidden', 'true');
+      trigChev.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
+      trigger.append(trigLabel, trigChev);
+      const menu = document.createElement('div');
+      menu.className = 'setup-model-menu';
+      menu.setAttribute('role', 'listbox');
+      menu.setAttribute('aria-label', '可选模型列表');
+      let searchInput = null;
+      if (models.length > 6) {
+        searchInput = document.createElement('input');
+        searchInput.type = 'search';
+        searchInput.className = 'setup-model-search';
+        searchInput.placeholder = '筛选模型名称…';
+        searchInput.setAttribute('aria-label', '筛选模型名称');
+        menu.appendChild(searchInput);
+      }
+      const list = document.createElement('div');
+      list.className = 'setup-model-list';
+      menu.appendChild(list);
+      const renderItems = (q = '') => {
+        list.replaceChildren();
+        const needle = q.trim().toLowerCase();
+        const matched = needle ? models.filter(m => m.toLowerCase().includes(needle)) : models;
+        if (!matched.length) {
+          const empty = document.createElement('div');
+          empty.className = 'setup-model-empty';
+          empty.textContent = '无匹配模型';
+          list.appendChild(empty);
+          return;
+        }
+        for (const name of matched) {
+          const opt = document.createElement('button');
+          opt.type = 'button';
+          opt.className = 'setup-model-opt' + (draft.model === name ? ' active' : '');
+          opt.setAttribute('role', 'option');
+          opt.setAttribute('aria-selected', String(draft.model === name));
+          const span = document.createElement('span');
+          span.textContent = name;
+          const chk = document.createElement('span');
+          chk.className = 'setup-model-chk';
+          chk.setAttribute('aria-hidden', 'true');
+          chk.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>';
+          opt.append(span, chk);
+          opt.onclick = () => {
+            draft.model = name;
+            select.value = name;
+            const mi = host.querySelector('input[data-field="model"]');
+            if (mi) mi.value = name;
+            picker.classList.remove('open');
+            trigger.setAttribute('aria-expanded', 'false');
+            syncPicker();
+            message('已选择模型：' + name);
+          };
+          list.appendChild(opt);
+        }
+      };
+      const syncPicker = () => {
+        trigLabel.textContent = draft.model || models[0];
+        renderItems(searchInput ? searchInput.value : '');
+      };
+      if (searchInput) searchInput.oninput = () => renderItems(searchInput.value);
+      trigger.onclick = () => {
+        const isOpen = picker.classList.toggle('open');
+        trigger.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen && searchInput) searchInput.focus({preventScroll: true});
+      };
+      syncPicker();
+      picker.append(select, trigger, menu);
+      host.appendChild(picker);
+      picker.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+    }
+    button('获取模型列表', async () => { const data = await api('/models', {...draft}); mountModelPicker(data.models || []); message((data.models || []).length ? '已获取 ' + data.models.length + ' 个模型，点击即可选用。' : '服务未返回模型，请手动填写。'); });
     button('测试连接', async () => { const check = await api('/model/test', {...draft}); message(check.chat_ok ? '对话已通过 · 工具调用' + (check.tools_ok ? '已通过' : '不可用') : '对话测试失败，请检查配置', !check.chat_ok); });
     if (!state.managed) button('保存并重新验证', async () => { await api('/model/save', {...draft}); draft.api_key = ''; state = await api(); message('已保存到部署主机，重启后继续生效。'); });
   }

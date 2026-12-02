@@ -788,3 +788,136 @@
 #atlasSetup #setupTitle:focus {
   outline:none
 }
+
+/* ---- Custom RonDesignLab Frosted Obsidian Model Picker (replaces ugly OS <select>) ---- */
+#atlasSetup .setup-sr-only {
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0
+}
+#atlasSetup .setup-model-picker {
+  position:relative;
+  width:100%;
+  margin-top:12px
+}
+#atlasSetup .setup-model-trigger {
+  width:100%;
+  min-height:44px;
+  margin:0;
+  padding:10px 14px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  border-radius:14px;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.045);
+  color:#F5F5F7;
+  font-size:14px;
+  font-weight:400;
+  text-align:left;
+  cursor:pointer;
+  transition:border-color .2s,background .2s,box-shadow .2s
+}
+#atlasSetup .setup-model-trigger:hover {
+  border-color:rgba(255,255,255,.32);
+  background:rgba(255,255,255,.075)
+}
+#atlasSetup .setup-model-trigger-text {
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap
+}
+#atlasSetup .setup-model-chev {
+  flex:none;
+  display:inline-flex;
+  align-items:center;
+  color:rgba(255,255,255,.58);
+  transition:transform .2s ease
+}
+#atlasSetup .setup-model-picker.open .setup-model-chev {
+  transform:rotate(180deg);
+  color:#F5F5F7
+}
+#atlasSetup .setup-model-menu {
+  display:none;
+  margin-top:8px;
+  padding:8px;
+  border-radius:18px;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(14,14,18,.94);
+  backdrop-filter:blur(28px) saturate(160%);
+  -webkit-backdrop-filter:blur(28px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 18px 46px rgba(0,0,0,.62)
+}
+#atlasSetup .setup-model-picker.open .setup-model-menu {
+  display:block
+}
+#atlasSetup .setup-model-search {
+  margin:0 0 8px !important;
+  padding:8px 12px !important;
+  border-radius:11px !important;
+  font-size:13px !important;
+  background:rgba(255,255,255,.04) !important
+}
+#atlasSetup .setup-model-list {
+  max-height:216px;
+  overflow-y:auto;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  padding-right:2px;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(255,255,255,.22) transparent
+}
+#atlasSetup .setup-model-list::-webkit-scrollbar { width:5px }
+#atlasSetup .setup-model-list::-webkit-scrollbar-thumb { background:rgba(255,255,255,.22);border-radius:999px }
+#atlasSetup .setup-model-opt {
+  width:100%;
+  margin:0;
+  padding:9px 12px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  border:0;
+  border-radius:11px;
+  background:transparent;
+  color:rgba(245,245,247,.78);
+  font-size:13.5px;
+  font-weight:400;
+  text-align:left;
+  cursor:pointer;
+  transition:background .15s,color .15s
+}
+#atlasSetup .setup-model-opt:hover {
+  background:rgba(255,255,255,.075);
+  color:#FFFFFF
+}
+#atlasSetup .setup-model-opt.active {
+  background:rgba(255,255,255,.11);
+  color:#FFFFFF
+}
+#atlasSetup .setup-model-opt span:first-child {
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap
+}
+#atlasSetup .setup-model-chk {
+  flex:none;
+  display:inline-flex;
+  opacity:0;
+  color:#D8E074
+}
+#atlasSetup .setup-model-opt.active .setup-model-chk {
+  opacity:1
+}
+#atlasSetup .setup-model-empty {
+  padding:14px 12px;
+  text-align:center;
+  font-size:12.5px;
+  color:rgba(255,255,255,.42)
+}
+#atlasSetup button:disabled {
+  color:rgba(245,245,247,.42)
+}

@@ -511,7 +511,7 @@
       startingMic = false;
       if (!isAuto) {
         openTalk();
-        sub.innerHTML = '<span class="who">JARVIS</span>手机/浏览器话筒需要 HTTPS 安全连接：请用 <b>https://' + escapeHtml(location.hostname || 'your-domain.example.com') + '</b> 打开即可持续语音对话。';
+        sub.innerHTML = '<div class="sub-box"><span class="sub-en"><span class="who">JARVIS</span>浏览器安全策略要求话筒录音必须使用 <b>HTTPS</b> 或本机 <b>localhost</b>：请改用 HTTPS 域名，或通过本机 <b>http://localhost:' + escapeHtml(location.port || '8109') + '/hud/</b> 打开即可录音对话。</span></div>';
         scheduleClose(8000);
       }
       return;
