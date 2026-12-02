@@ -3,14 +3,39 @@
    When the service is running, the HUD shows what Jarvis really hears and says;
    typed input goes to the same brain. Without it, the demo replies above keep working. */
 let live = null;
+/* Same-origin SSE fallback: on self-signed HTTPS, Chrome/Edge/Safari kill wss:// with 1006
+   before the Upgrade even leaves the browser, while https:// fetch + EventSource still work
+   after "Proceed (unsafe)". /api/hud/stream + /api/hud/send mirror /ws/hud 1:1. */
+let sse = null, sseClientId = null, sseActive = false;
 function connectVoice() {
+  if (sseActive) return;   /* SSE fallback already carries the session */
+  if (window.ATLAS_FORCE_SSE === true) { connectSseFallback(); return; }   /* test override */
   let ws;
   const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = window.JARVIS_WS_URL || (location.host ? `${wsProto}//${location.host}/ws/hud` : 'ws://127.0.0.1:8765');
   try { ws = new WebSocket(wsUrl); } catch (_) { return setTimeout(connectVoice, 3000); }
-  ws.onopen = () => { live = ws; document.body.dataset.live = '1'; input.placeholder = '说「贾维斯」，或在这里打字'; if (state === 'idle') stateText.textContent = '待命中 · 说「贾维斯」'; };
+  let opened = false;
+  ws.onopen = () => {
+    opened = true; live = ws;
+    if (sseActive) teardownSse();   /* WSS recovered (e.g. cert installed): upgrade back */
+    document.body.dataset.live = '1'; document.body.dataset.transport = 'ws';
+    input.placeholder = '说「贾维斯」，或在这里打字'; if (state === 'idle') stateText.textContent = '待命中 · 说「贾维斯」';
+  };
   ws.onclose = ev => {
-    if (live === ws) { live = null; delete document.body.dataset.live; }
+    if (live === ws) { live = null; if (!sseActive) { delete document.body.dataset.live; delete document.body.dataset.transport; } }
+    if (sseActive) return;
+    /* Pre-open 1006 on HTTPS = the browser rejected the self-signed cert for WSS only.
+       Switch to same-origin SSE immediately (no 6s wait) unless the WeChat gate locks us. */
+    if (!opened && ev && ev.code === 1006 && (location.protocol === 'https:' || window.ATLAS_FORCE_SSE === true)) {
+      const fallback = () => { if (!sseActive) connectSseFallback(); };
+      if (window.hudWechatGate) {
+        window.hudWechatGate.refresh().then(s => {
+          if (s.require_activation_for_hud && s.gate_enabled && !s.activated) { window.hudWechatGate.lock(); setTimeout(connectVoice, 15000); }
+          else fallback();
+        }).catch(fallback);
+      } else fallback();
+      return;
+    }
     if (ev && (ev.code === 4403 || ev.code === 1006)) {
       /* 4403 = gate close code (TestClient/direct ASGI); 1006 = browser handshake rejected
          by the server (uvicorn turns a pre-accept close into HTTP 403). Re-check activation. */
@@ -23,8 +48,33 @@ function connectVoice() {
     setTimeout(connectVoice, 3000);
   };
   ws.onerror = () => { try { ws.close(); } catch (_) {} };
-  ws.onmessage = ev => {
-    let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
+  ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (_) { return; } handleLiveMessage(m); };
+}
+function connectSseFallback() {
+  if (sse) { try { sse.close(); } catch (_) {} sse = null; }
+  sseActive = false; sseClientId = null;
+  let es;
+  try { es = new EventSource('/api/hud/stream'); } catch (_) { return setTimeout(connectVoice, 3000); }
+  sse = es;
+  es.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (_) { return; } handleLiveMessage(m); };
+  es.onerror = () => {
+    /* CONNECTING(0): EventSource auto-reconnects and a fresh sse_ready re-arms the client_id.
+       CLOSED(2): fatal (auth/gate/404) — tear down and let connectVoice retry WS first. */
+    if (es.readyState === 2) { teardownSse(); setTimeout(connectVoice, 3000); }
+  };
+}
+function teardownSse() {
+  if (sse) { try { sse.onmessage = null; sse.onerror = null; sse.close(); } catch (_) {} sse = null; }
+  sseActive = false; sseClientId = null;
+  if (!live) { delete document.body.dataset.live; delete document.body.dataset.transport; }
+}
+function handleLiveMessage(m) {
+    if (m.type === 'sse_ready') {
+      sseClientId = m.client_id; sseActive = true;
+      document.body.dataset.live = '1'; document.body.dataset.transport = 'sse';
+      input.placeholder = '说「贾维斯」，或在这里打字'; if (state === 'idle') stateText.textContent = '待命中 · 说「贾维斯」';
+      return;
+    }
     window.dispatchEvent(new CustomEvent('atlas-voice-event', {detail: m}));
     if (SK.core && SK.core.msg) try { SK.core.msg(m); } catch (_) {}   /* skins: the core reacts to what Jarvis is doing */
     if (EW && EW.live() && ['machine', 'starship', 'roadster', 'optimus'].includes(m.type) && !['hide', 'pause', 'resume'].includes(m.action || 'show')) EW.hide();   /* earth: another hologram takes the stage */
@@ -90,7 +140,6 @@ function connectVoice() {
     }
     else if (m.type === 'memory_hub') { if (window.MEMORY_HUB) MEMORY_HUB.msg(m); }
     else if (m.type === 'llm') { if (m.name) window.JV_NAME = m.name === 'sir' ? '' : m.name; if (m.model) { window.JV_MODEL = m.model; if (typeof bwUpdateHeader === 'function') bwUpdateHeader(); } if (window.ONBOARD) ONBOARD.msg(m); }
-  };
 }
 /* small live meter: shows the mic is picking up sound and how close it came to "Hey Jarvis" */
 const meterBox = document.createElement('div');
@@ -105,12 +154,26 @@ function meter(mic, wake) {
   wakeBar.style.width = Math.min(100, wakeHold * 100) + '%';
   wakeBar.classList.toggle('hot', wakeHold >= 0.25);
 }
-function liveSend(obj) { if (live && live.readyState === 1) { live.send(JSON.stringify(obj)); return true; } return false; }
+function liveSend(obj) {
+  if (live && live.readyState === 1) { live.send(JSON.stringify(obj)); return true; }
+  if (sseActive && sseClientId) {
+    /* keepalive has a 64KB browser cap; PCM16 voice_audio base64 can exceed it. */
+    fetch('/api/hud/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: sseClientId, payload: obj }),
+      keepalive: obj.type !== 'voice_audio',
+    }).catch(() => {});
+    return true;
+  }
+  return false;
+}
 window.liveSend = liveSend;
 /* Immediate reconnect after WeChat activation (the previous socket may have been closed with 4403). */
 window.hudReconnectLive = () => {
   const old = live; live = null;
   if (old) { try { old.onclose = null; old.close(); } catch (_) {} }
+  teardownSse();
   connectVoice();
 };
 const demoHandle = handle;
@@ -140,10 +203,10 @@ window.listenToggle = listenToggle;
 listenBtn.addEventListener('click', e => { e.stopPropagation(); listenToggle(); });
 addEventListener('keydown', e => {
   const t = document.activeElement;
-  if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && live
+  if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && (live || sseActive)
       && !(t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable))) { e.preventDefault(); listenToggle(); }
 });
 listenShow(true);
-startListen = () => { if (window.hudToggleWebMic) return window.hudToggleWebMic(); if (!live) return demoStart(); openTalk(); clearInterval(typeTimer); sub.innerHTML = '<span class="who">JARVIS</span>直接说「贾维斯」，我一直在听。'; };
-stopListen = () => { if (window.hudStopWebMic && window.hudIsWebRec && window.hudIsWebRec()) return window.hudStopWebMic(true); if (!live) demoStop(); };
+startListen = () => { if (window.hudToggleWebMic) return window.hudToggleWebMic(); if (!live && !sseActive) return demoStart(); openTalk(); clearInterval(typeTimer); sub.innerHTML = '<span class="who">JARVIS</span>直接说「贾维斯」，我一直在听。'; };
+stopListen = () => { if (window.hudStopWebMic && window.hudIsWebRec && window.hudIsWebRec()) return window.hudStopWebMic(true); if (!live && !sseActive) demoStop(); };
 connectVoice();

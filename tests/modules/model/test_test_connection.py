@@ -24,7 +24,7 @@ from services.model.service import create_app
 PATH = "/internal/v1/model/test-connection"
 CONFIGURED = ProviderConfig(provider_id="configured", base_url="http://configured/v1",
                             model="configured-model", api_key="configured-key")
-PASTED = {"base_url": "https://pasted.example/v1", "api_key": "sk-pasted-secret",
+PASTED = {"base_url": "https://pasted.example/v1", "api_key": "pasted-secret-token",
           "model": "pasted-model"}
 
 
@@ -82,7 +82,7 @@ def test_chat_and_tool_calling_ok():
     assert seen[1]["payload"]["tools"][0]["function"]["name"] == "ping"
     assert seen[1]["payload"]["tool_choice"] == "auto"
     assert seen[0]["url"] == "https://pasted.example/v1/chat/completions"
-    assert seen[0]["headers"]["authorization"] == "Bearer sk-pasted-secret"
+    assert seen[0]["headers"]["authorization"] == "Bearer pasted-secret-token"
 
 
 def test_tools_unsupported_reports_tools_ok_false_without_fabricating():
@@ -143,11 +143,11 @@ def test_invalid_key_reports_structured_error_and_skips_tool_probe():
 
 def test_key_never_echoed_back_even_when_provider_reflects_it():
     def handler(request: httpx.Request):
-        return httpx.Response(400, json={"error": "bad request for key sk-pasted-secret"}) \
+        return httpx.Response(400, json={"error": "bad request for key pasted-secret-token"}) \
             if "tools" not in json.loads(request.content) else tools_ok()
 
     response = client_for(handler).post(PATH, json=PASTED)
-    assert "sk-pasted-secret" not in response.text
+    assert "pasted-secret-token" not in response.text
     body = response.json()
     assert body["ok"] is False
     assert "***" in body["error"]

@@ -195,6 +195,30 @@ def _normalize_wav_header(audio_bytes: bytes) -> tuple[bytes, str]:
     return audio_bytes, "audio/wav"
 
 
+class _SseHudClient:
+    """Queue-backed HUD client with the same `send_text` surface as a WebSocket.
+
+    Lets SSE fallback clients (`GET /api/hud/stream`) share 100% of the WebSocket
+    dispatch/broadcast behavior. Enqueue never blocks: when the queue is full the
+    oldest frame is dropped so one slow reader can never stall a broadcast.
+    """
+
+    def __init__(self, maxsize: int = 512) -> None:
+        self.client_id = uuid.uuid4().hex
+        self.queue: asyncio.Queue[str] = asyncio.Queue(maxsize=maxsize)
+
+    async def send_text(self, text: str) -> None:
+        if self.queue.full():
+            try:
+                self.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+        self.queue.put_nowait(text)
+
+
+HudClient = WebSocket | _SseHudClient
+
+
 class HudBridge:
     """Manages connected HUD WebSockets, Brain Window SSE runs, approvals, schedule & telemetry."""
 
@@ -234,7 +258,8 @@ class HudBridge:
         self._lazy_wake_asr: Any = None
         self._lazy_tts: Any = None
         self._voice_gen: int = 1
-        self.clients: set[WebSocket] = set()
+        self.clients: set[HudClient] = set()
+        self._sse_clients: dict[str, _SseHudClient] = {}
         default_sid = (
             self.slim_core.store.get_or_create_active_session("default")
             if (self.slim_mode and self.slim_core is not None)
@@ -274,7 +299,7 @@ class HudBridge:
         if not self.clients:
             return
         raw = json.dumps(msg, ensure_ascii=False)
-        dead: list[WebSocket] = []
+        dead: list[HudClient] = []
         for ws in list(self.clients):
             try:
                 await ws.send_text(raw)
@@ -285,6 +310,17 @@ class HudBridge:
 
     def broadcast_sync(self, msg: dict[str, Any], loop: asyncio.AbstractEventLoop) -> None:
         asyncio.run_coroutine_threadsafe(self.broadcast(msg), loop)
+
+    def register_sse_client(self) -> _SseHudClient:
+        client = _SseHudClient()
+        self._sse_clients[client.client_id] = client
+        self.clients.add(client)
+        return client
+
+    def unregister_sse_client(self, client_id: str) -> None:
+        client = self._sse_clients.pop(client_id, None)
+        if client is not None:
+            self.clients.discard(client)
 
     async def _discover_allowed_tools(self, client: httpx.AsyncClient) -> list[str]:
         if self._cached_tools:
@@ -427,7 +463,7 @@ class HudBridge:
 
         return {"type": "agents", "items": [brain_item, jobs_item, learn_item, bt_item]}
 
-    async def push_schedule_and_weather(self, ws: WebSocket | None = None) -> None:
+    async def push_schedule_and_weather(self, ws: HudClient | None = None) -> None:
         eff_sched_url = "" if self.slim_mode else self.scheduler_url
         sched_msg = await schedule_weather.build_merged_schedule_msg(self.schedule_store, eff_sched_url)
         if ws is not None:
@@ -449,7 +485,7 @@ class HudBridge:
         *,
         from_hud_bar: bool = False,
         speak_audio: bool = False,
-        target_ws: WebSocket | None = None,
+        target_ws: HudClient | None = None,
         voice_gen: int | None = None,
     ) -> str:
         """Create a contract-valid `/api/v1/runs` run and stream live SSE + sentence-level TTS."""
@@ -854,7 +890,7 @@ class HudBridge:
         self,
         *,
         speak_intro: bool = False,
-        target_ws: WebSocket | None = None,
+        target_ws: HudClient | None = None,
         voice_gen: int | None = None,
     ) -> str:
         self._enrolling = True
@@ -941,7 +977,7 @@ class HudBridge:
         reply_text: str,
         *,
         speak_audio: bool = False,
-        target_ws: WebSocket | None = None,
+        target_ws: HudClient | None = None,
         voice_gen: int | None = None,
     ) -> None:
         await self.broadcast({"type": "state", "state": "speaking"})
@@ -978,7 +1014,7 @@ class HudBridge:
         text: str,
         *,
         speak_audio: bool = False,
-        target_ws: WebSocket | None = None,
+        target_ws: HudClient | None = None,
         voice_gen: int | None = None,
     ) -> str:
         """Handle HUD bottom-bar or mobile mic input: quick schedule/hologram or streaming Brain SSE + TTS."""
@@ -1036,7 +1072,7 @@ class HudBridge:
             voice_gen=voice_gen,
         )
 
-    async def handle_voice_audio(self, ws: WebSocket, msg: dict[str, Any]) -> None:
+    async def handle_voice_audio(self, ws: HudClient, msg: dict[str, Any]) -> None:
         """Handle browser PCM16 audio: voiceprint enrollment, sleep wake-word ('贾维斯'), speaker verify, & 10s dialog."""
         is_sleeping = bool(msg.get("sleeping")) and not self._enrolling
         b64_data = str(msg.get("audio_b64") or "").strip()
@@ -1202,7 +1238,7 @@ class HudBridge:
         except Exception:
             pass
 
-    async def handle_brain_abilities(self, ws: WebSocket | None = None) -> None:
+    async def handle_brain_abilities(self, ws: HudClient | None = None) -> None:
         installed: list[dict[str, Any]] = []
         trial: list[dict[str, Any]] = []
         if self.slim_mode and self.slim_core is not None:
@@ -1242,7 +1278,7 @@ class HudBridge:
         else:
             await self.broadcast(payload)
 
-    async def handle_skill_action(self, ws: WebSocket, name: str, confirm_first: bool = False) -> None:
+    async def handle_skill_action(self, ws: HudClient, name: str, confirm_first: bool = False) -> None:
         skill_path = "/".join(urllib.parse.quote(seg, safe="") for seg in (name or "").split("/") if seg)
         if not skill_path:
             return
@@ -1280,7 +1316,7 @@ class HudBridge:
                     deltas.append(str(ev["text"]))
         return "".join(deltas).strip() or "我在。"
 
-    async def handle_llm_test(self, ws: WebSocket, msg: dict[str, Any]) -> None:
+    async def handle_llm_test(self, ws: HudClient, msg: dict[str, Any]) -> None:
         payload: dict[str, Any] = {
             "base_url": str(msg.get("base_url") or "").strip(),
             "api_key": str(msg.get("api_key") or "").strip(),
@@ -1430,156 +1466,163 @@ class HudBridge:
         except Exception:
             pass
 
+    async def send_initial_state(self, client: HudClient) -> None:
+        """Initial handshake shared verbatim by WebSocket and SSE fallback clients."""
+        default_tab = self._tab("default")
+        await client.send_text(json.dumps({"type": "listen", "on": not BT_MUTE_FLAG.exists()}, ensure_ascii=False))
+        await client.send_text(json.dumps({"type": "voiceprint_status", **self.voiceprint.status_dict()}, ensure_ascii=False))
+        if self.slim_mode and self.slim_core is not None:
+            hist_items = self.slim_core.store.recent_subtitle_items(default_tab.session_id, limit=40)
+            if hist_items:
+                await client.send_text(json.dumps({"type": "history", "items": hist_items}, ensure_ascii=False))
+            mem_snap = await asyncio.to_thread(self.slim_core.store.hub.hub_snapshot)
+            mem_snap["recent_memories"] = self.slim_core.store.search_memory("", limit=10)
+            await client.send_text(json.dumps({"type": "memory_hub", "status": mem_snap}, ensure_ascii=False))
+        await client.send_text(json.dumps({
+            "type": "brain", "kind": "status", "tab": "default",
+            "state": "working" if default_tab.active_run_id else "idle", "effort": default_tab.effort,
+        }, ensure_ascii=False))
+        st = sysmon.sample()
+        if st:
+            await client.send_text(json.dumps({"type": "sys", **st}, ensure_ascii=False))
+        await client.send_text(json.dumps(await self.fetch_llm_status(), ensure_ascii=False))
+        await client.send_text(json.dumps(await self.fetch_agents_snapshot(), ensure_ascii=False))
+        # Push real schedule immediately; weather fetched asynchronously so connect stays snappy
+        sched_msg = await schedule_weather.build_merged_schedule_msg(
+            self.schedule_store, "" if self.slim_mode else self.scheduler_url
+        )
+        await client.send_text(json.dumps(sched_msg, ensure_ascii=False))
+        asyncio.create_task(self.push_schedule_and_weather(client))
+
+        if self._pump_task is None or self._pump_task.done():
+            self._pump_task = asyncio.create_task(self._pump_loop())
+
+    async def handle_client_message(self, client: HudClient, msg: dict[str, Any]) -> None:
+        """One inbound HUD message, dispatched identically for WebSocket and SSE clients."""
+        loop = asyncio.get_running_loop()
+        mtype = str(msg.get("type") or "")
+        if mtype == "text":
+            self._voice_gen += 1
+            gen = self._voice_gen
+            await self.handle_brain_cancel("default")
+            asyncio.create_task(
+                self.handle_user_text(
+                    str(msg.get("text") or ""),
+                    speak_audio=bool(msg.get("tts")),
+                    target_ws=client,
+                    voice_gen=gen,
+                )
+            )
+        elif mtype == "voice_audio":
+            asyncio.create_task(self.handle_voice_audio(client, msg))
+        elif mtype == "voice_barge_in":
+            self._voice_gen += 1
+            await self.handle_brain_cancel("default")
+            await self.broadcast({"type": "stop"})
+            await self.broadcast({"type": "state", "state": "idle"})
+        elif mtype == "brain_prompt":
+            tab_id = str(msg.get("tab") or "default")
+            asyncio.create_task(self.execute_brain_run(tab_id, str(msg.get("text") or ""), from_hud_bar=False))
+        elif mtype == "brain_new":
+            tab_id = str(msg.get("tab") or "default")
+            await self.handle_brain_cancel(tab_id)
+            new_sid = (
+                self.slim_core.store.rotate_active_session(tab_id)
+                if (self.slim_mode and self.slim_core is not None)
+                else f"ses_{uuid.uuid4()}"
+            )
+            self.tabs[tab_id] = BrainTabState(tab_id=tab_id, session_id=new_sid)
+            await client.send_text(json.dumps({"type": "brain", "kind": "status", "tab": tab_id, "state": "idle", "fresh": True}, ensure_ascii=False))
+        elif mtype == "brain_close":
+            tab_id = str(msg.get("tab") or "")
+            if tab_id and tab_id != "default":
+                await self.handle_brain_cancel(tab_id)
+                self.tabs.pop(tab_id, None)
+        elif mtype == "brain_effort":
+            tab = self._tab(str(msg.get("tab") or "default"))
+            lvl = str(msg.get("level") or "high")
+            if lvl in ("low", "high", "max"):
+                tab.effort = lvl
+            await client.send_text(json.dumps({"type": "brain", "kind": "effort", "tab": tab.tab_id, "level": tab.effort, "ok": True}, ensure_ascii=False))
+        elif mtype == "brain_usage":
+            tab = self._tab(str(msg.get("tab") or "default"))
+            await client.send_text(json.dumps(tab.usage_msg(), ensure_ascii=False))
+            await client.send_text(json.dumps({
+                "type": "brain", "kind": "status", "tab": tab.tab_id,
+                "state": "working" if tab.active_run_id else "idle", "effort": tab.effort,
+            }, ensure_ascii=False))
+        elif mtype == "brain_answer":
+            asyncio.create_task(self.handle_brain_answer(str(msg.get("ask") or ""), bool(msg.get("allow"))))
+        elif mtype == "brain_cancel":
+            asyncio.create_task(self.handle_brain_cancel(str(msg.get("tab") or "default")))
+        elif mtype == "brain_abilities":
+            asyncio.create_task(self.handle_brain_abilities(client))
+        elif mtype == "brain_install":
+            asyncio.create_task(self.handle_skill_action(client, str(msg.get("name") or ""), confirm_first=True))
+        elif mtype == "brain_manage":
+            asyncio.create_task(self.handle_skill_action(client, str(msg.get("name") or ""), confirm_first=False))
+        elif mtype == "holo_list":
+            items = await loop.run_in_executor(None, hologram.catalog)
+            await client.send_text(json.dumps({"type": "holo_list", "items": items}, ensure_ascii=False))
+        elif mtype == "holo_show":
+            stem = str(msg.get("file") or "")
+            res = await loop.run_in_executor(
+                None,
+                hologram.show_by_stem,
+                stem,
+                lambda m: self.broadcast_sync(m, loop),
+            )
+            if isinstance(res, dict) and res.get("locked"):
+                await client.send_text(json.dumps(
+                    {"type": "holo_locked", "file": stem, "title": res.get("title", "")},
+                    ensure_ascii=False))
+        elif mtype == "listen":
+            on = bool(msg.get("on"))
+            self.set_listening(on)
+            await self.broadcast({"type": "listen", "on": on})
+        elif mtype == "llm_status":
+            await client.send_text(json.dumps(await self.fetch_llm_status(), ensure_ascii=False))
+        elif mtype == "llm_test":
+            asyncio.create_task(self.handle_llm_test(client, msg))
+        elif mtype == "memory_hub_status" and self.slim_mode and self.slim_core is not None:
+            rescan = bool(msg.get("rescan"))
+            snap = await asyncio.to_thread(self.slim_core.store.hub.hub_snapshot, rescan=rescan)
+            snap["recent_memories"] = self.slim_core.store.search_memory("", limit=10)
+            await client.send_text(json.dumps({"type": "memory_hub", "status": snap}, ensure_ascii=False))
+        elif mtype == "voiceprint_start":
+            asyncio.create_task(self.start_voiceprint_enrollment(speak_intro=bool(msg.get("tts")), target_ws=client))
+        elif mtype == "voiceprint_cancel":
+            self._enrolling = False
+            self.voiceprint.cancel_enrollment()
+            await self.broadcast({"type": "enroll", "cancelled": True})
+        elif mtype == "voiceprint_clear":
+            self._enrolling = False
+            st = self.voiceprint.clear()
+            await self.broadcast({"type": "voiceprint_status", **st})
+        elif mtype == "memory_hub_consent" and self.slim_mode and self.slim_core is not None:
+            raw_ids = msg.get("source_ids") or ([msg["source_id"]] if msg.get("source_id") else [])
+            sids = [str(x) for x in raw_ids if x]
+            allow = bool(msg.get("allow"))
+            res = await asyncio.to_thread(self.slim_core.store.hub.set_bulk_consent, sids, allow)
+            await self.broadcast({"type": "memory_hub", "status": res["status"]})
+        elif mtype == "interrupt":
+            self._voice_gen += 1
+            await self.handle_brain_cancel("default")
+            await self.broadcast({"type": "stop"})
+            await self.broadcast({"type": "state", "state": "idle"})
+
     async def handle_ws(self, ws: WebSocket) -> None:
         await ws.accept()
         self.clients.add(ws)
-        loop = asyncio.get_running_loop()
-        default_tab = self._tab("default")
         try:
-            await ws.send_text(json.dumps({"type": "listen", "on": not BT_MUTE_FLAG.exists()}, ensure_ascii=False))
-            await ws.send_text(json.dumps({"type": "voiceprint_status", **self.voiceprint.status_dict()}, ensure_ascii=False))
-            if self.slim_mode and self.slim_core is not None:
-                hist_items = self.slim_core.store.recent_subtitle_items(default_tab.session_id, limit=40)
-                if hist_items:
-                    await ws.send_text(json.dumps({"type": "history", "items": hist_items}, ensure_ascii=False))
-                mem_snap = await asyncio.to_thread(self.slim_core.store.hub.hub_snapshot)
-                mem_snap["recent_memories"] = self.slim_core.store.search_memory("", limit=10)
-                await ws.send_text(json.dumps({"type": "memory_hub", "status": mem_snap}, ensure_ascii=False))
-            await ws.send_text(json.dumps({
-                "type": "brain", "kind": "status", "tab": "default",
-                "state": "working" if default_tab.active_run_id else "idle", "effort": default_tab.effort,
-            }, ensure_ascii=False))
-            st = sysmon.sample()
-            if st:
-                await ws.send_text(json.dumps({"type": "sys", **st}, ensure_ascii=False))
-            await ws.send_text(json.dumps(await self.fetch_llm_status(), ensure_ascii=False))
-            await ws.send_text(json.dumps(await self.fetch_agents_snapshot(), ensure_ascii=False))
-            # Push real schedule immediately; weather fetched asynchronously so connect stays snappy
-            sched_msg = await schedule_weather.build_merged_schedule_msg(
-                self.schedule_store, "" if self.slim_mode else self.scheduler_url
-            )
-            await ws.send_text(json.dumps(sched_msg, ensure_ascii=False))
-            asyncio.create_task(self.push_schedule_and_weather(ws))
-
-            if self._pump_task is None or self._pump_task.done():
-                self._pump_task = asyncio.create_task(self._pump_loop())
-
+            await self.send_initial_state(ws)
             while True:
                 raw = await ws.receive_text()
                 try:
                     msg = json.loads(raw)
                 except Exception:
                     continue
-                mtype = str(msg.get("type") or "")
-                if mtype == "text":
-                    self._voice_gen += 1
-                    gen = self._voice_gen
-                    await self.handle_brain_cancel("default")
-                    asyncio.create_task(
-                        self.handle_user_text(
-                            str(msg.get("text") or ""),
-                            speak_audio=bool(msg.get("tts")),
-                            target_ws=ws,
-                            voice_gen=gen,
-                        )
-                    )
-                elif mtype == "voice_audio":
-                    asyncio.create_task(self.handle_voice_audio(ws, msg))
-                elif mtype == "voice_barge_in":
-                    self._voice_gen += 1
-                    await self.handle_brain_cancel("default")
-                    await self.broadcast({"type": "stop"})
-                    await self.broadcast({"type": "state", "state": "idle"})
-                elif mtype == "brain_prompt":
-                    tab_id = str(msg.get("tab") or "default")
-                    asyncio.create_task(self.execute_brain_run(tab_id, str(msg.get("text") or ""), from_hud_bar=False))
-                elif mtype == "brain_new":
-                    tab_id = str(msg.get("tab") or "default")
-                    await self.handle_brain_cancel(tab_id)
-                    new_sid = (
-                        self.slim_core.store.rotate_active_session(tab_id)
-                        if (self.slim_mode and self.slim_core is not None)
-                        else f"ses_{uuid.uuid4()}"
-                    )
-                    self.tabs[tab_id] = BrainTabState(tab_id=tab_id, session_id=new_sid)
-                    await ws.send_text(json.dumps({"type": "brain", "kind": "status", "tab": tab_id, "state": "idle", "fresh": True}, ensure_ascii=False))
-                elif mtype == "brain_close":
-                    tab_id = str(msg.get("tab") or "")
-                    if tab_id and tab_id != "default":
-                        await self.handle_brain_cancel(tab_id)
-                        self.tabs.pop(tab_id, None)
-                elif mtype == "brain_effort":
-                    tab = self._tab(str(msg.get("tab") or "default"))
-                    lvl = str(msg.get("level") or "high")
-                    if lvl in ("low", "high", "max"):
-                        tab.effort = lvl
-                    await ws.send_text(json.dumps({"type": "brain", "kind": "effort", "tab": tab.tab_id, "level": tab.effort, "ok": True}, ensure_ascii=False))
-                elif mtype == "brain_usage":
-                    tab = self._tab(str(msg.get("tab") or "default"))
-                    await ws.send_text(json.dumps(tab.usage_msg(), ensure_ascii=False))
-                    await ws.send_text(json.dumps({
-                        "type": "brain", "kind": "status", "tab": tab.tab_id,
-                        "state": "working" if tab.active_run_id else "idle", "effort": tab.effort,
-                    }, ensure_ascii=False))
-                elif mtype == "brain_answer":
-                    asyncio.create_task(self.handle_brain_answer(str(msg.get("ask") or ""), bool(msg.get("allow"))))
-                elif mtype == "brain_cancel":
-                    asyncio.create_task(self.handle_brain_cancel(str(msg.get("tab") or "default")))
-                elif mtype == "brain_abilities":
-                    asyncio.create_task(self.handle_brain_abilities(ws))
-                elif mtype == "brain_install":
-                    asyncio.create_task(self.handle_skill_action(ws, str(msg.get("name") or ""), confirm_first=True))
-                elif mtype == "brain_manage":
-                    asyncio.create_task(self.handle_skill_action(ws, str(msg.get("name") or ""), confirm_first=False))
-                elif mtype == "holo_list":
-                    items = await loop.run_in_executor(None, hologram.catalog)
-                    await ws.send_text(json.dumps({"type": "holo_list", "items": items}, ensure_ascii=False))
-                elif mtype == "holo_show":
-                    stem = str(msg.get("file") or "")
-                    res = await loop.run_in_executor(
-                        None,
-                        hologram.show_by_stem,
-                        stem,
-                        lambda m: self.broadcast_sync(m, loop),
-                    )
-                    if isinstance(res, dict) and res.get("locked"):
-                        await ws.send_text(json.dumps(
-                            {"type": "holo_locked", "file": stem, "title": res.get("title", "")},
-                            ensure_ascii=False))
-                elif mtype == "listen":
-                    on = bool(msg.get("on"))
-                    self.set_listening(on)
-                    await self.broadcast({"type": "listen", "on": on})
-                elif mtype == "llm_status":
-                    await ws.send_text(json.dumps(await self.fetch_llm_status(), ensure_ascii=False))
-                elif mtype == "llm_test":
-                    asyncio.create_task(self.handle_llm_test(ws, msg))
-                elif mtype == "memory_hub_status" and self.slim_mode and self.slim_core is not None:
-                    rescan = bool(msg.get("rescan"))
-                    snap = await asyncio.to_thread(self.slim_core.store.hub.hub_snapshot, rescan=rescan)
-                    snap["recent_memories"] = self.slim_core.store.search_memory("", limit=10)
-                    await ws.send_text(json.dumps({"type": "memory_hub", "status": snap}, ensure_ascii=False))
-                elif mtype == "voiceprint_start":
-                    asyncio.create_task(self.start_voiceprint_enrollment(speak_intro=bool(msg.get("tts")), target_ws=ws))
-                elif mtype == "voiceprint_cancel":
-                    self._enrolling = False
-                    self.voiceprint.cancel_enrollment()
-                    await self.broadcast({"type": "enroll", "cancelled": True})
-                elif mtype == "voiceprint_clear":
-                    self._enrolling = False
-                    st = self.voiceprint.clear()
-                    await self.broadcast({"type": "voiceprint_status", **st})
-                elif mtype == "memory_hub_consent" and self.slim_mode and self.slim_core is not None:
-                    raw_ids = msg.get("source_ids") or ([msg["source_id"]] if msg.get("source_id") else [])
-                    sids = [str(x) for x in raw_ids if x]
-                    allow = bool(msg.get("allow"))
-                    res = await asyncio.to_thread(self.slim_core.store.hub.set_bulk_consent, sids, allow)
-                    await self.broadcast({"type": "memory_hub", "status": res["status"]})
-                elif mtype == "interrupt":
-                    self._voice_gen += 1
-                    await self.handle_brain_cancel("default")
-                    await self.broadcast({"type": "stop"})
-                    await self.broadcast({"type": "state", "state": "idle"})
+                await self.handle_client_message(ws, msg)
         except WebSocketDisconnect:
             pass
         finally:

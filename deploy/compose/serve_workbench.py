@@ -11,6 +11,7 @@ Supports three authentication paths (all fail-closed when unauthenticated):
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -18,6 +19,7 @@ import hmac
 from http.cookies import SimpleCookie
 import html
 import ipaddress
+import json
 import os
 import sys
 import time
@@ -54,7 +56,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from starlette.types import ASGIApp, Receive, Scope, Send  # noqa: E402
 
 from services.hud import wechat_gate  # noqa: E402
-from services.hud.bridge import HudBridge  # noqa: E402
+from services.hud.bridge import HudBridge, _SseHudClient  # noqa: E402
 from services.hud.slim_tools import SCREENSHOT_DIR  # noqa: E402
 
 TOKEN = os.environ.get("ATLAS_GATEWAY_TOKEN", "")
@@ -405,6 +407,7 @@ def create_app() -> FastAPI:
         return resp
 
     hud_bridge = HudBridge(gateway_url=GATEWAY, gateway_token=TOKEN, model_url=MODEL_URL)
+    app.state.hud_bridge = hud_bridge
 
     async def _proxy(request: Request) -> Response:
         path = request.url.path
@@ -536,6 +539,78 @@ def create_app() -> FastAPI:
     # $1 trial-key redemption (server-verified WeChat activation + mini-program click).
     app.include_router(create_trial_router(hud_bridge))
 
+    @app.get("/api/atlas/tls/cert")
+    def tls_cert_download() -> Response:
+        """Public half of the built-in self-signed HTTPS cert (NEVER the private key).
+
+        Installing it into the OS trust store removes the browser warning and lets
+        `wss://` work; without it the HUD falls back to same-origin SSE + POST.
+        """
+        from services.hud.tls_helper import CERT_NAME
+
+        cert_path = REPO / "data" / "tls" / CERT_NAME
+        if not cert_path.is_file():
+            return JSONResponse(status_code=404, content={"ok": False, "error": "TLS_CERT_NOT_FOUND"})
+        return Response(
+            content=cert_path.read_bytes(),
+            media_type="application/x-x509-ca-cert",
+            headers={"Content-Disposition": 'attachment; filename="atlas-local-https.crt"'},
+        )
+
+    @app.get("/api/hud/stream")
+    async def hud_sse_stream(request: Request) -> Response:
+        """Same-origin SSE twin of /ws/hud for self-signed HTTPS where WSS closes 1006.
+
+        Lives under /api/hud/ so BasicAuthGate + WechatGateMiddleware protect it exactly
+        like the WebSocket. Frames are the identical JSON messages /ws/hud broadcasts.
+        """
+        sse_client = hud_bridge.register_sse_client()
+
+        async def event_stream():
+            try:
+                yield f"data: {json.dumps({'type': 'sse_ready', 'client_id': sse_client.client_id})}\n\n"
+                await hud_bridge.send_initial_state(sse_client)
+                while True:
+                    try:
+                        raw = await asyncio.wait_for(sse_client.queue.get(), timeout=15.0)
+                    except asyncio.TimeoutError:
+                        # Probe disconnect only while idle: live frames keep flowing without
+                        # touching the receive channel; a real disconnect also cancels us.
+                        if await request.is_disconnected():
+                            break
+                        yield ": keepalive\n\n"
+                        continue
+                    yield f"data: {raw}\n\n"
+            finally:
+                hud_bridge.unregister_sse_client(sse_client.client_id)
+                print(f"[workbench] hud SSE 客户端断开：{sse_client.client_id[:8]}", flush=True)
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+        )
+
+    @app.post("/api/hud/send")
+    async def hud_sse_send(request: Request) -> Response:
+        """Inbound twin of a /ws/hud text frame: {"client_id": ..., "payload": {...}}.
+
+        A missing/stale client_id falls back to an ephemeral sink so the first message
+        never fails; broadcasts still reach every live HUD client.
+        """
+        try:
+            data = await request.json()
+        except Exception:
+            return JSONResponse(status_code=400, content={"ok": False, "error": "INVALID_JSON"})
+        if not isinstance(data, dict):
+            return JSONResponse(status_code=400, content={"ok": False, "error": "INVALID_PAYLOAD"})
+        payload = data.get("payload") if isinstance(data.get("payload"), dict) else data
+        if not isinstance(payload, dict) or not payload.get("type"):
+            return JSONResponse(status_code=400, content={"ok": False, "error": "INVALID_PAYLOAD"})
+        client = hud_bridge._sse_clients.get(str(data.get("client_id") or "")) or _SseHudClient()
+        await hud_bridge.handle_client_message(client, payload)
+        return JSONResponse({"ok": True})
+
     # API routes registered BEFORE the static mount so they win path matching.
     app.add_api_route("/api/{path:path}", _proxy,
                       methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
@@ -585,7 +660,7 @@ def _log_https_banner(tls: dict[str, str]) -> None:
     if tls["ssl_certfile"].endswith("atlas-cert.pem"):
         print(f"[workbench] 自签证书：{tls['ssl_certfile']}（10 年有效，SAN 含本机局域网 IP）。"
               "首次打开浏览器会提示证书不受信任：选择「继续访问/高级→继续」即可，"
-              "或把 atlas-cert.pem 安装到系统信任库消除提示。", flush=True)
+              "或访问 /api/atlas/tls/cert 下载安装证书消除提示（未安装时语音自动走 HTTPS SSE 通道）。", flush=True)
 
 
 if __name__ == "__main__":

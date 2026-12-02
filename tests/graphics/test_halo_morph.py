@@ -81,7 +81,7 @@ def probes():
 
 
 def test_ribbon_does_not_collapse_anywhere_while_returning_to_circle(probes):
-    """A closed seam alone is insufficient: the cross-section must remain wide."""
+    """A closed seam alone is insufficient: the 3D cross-section must remain wide."""
     angles = np.linspace(0, 2 * np.pi, 720, endpoint=False)
     paired = np.repeat(angles, 2)
     widths = np.tile([0.05, 0.95], len(angles))
@@ -89,24 +89,50 @@ def test_ribbon_does_not_collapse_anywhere_while_returning_to_circle(probes):
     for phase in [0, 14, 137, 1000]:
         for morph in np.linspace(0, 1, 101):
             positions = probes[912].sample(paired, widths, uPhase=phase, uListen=morph).reshape(-1, 2, 6)
-            width = np.linalg.norm(positions[:, 0, :2] - positions[:, 1, :2], axis=1)
+            width = np.linalg.norm(positions[:, 0, :3] - positions[:, 1, :3], axis=1)
             minimum = min(minimum, float(width.min()))
     assert minimum > 0.08, f"Ribbon collapsed to width {minimum}"
 
 
-def test_both_halves_keep_their_order_instead_of_folding_one_lobe(probes):
-    angles = np.linspace(0.06, np.pi - 0.06, 360)
+def test_3d_twisted_infinity_crosses_over_under_with_open_lobe(probes):
+    """The listening morph is a TRUE 3D twisted ribbon ("拧麻花"), not a flat peanut:
+    the two center strands cross over/under in Z, the lobes stay open & symmetric,
+    and every morph step 0->1->0 stays finite, continuous and uncollapsed."""
     def midline(sample_angles, morph):
         edges = probes[912].sample(
             np.repeat(sample_angles, 2), np.tile([0.0, 1.0], len(sample_angles)),
             uPhase=14, uListen=morph,
         ).reshape(-1, 2, 6)
         return edges.mean(axis=1)
-    for morph in np.linspace(0, 1, 101):
-        upper = midline(angles, morph)
-        lower = midline(angles + np.pi, morph)
-        assert upper[:, 1].min() > 0, f"Upper half reversed at {morph}"
-        assert lower[:, 1].max() < 0, f"Lower half reversed at {morph}"
+
+    # 1. Center crossings at theta=pi/2 (front) and 3pi/2 (back): x~0, y~0, clear Z separation.
+    front, back = midline(np.array([np.pi / 2, 3 * np.pi / 2]), 1.0)
+    assert abs(front[0]) < 0.08 and abs(back[0]) < 0.08, (front, back)
+    assert abs(front[1]) < 0.08 and abs(back[1]) < 0.08, (front, back)
+    assert front[2] - back[2] > 0.45, f"no 3D over/under separation: {front[2]} vs {back[2]}"
+
+    # 2. Open, balanced teardrop lobes on both sides.
+    right = midline(np.linspace(-np.pi / 2 + 0.02, np.pi / 2 - 0.02, 240), 1.0)
+    left = midline(np.linspace(np.pi / 2 + 0.02, 3 * np.pi / 2 - 0.02, 240), 1.0)
+    assert right[:, 0].max() > 1.1 and left[:, 0].min() < -1.1
+    assert np.abs(right[:, 1]).max() > 0.65 and np.abs(left[:, 1]).max() > 0.65
+
+    # 3. All 101 morph steps from 0 to 1 and back: finite, continuous, never collapsed.
+    angles = np.linspace(0, 2 * np.pi, 360, endpoint=False)
+    paired = np.repeat(angles, 2)
+    widths = np.tile([0.05, 0.95], len(angles))
+    steps = np.concatenate([np.linspace(0, 1, 101), np.linspace(1, 0, 101)[1:]])
+    prev = None
+    for morph in steps:
+        pos = probes[912].sample(paired, widths, uPhase=14, uListen=morph).reshape(-1, 2, 6)
+        assert np.isfinite(pos).all(), f"non-finite vertex at morph {morph}"
+        width = np.linalg.norm(pos[:, 0, :3] - pos[:, 1, :3], axis=1)
+        assert width.min() > 0.08, f"3D cross-section collapsed at morph {morph}"
+        center = pos.mean(axis=1)
+        if prev is not None:
+            jump = np.linalg.norm(center - prev, axis=1).max()
+            assert jump < 0.05, f"discontinuous morph jump {jump} at {morph}"
+        prev = center
 
 
 def test_seams_stay_closed_with_residual_speaking_and_phase_wrap(probes):

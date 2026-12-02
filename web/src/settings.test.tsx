@@ -35,7 +35,7 @@ async function openSettings() {
 async function fillAndTest(user: UserEvent, input: { baseUrl: string; model: string; key?: string }) {
   await user.type(screen.getByLabelText('Provider base_url'), input.baseUrl);
   await user.type(screen.getByLabelText('模型 id'), input.model);
-  await user.type(screen.getByLabelText('API key'), input.key ?? 'sk-mock-connection');
+  await user.type(screen.getByLabelText('API key'), input.key ?? 'mock-connection-key');
   await user.click(screen.getByRole('button', { name: /测试连接/ }));
 }
 

@@ -70,6 +70,7 @@ def _general_name(host: str):
 
 def _covers(cert_path: Path, hosts: list[str]) -> bool:
     from cryptography import x509
+    from cryptography.x509.oid import ExtendedKeyUsageOID
 
     try:
         cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
@@ -81,6 +82,13 @@ def _covers(cert_path: Path, hosts: list[str]) -> bool:
     try:
         san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     except x509.ExtensionNotFound:
+        return False
+    # Older certs without serverAuth EKU are rejected by strict TLS stacks: regenerate them.
+    try:
+        eku = cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+    except x509.ExtensionNotFound:
+        return False
+    if ExtendedKeyUsageOID.SERVER_AUTH not in eku:
         return False
     names = set(san.get_values_for_type(x509.DNSName))
     ips = {str(ip) for ip in san.get_values_for_type(x509.IPAddress)}
@@ -101,7 +109,7 @@ def ensure_self_signed_cert(cert_dir: str | Path, extra_hosts: list[str] | None 
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import NameOID
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
     cert_dir = Path(cert_dir)
     cert_dir.mkdir(parents=True, exist_ok=True)
@@ -124,6 +132,15 @@ def ensure_self_signed_cert(cert_dir: str | Path, extra_hosts: list[str] | None 
         .not_valid_after(now + datetime.timedelta(days=_VALIDITY_DAYS))
         .add_extension(x509.SubjectAlternativeName([_general_name(h) for h in hosts]), critical=False)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(
+            x509.KeyUsage(
+                digital_signature=True, key_encipherment=True, content_commitment=False,
+                data_encipherment=False, key_agreement=False, key_cert_sign=False,
+                crl_sign=False, encipher_only=False, decipher_only=False,
+            ),
+            critical=True,
+        )
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
         .sign(key, hashes.SHA256())
     )
     key_path.write_bytes(

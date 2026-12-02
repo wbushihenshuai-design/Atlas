@@ -84,22 +84,46 @@ SKCORES.halo = function () {
       );
     }
 
-    /* Deform one closed contour: circle -> peanut -> infinity.
-       Reversing the left lobe of a signed lemniscate through a position mix
-       creates a cusp and collapses the ribbon width. Keep both semicircles
-       ordered and let the waist close centrally instead. The small smooth
-       neck keeps the tangent defined at the crossing, inside the ribbon skin. */
-    void closedCoreCurve(float angle, float radius, float morph, out vec3 center, out vec2 normal2D) {
+    /* Twist the closed circle 180° in 3D around the X axis — exactly like physically
+       twisting a circular silk ribbon into a figure-8 ("拧麻花") in your hands:
+         morph=0 -> twist=0 everywhere -> the exact flat idle circle;
+         morph=1 -> theta=pi/2 crosses the center FRONT (z>0, top-right -> bottom-left),
+                    theta=3pi/2 crosses it BACK (z<0, top-left -> bottom-right).
+       Every intermediate morph swings the left semicircle smoothly through Z space:
+       zero cusp, zero collapse, zero seam break (twist is 2pi-periodic). */
+    vec3 twistedCorePoint(float angle, float radius, float morph) {
       float st = sin(angle), ct = cos(angle);
-      float den = 1.0 + morph * st * st;
-      float neck = sqrt(1.0 - morph + morph * (ct * ct + 0.0004));
-      float ax = mix(radius, 1.46, morph);
-      float ay = mix(radius, 1.28, morph);
-      center = vec3(ax * ct / den, ay * st * neck / den, 0.10 * morph * st);
-      float dx = -ax * st * (den + 2.0 * morph * ct * ct) / (den * den);
-      float dy = ay * (ct * neck * den - morph * st * st * ct * den / neck
-                       - 2.0 * morph * st * st * ct * neck) / (den * den);
-      normal2D = normalize(vec2(dy, -dx));
+      float twist = morph * 1.57079633 * (1.0 - ct);
+      float den = 1.0 + 0.18 * morph * st * st;   /* teardrop loop fullness */
+      float ax = mix(radius, 1.54, morph);
+      float ay = mix(radius, 1.06, morph);
+      float az = 0.58 * morph;                    /* unmistakable over/under separation */
+      vec3 p = vec3(ax * ct / den, ay * st * cos(twist), az * st * sin(twist));
+      /* Subtle flattering pitch (~7°) so the braid thickness reads; exactly 0 at morph=0. */
+      float pitch = 0.12 * morph;
+      float cp = cos(pitch), sp = sin(pitch);
+      return vec3(p.x, p.y * cp - p.z * sp, p.y * sp + p.z * cp);
+    }
+
+    /* True 3D twisted ribbon frame: center + unit cross-section axis (replaces the old
+       flat vec2 normal). The cross-section rides the X-axis twist (wide woven face on
+       the outer loops, sleek edge-on braid at the center X) plus a sculptural roll wave;
+       Gram-Schmidt against the analytic-quality symmetric-difference tangent keeps it
+       unit-length and perpendicular to T everywhere — it can never collapse to zero. */
+    void closedCoreCurve(float angle, float radius, float morph, out vec3 center, out vec3 ribbonAxis) {
+      center = twistedCorePoint(angle, radius, morph);
+      float eps = 0.002;
+      vec3 T = normalize(twistedCorePoint(angle + eps, radius, morph)
+                       - twistedCorePoint(angle - eps, radius, morph));
+      float st = sin(angle), ct = cos(angle);
+      float twist = morph * 1.57079633 * (1.0 - ct);
+      vec3 radial = vec3(ct, st * cos(twist), st * sin(twist));
+      float pitch = 0.12 * morph;
+      float cp = cos(pitch), sp = sin(pitch);
+      radial = vec3(radial.x, radial.y * cp - radial.z * sp, radial.y * sp + radial.z * cp);
+      vec3 R = normalize(radial - T * dot(radial, T));
+      float roll = morph * 0.30 * st;   /* half-turn sculptural wave: 0 at tips & crossings */
+      ribbonAxis = R * cos(roll) + cross(T, R) * sin(roll);
     }
 
     /* Fold a closed angular domain onto the wave without an atan / 2pi cut.
@@ -283,7 +307,7 @@ SKCORES.halo = function () {
 
         /* === B. LISTENING / THINKING: Seamless 3D Infinity Symbol === */
         float tInf = a;
-        float infBandW = 0.21 + 0.05 * sin(2.0 * tInf - uPhase * 1.5) + uAudio * 0.07;
+        float infBandW = 0.25 + 0.05 * sin(2.0 * tInf - uPhase * 1.5) + uAudio * 0.07;
         float infSpiral = sin(u * 3.14159265 + 2.0 * tInf - uPhase * 2.0);
         float infFray = (sd - 0.5) * 0.045 * pow(abs(u * 2.0 - 1.0), 2.2);
         float uInf = (u - 0.5) + 0.11 * infSpiral * sin(u * 3.14159265) + infFray;
@@ -347,14 +371,27 @@ SKCORES.halo = function () {
 
         float circleMid = (rInner + rOuter) * 0.5;
         vec3 spine;
-        vec2 ribbonNormal;
-        closedCoreCurve(a, circleMid, uListen, spine, ribbonNormal);
-        /* Interpolate signed widths in the current contour frame, rather than
-           interpolating two opposing cross-sections until they cancel to zero. */
-        float widthOffset = mix(rCirc - circleMid, uInf * infBandW + micWave, uListen);
-        float ribbonZ = mix(pCirc.z, 0.045 * cos(u * 3.14159265 + 2.0 * tInf), uListen);
-        vec3 pRibbon = spine + vec3(ribbonNormal * widthOffset, ribbonZ);
+        vec3 ribbonAxis;
+        closedCoreCurve(a, circleMid, uListen, spine, ribbonAxis);
+        /* Interpolate signed widths in the current 3D contour frame, rather than
+           interpolating two opposing cross-sections until they cancel to zero.
+           The silk undulation rides the ribbon axis (never world Z) so it cannot
+           cancel the edge-on braid width at the center crossings. */
+        float silkWave = 0.018 * cos(u * 3.14159265 + 2.0 * tInf);
+        float widthOffset = mix(rCirc - circleMid, uInf * infBandW + micWave + silkWave, uListen);
+        float ribbonZ = mix(pCirc.z, 0.0, uListen);
+        vec3 pRibbon = spine + ribbonAxis * widthOffset + vec3(0.0, 0.0, ribbonZ);
         vec3 corePos = mix(pRibbon, pWave, uSpeak) * uZoom;
+        /* 3D over/under depth shading: the front crossing strand (z>0) stays pearl-bright
+           and crisp while the back strand (z<0) recesses to ~0.56x, so the twisted braid
+           reads at a single glance even under additive blending. */
+        float depthFront = smoothstep(-0.45, 0.45, spine.z);
+        float depthGain = mix(1.0, mix(0.45, 1.32, depthFront), uListen);
+        /* Extra occlusion right at the X: the back strand dips further so the front
+           strand visibly slices OVER it (crisp braided read at a single glance). */
+        float xProx = 1.0 - smoothstep(0.10, 0.60, length(spine.xy));
+        depthGain *= mix(1.0, mix(0.72, 1.0, depthFront), uListen * xProx);
+        float depthPearl = uListen * depthFront;
 
         /* === D. CENTERED #brainWin TRANSFORMATION AND DISSOLVE BEHIND GLASS === */
         float bmRaw = clamp((uBrainMorph / 0.76) * 1.22 - sd * 0.22, 0.0, 1.0);
@@ -367,10 +404,11 @@ SKCORES.halo = function () {
         vec4 mv = modelViewMatrix * vec4(finalPos, 1.0);
         gl_Position = projectionMatrix * mv;
 
-        float hi = mix(mix(hiCirc, hiInf, uListen), hiWave, uSpeak);
-        float baseAlpha = mix(mix(alphaCirc, alphaInf, uListen), alphaWave, uSpeak);
+        float hi = mix(mix(hiCirc, clamp(hiInf + depthPearl * 0.30, 0.0, 1.0), uListen), hiWave, uSpeak);
+        float baseAlpha = mix(mix(alphaCirc, alphaInf * depthGain, uListen), alphaWave, uSpeak);
         float huePhase = fract((a - 2.45) / 6.2831853 + strand * 0.065 + u * 0.08 - uPhase * 0.03);
         vec3 cRing = haloColor(huePhase, u * 0.45, hi);
+        cRing = mix(cRing, vec3(1.00, 0.97, 0.94), depthPearl * 0.30);   /* pearl-kissed front crest */
         vec3 cCore = mix(cRing, mix(cWave, vec3(1.0, 0.96, 0.90), razorRim * 0.28), uSpeak);
         vec3 cGlass = auroraStop(0.5 - 0.38 * (cardPos.x / max(uBrainRect.z, 0.1)));
         vC = mix(cCore, mix(cGlass, vec3(0.90, 0.95, 1.00), 0.45), bm * 0.85);
@@ -467,11 +505,11 @@ SKCORES.halo = function () {
         /* === 2. Listening Infinity Connected Stardust (diffuses directly from ribbon spine, 0 gap) === */
         float tInf = ang;
         vec3 infC;
-        vec2 infN;
-        closedCoreCurve(tInf, 0.9, 1.0, infC, infN);
+        vec3 infAxis;
+        closedCoreCurve(tInf, 0.9, 1.0, infC, infAxis);
         float sideSign = sd1 < 0.5 ? -1.0 : 1.0;
-        vec2 dirN = infN * sideSign;
-        float outFactor = smoothstep(-0.25, 0.25, dot(normalize(infC.xy + vec2(1e-4, 0.0)), dirN));
+        vec3 dirN = infAxis * sideSign;
+        float outFactor = smoothstep(-0.25, 0.25, dot(normalize(infC + vec3(1e-4, 0.0, 0.0)), dirN));
         /* Starts at 0.04 (inside the +/-0.105 woven infinity band) so inner and outer dots are 100% fused */
         float maxReach = mix(0.16 + 0.08 * n, 0.46 + 0.18 * n + 0.16 * uAudio, outFactor);
         float infDist = 0.04 + pow(s, 1.30) * maxReach;
@@ -487,11 +525,16 @@ SKCORES.halo = function () {
         vec2 radii = circleRadii(ang);
         float circleMid = (radii.x + radii.y) * 0.5;
         vec3 spine;
-        vec2 ribbonNormal;
-        closedCoreCurve(ang, circleMid, uListen, spine, ribbonNormal);
+        vec3 ribbonAxis;
+        closedCoreCurve(ang, circleMid, uListen, spine, ribbonAxis);
         float widthOffset = mix(length(pCirc.xy) - circleMid, sideSign * infDist, uListen);
-        vec3 pRibbon = spine + vec3(ribbonNormal * widthOffset, mix(pCirc.z, (sd2 - 0.5) * 0.06, uListen));
+        vec3 pRibbon = spine + ribbonAxis * widthOffset
+                     + vec3(0.0, 0.0, mix(pCirc.z, (sd2 - 0.5) * 0.06, uListen));
         vec3 corePos = mix(pRibbon, pWave, uSpeak) * uZoom;
+        /* Stardust follows the same 3D braid: recessed behind the back strand, brighter
+           ahead, and thinned right at the X so the crossing stays crisp like woven silk. */
+        float depthGain = mix(1.0, mix(0.50, 1.12, smoothstep(-0.45, 0.45, spine.z)), uListen);
+        depthGain *= mix(1.0, 0.60, uListen * (1.0 - smoothstep(0.10, 0.60, length(spine.xy))));
 
         /* === 4. Centered #brainWin Transformation and Dissolve Behind Glass === */
         float bmRaw = clamp((uBrainMorph / 0.76) * 1.26 - sd1 * 0.26, 0.0, 1.0);
@@ -521,7 +564,7 @@ SKCORES.halo = function () {
         float vanishBehindGlass = smoothstep(0.98, 0.60, uBrainMorph);
 
         vA = (visMorph * (0.14 + 0.48 * baseFalloff + 0.22 * waveRing * (1.0 - max(uListen, uSpeak))) + glint * 0.75)
-             * shimmer * (0.88 + 0.30 * uAudio) * speakSlenderDim * (1.0 + 0.75 * flight) * vanishBehindGlass * uFade;
+             * shimmer * (0.88 + 0.30 * uAudio) * speakSlenderDim * (1.0 + 0.75 * flight) * vanishBehindGlass * uFade * depthGain;
         gl_PointSize = (1.24 + 0.86 * (1.0 - s * 0.5) * (1.0 - 0.35 * uSpeak) + 0.70 * glint + 0.60 * flight) * uPixel * (6.8 / -mv.z);
       }
     `,
