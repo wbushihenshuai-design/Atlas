@@ -511,7 +511,7 @@
       startingMic = false;
       if (!isAuto) {
         openTalk();
-        sub.innerHTML = '<div class="sub-box"><span class="sub-en"><span class="who">JARVIS</span>浏览器安全策略要求话筒录音必须使用 <b>HTTPS</b> 或本机 <b>localhost</b>：请改用 HTTPS 域名，或通过本机 <b>http://localhost:' + escapeHtml(location.port || '8109') + '/hud/</b> 打开即可录音对话。</span></div>';
+        sub.innerHTML = '<div class="sub-box"><span class="sub-en"><span class="who">JARVIS</span>浏览器安全策略要求话筒录音必须使用 <b>HTTPS</b> 或本机 <b>localhost</b>：开源版可开启 <b>ATLAS_TLS_SELF_SIGNED=1</b>（或运行 <b>bash install.sh --https</b>）后用 <b>https://</b> 打开，或使用本机 <b>http://localhost:' + escapeHtml(location.port || '8109') + '/hud/</b>、HTTPS 域名即可录音对话。</span></div>';
         scheduleClose(8000);
       }
       return;

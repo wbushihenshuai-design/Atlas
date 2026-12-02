@@ -10,7 +10,7 @@
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
   const titles = ['你好，我是 Atlas。', '选择你的大脑', '收到第一条真实回复', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
-  const leads = ['几步设置，让这台设备上的 Atlas 为你工作。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '语音可稍后配置。启用后先试音，再试喊“贾维斯”。', '按需选择微信能力，也可以稍后配置。', '完成的项目可以使用，其余项目随时继续配置。'];
+  const leads = ['几步设置，让这台设备上的 Atlas 为你工作。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '语音可稍后配置。选一个喜欢的音色，先试音，再试喊“贾维斯”。', '检测本机微信，开启写权限前请先确认封号风险。', '完成的项目可以使用，其余项目随时继续配置。'];
   let state = null, step = 0, busy = false, lastFocus = null, openToken = 0;
   const draft = {provider: 'deepseek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: ''};
   function message(text, bad = false) {
@@ -38,6 +38,7 @@
       root.querySelectorAll('button,input,select').forEach(button => { button.disabled = false; });
       $('setupBack').disabled = step === 0;
       root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; });
+      if (riskSync) riskSync();
       if (!root.hidden && step === actionStep && actionFocus?.isConnected && !actionFocus.disabled && document.activeElement === $('setupTitle')) {
         actionFocus.focus({preventScroll: true});
       }
@@ -55,6 +56,110 @@
     wrap.appendChild(input); $('setupContent').appendChild(wrap);
   }
   function line(text) { const p = document.createElement('p'); p.textContent = text; $('setupContent').appendChild(p); }
+  /* ---- 多音色选择与一键试听（第 4 步 + HUD 菜单「播报音色」共用） ---- */
+  let previewAudio = null, previewUrl = null, playingCard = null, riskSync = null;
+  const PLAY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5.8l10 6.2-10 6.2z"/></svg>';
+  const STOP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>';
+  function stopPreview() {
+    if (previewAudio) { previewAudio.pause(); previewAudio.onended = previewAudio.onerror = null; previewAudio = null; }
+    if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+    if (playingCard) { playingCard.classList.remove('playing'); const b = playingCard.querySelector('.voice-play'); if (b) { b.classList.remove('on', 'loading'); b.innerHTML = PLAY_SVG; } playingCard = null; }
+  }
+  async function previewVoice(v, card, play) {
+    if (playingCard === card) { stopPreview(); return; }
+    stopPreview();
+    playingCard = card; card.classList.add('playing'); play.classList.add('loading');
+    try {
+      const resp = await fetch('/api/atlas/setup/voice/preview', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({voice_id: v.id, engine: v.engine}), cache: 'no-store'});
+      if (!resp.ok) { const j = await resp.json().catch(() => ({})); throw new Error(j.message || (typeof j.detail === 'string' ? j.detail : '试听失败，请重试')); }
+      const blob = await resp.blob();
+      if (playingCard !== card || root.hidden) return;
+      play.classList.remove('loading'); play.classList.add('on'); play.innerHTML = STOP_SVG;
+      previewUrl = URL.createObjectURL(blob);
+      previewAudio = new Audio(previewUrl);
+      previewAudio.onended = () => { if (playingCard === card) stopPreview(); };
+      previewAudio.onerror = () => { if (playingCard === card) { stopPreview(); message('试听音频解码失败，请重试', true); } };
+      await previewAudio.play();
+    } catch (error) {
+      if (playingCard === card) { stopPreview(); message(error.message || '试听失败，请重试', true); }
+    }
+  }
+  async function loadVoicePicker(wrap) {
+    let data;
+    try { data = await api('/voices'); } catch (_) { return; }
+    if (root.hidden || !wrap.isConnected || !Array.isArray(data.voices) || !data.voices.length) return;
+    wrap.replaceChildren();
+    const head = document.createElement('p'); head.className = 'voice-kicker'; head.textContent = '播报音色 · 点卡片立即保存，点播放键现场试听';
+    const grid = document.createElement('div'); grid.className = 'voice-grid'; grid.setAttribute('role', 'radiogroup'); grid.setAttribute('aria-label', '播报音色');
+    wrap.append(head, grid);
+    let current = data.current_voice;
+    const cards = [];
+    const syncSel = () => cards.forEach(c => { const on = c.dataset.voice === current; c.classList.toggle('selected', on); c.setAttribute('aria-checked', String(on)); });
+    for (const v of data.voices) {
+      const card = document.createElement('div'); card.className = 'voice-card'; card.dataset.voice = v.id; card.dataset.engine = v.engine;
+      card.setAttribute('role', 'radio'); card.tabIndex = 0;
+      const info = document.createElement('div'); info.className = 'voice-info';
+      const name = document.createElement('b'); name.textContent = v.name;
+      const style = document.createElement('span'); style.className = 'voice-style'; style.textContent = v.style;
+      const eng = document.createElement('span'); eng.className = 'voice-engine'; eng.textContent = v.engine_label + (v.free ? '' : ' · 需 Key');
+      info.append(name, style, eng);
+      const play = document.createElement('button'); play.type = 'button'; play.className = 'voice-play';
+      play.setAttribute('aria-label', '试听音色 ' + v.name); play.innerHTML = PLAY_SVG;
+      play.onclick = event => { event.stopPropagation(); previewVoice(v, card, play); };
+      card.append(info, play);
+      const choose = () => action(async () => {
+        await api('/voice/save', {voice_id: v.id, engine: v.engine});
+        current = v.id; syncSel();
+        if (state) state.voice = {...state.voice, tts: v.engine, voice_id: v.id};
+        message('已保存音色：' + v.name + ' · ' + v.style);
+      });
+      card.onclick = choose;
+      card.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); } };
+      cards.push(card); grid.appendChild(card);
+    }
+    syncSel();
+  }
+  /* ---- 第 5 步：跨平台本机微信状态卡片 ---- */
+  const OS_ICONS = {
+    windows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5l7-1v7H4zM13 4.2l7-1v8.3h-7zM4 12.5h7v7l-7-1zM13 12.5h7v8.3l-7-1z"/></svg>',
+    macos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9V6.5a3 3 0 1 0-3 3H9zm0 0v6m0-6h6m-6 6v2.5a3 3 0 1 0 3-3H9zm6-6h2.5a3 3 0 1 0-3-3V9zm0 6v2.5a3 3 0 1 0 3-3H15z"/></svg>',
+    linux: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/></svg>',
+  };
+  const WX_STATE_TEXT = {logged_in: '已登录', needs_qr_login: '待扫码登录', running_unverified: '已运行 · 登录待确认', not_installed: '未安装客户端', headless_server: '无桌面服务器', unknown: '检测服务未就绪'};
+  const WX_DOT_CLASS = {logged_in: 'ok', needs_qr_login: 'warn', running_unverified: 'warn'};
+  async function renderWechatStatus(card) {
+    let d = null;
+    try { d = await api('/wechat/detect'); } catch (_) {}
+    if (root.hidden || !card.isConnected) return;
+    card.replaceChildren();
+    const os = d && d.os ? d.os : 'linux';
+    const st = d && d.login_state ? d.login_state : 'unknown';
+    const head = document.createElement('div'); head.className = 'wx-head';
+    const icon = document.createElement('span'); icon.className = 'wx-os'; icon.innerHTML = OS_ICONS[os] || OS_ICONS.linux;
+    const title = document.createElement('b'); title.textContent = '本机微信 · ' + ({windows: 'Windows', macos: 'macOS', linux: 'Linux'}[os] || os);
+    const dot = document.createElement('i'); dot.className = 'wx-dot ' + (WX_DOT_CLASS[st] || 'off'); dot.setAttribute('aria-hidden', 'true');
+    const stText = document.createElement('span'); stText.className = 'wx-state'; stText.textContent = WX_STATE_TEXT[st] || st;
+    head.append(icon, title, dot, stText);
+    card.appendChild(head);
+    const msg = document.createElement('p'); msg.className = 'wx-msg';
+    msg.textContent = d && d.message ? d.message : '无法读取本机微信检测状态，请点击重新检测。';
+    card.appendChild(msg);
+    if (d && d.guidance) { const g = document.createElement('p'); g.className = 'wx-guide'; g.textContent = d.guidance; card.appendChild(g); }
+    const acts = document.createElement('div'); acts.className = 'wx-acts';
+    const re = document.createElement('button'); re.type = 'button'; re.textContent = '重新检测';
+    re.onclick = () => action(() => renderWechatStatus(card));
+    acts.appendChild(re);
+    const launch = document.createElement('button'); launch.type = 'button'; launch.className = 'trial-cta'; launch.textContent = '拉起本机微信扫码登录';
+    const launchable = d && d.installed && st !== 'logged_in';
+    if (!launchable) { launch.disabled = true; launch.dataset.unavailable = 'true'; launch.title = st === 'headless_server' ? '无桌面服务器无法拉起个人微信，请使用带桌面的本机或远程桥接' : '检测到已登录或未安装客户端时不可用'; }
+    launch.onclick = () => action(async () => {
+      const r = await api('/wechat/launch', {});
+      message(r.message || (r.ok ? '已拉起本机微信' : '无法拉起本机微信'), !r.ok);
+      await renderWechatStatus(card);
+    });
+    acts.appendChild(launch);
+    card.appendChild(acts);
+  }
   let trialTimer = null, trialWatch = null;
   async function trialApi(path, data) {
     const response = await fetch('/api/hud/setup/trial' + path, {method: data ? 'POST' : 'GET', headers: data ? {'Content-Type': 'application/json'} : {}, body: data ? JSON.stringify(data) : undefined, cache: 'no-store'});
@@ -265,6 +370,7 @@
     if (!state.managed) button('保存并重新验证', async () => { await api('/model/save', {...draft}); draft.api_key = ''; state = await api(); message('已保存到部署主机，重启后继续生效。'); });
   }
   function render() {
+    stopPreview(); riskSync = null;
     $('setupTitle').textContent = titles[step]; $('setupLead').textContent = leads[step]; $('setupProgress').textContent = (step + 1) + ' / 6';
     const dots = $('setupDots');
     if (!dots.children.length) dots.innerHTML = '<i></i><i></i><i></i><i></i><i></i><i></i>';
@@ -279,31 +385,72 @@
       button(state.first_reply ? '重新发送问候' : '发送第一句话', async () => { const reply = await api('/chat', {}); state = await api(); message(reply.text); });
     }
     if (step === 3) {
-      line('唤醒词为“贾维斯 / Jarvis”。语音识别服务：' + state.voice.asr + '；播报服务：' + state.voice.tts + '。云端服务会处理录音。');
-      line('请在 HTTPS 或本机 localhost 打开。启用后看 HUD 字幕确认识别文字，听一句回复，再试喊唤醒词。');
+      line('唤醒词为“贾维斯 / Jarvis”。语音识别服务：' + state.voice.asr + '；播报引擎：' + state.voice.tts + '。云端服务会处理录音。');
+      line('录音需要安全上下文：请用 HTTPS 或本机 http://localhost 打开。局域网明文 HTTP 下，开启 ATLAS_TLS_SELF_SIGNED=1（或运行 bash install.sh --https）后用 https:// 打开即可录音。启用后看 HUD 字幕确认识别文字，听一句回复，再试喊唤醒词。');
+      const voiceWrap = document.createElement('div'); voiceWrap.className = 'setup-voices'; $('setupContent').appendChild(voiceWrap);
+      loadVoicePicker(voiceWrap);
       button('启用免提并试音', async () => { if (!window.liveSend || !window.liveSend({type:'llm_status'})) throw new Error('语音服务尚未连接'); if (!window.hudToggleWebMic) throw new Error('浏览器语音模块未就绪'); window.hudToggleWebMic(); message('请说一句话，识别文字和唤醒结果会显示在这里。'); });
       button('录入三句声纹', async () => { if (!window.liveSend || !window.liveSend({type:'voiceprint_start'})) throw new Error('语音服务尚未连接'); close(); if (window.hudEnsureMicForEnroll) window.hudEnsureMicForEnroll(); });
       button('删除声纹', async () => { if (!window.liveSend || !window.liveSend({type:'voiceprint_clear'})) throw new Error('语音服务尚未连接'); message('已发送删除请求，请查看 HUD 回执。'); });
     }
     if (step === 4) {
-      line(state.wechat.local_helpers ? '已检测到本机助手，微信登录及账号仍需核验。' : state.wechat.bridge_configured ? '已配置桥接地址，设备和微信账号仍需核验。' : '未检测到本机微信助手或桥接配置。请先在部署环境配置设备。');
-      const connection = document.createElement('select'); connection.setAttribute('aria-label', '微信连接方式');
-      connection.add(new Option('本机微信助手', 'local')); connection.add(new Option('远程桥接设备', 'bridge')); connection.value = state.wechat.mode;
-      $('setupContent').appendChild(connection);
+      /* 本机微信状态卡片（跨平台检测）→ 封号风险必选门禁 → 权限 → 折叠高级桥接 */
+      const statusCard = document.createElement('div'); statusCard.className = 'wechat-status'; $('setupContent').appendChild(statusCard);
+      renderWechatStatus(statusCard);
+      const risk = document.createElement('div'); risk.className = 'risk-card';
+      const riskHead = document.createElement('div'); riskHead.className = 'risk-head';
+      riskHead.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5L21.5 20h-19z"/><path d="M12 9.5v4.5"/><circle cx="12" cy="16.8" r="0.4" fill="currentColor"/></svg><b>风控与封号风险告知</b>';
+      risk.appendChild(riskHead);
+      const riskBody = document.createElement('p'); riskBody.className = 'risk-body';
+      riskBody.textContent = 'Atlas 通过系统官方辅助功能（Windows UI Automation / macOS 辅助功能 / Linux AT-SPI2）模拟人工操作官方微信客户端：不修改客户端、不注入内存、不破解协议。但高频或批量操作（如批量加好友、群发消息）仍可能触发微信风控，导致限制登录甚至封号。建议低频自用，或先用小号测试。';
+      risk.appendChild(riskBody);
+      const riskLabel = document.createElement('label'); riskLabel.className = 'setup-check risk-check';
+      const riskInput = document.createElement('input'); riskInput.type = 'checkbox'; riskInput.id = 'riskAccept'; riskInput.checked = !!state.wechat_risk_accepted;
+      riskLabel.append(riskInput, document.createTextNode('我已知晓上述风控与封号风险，自愿开启个人微信辅助功能'));
+      risk.appendChild(riskLabel);
+      $('setupContent').appendChild(risk);
+      const grants = {...state.wechat_permissions};
+      const writeInputs = [];
+      const grantGrid = document.createElement('div'); grantGrid.className = 'wx-grants';
+      for (const [key, label, isWrite] of [['read','读取会话和联系人',false],['send','发送消息（逐次确认）',true],['add_friend','添加好友（逐次确认）',true],['call','发起通话（逐次确认）',true]]) {
+        const wrap = document.createElement('label'); wrap.className = 'setup-check';
+        const input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!grants[key];
+        input.onchange = () => { grants[key] = input.checked; };
+        if (isWrite) { input.dataset.riskGated = '1'; writeInputs.push(input); }
+        wrap.append(input, document.createTextNode(label)); grantGrid.appendChild(wrap);
+      }
+      $('setupContent').appendChild(grantGrid);
+      riskSync = () => writeInputs.forEach(input => { input.disabled = !riskInput.checked; });
+      riskInput.onchange = riskSync;
+      riskSync();
+      button('保存微信权限', async () => { await api('/wechat', {...grants, risk_accepted: riskInput.checked}); state = await api(); message('权限已保存。外发操作仍需逐次确认。'); });
+      button('撤销全部微信权限', async () => { await api('/wechat',{}); state = await api(); render(); message('个人微信权限已全部撤销。'); });
+      /* 远程桥接收进折叠高级面板；连接方式用分段按钮，不再使用原生 <select> */
+      const adv = document.createElement('details'); adv.className = 'setup-advanced';
+      const summary = document.createElement('summary'); summary.textContent = '远程桥接（仅无桌面云服务器高级选项）';
+      adv.appendChild(summary);
+      const advBody = document.createElement('div'); advBody.className = 'setup-advanced-body';
+      let mode = state.wechat.mode === 'bridge' ? 'bridge' : 'local';
+      const seg = document.createElement('div'); seg.className = 'setup-choices'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', '微信连接方式');
       const url = document.createElement('input'); url.placeholder = 'https://微信桥接设备地址'; url.setAttribute('aria-label','桥接地址'); url.value = state.wechat.url || '';
       const token = document.createElement('input'); token.type = 'password'; token.placeholder = '桥接访问令牌（同地址留空保留）'; token.setAttribute('aria-label','桥接访问令牌'); token.autocomplete = 'off';
-      $('setupContent').append(url,token);
-      function showConnection() { url.hidden = token.hidden = connection.value !== 'bridge'; }
-      connection.onchange = showConnection; showConnection();
-      button('保存连接方式', async () => { await api('/wechat/connection', {mode:connection.value,url:url.value,token:token.value}); token.value = ''; state = await api(); render(); message('连接方式已保存，旧权限已撤销，请重新选择授权。账号尚未核验。'); });
-      if (state.wechat.mode === 'bridge') line('目标设备也会检查授权。桥接调用需要人工确认时会拒绝，请在目标设备 HUD 中执行。');
-      const grants = {...state.wechat_permissions};
-      for (const [key,label] of [['read','读取会话和联系人'],['send','发送消息（逐次确认）'],['add_friend','添加好友（逐次确认）'],['call','发起通话（逐次确认）']]) {
-        const wrap = document.createElement('label'); wrap.className = 'setup-check'; const input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!grants[key]; input.onchange = () => { grants[key] = input.checked; }; wrap.append(input, document.createTextNode(label)); $('setupContent').appendChild(wrap);
+      const bridgeNote = document.createElement('p'); bridgeNote.textContent = '目标设备也会检查授权。桥接调用需要人工确认时会拒绝，请在目标设备 HUD 中执行。';
+      const modeBtns = [];
+      const syncMode = () => { modeBtns.forEach(([b, v]) => b.setAttribute('aria-pressed', String(mode === v))); url.hidden = token.hidden = bridgeNote.hidden = mode !== 'bridge'; };
+      for (const [value, label] of [['local', '本机微信助手'], ['bridge', '远程桥接设备']]) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+        b.onclick = () => { mode = value; syncMode(); };
+        modeBtns.push([b, value]); seg.appendChild(b);
       }
-      button('保存微信权限', async () => { await api('/wechat',grants); state = await api(); message('权限已保存。外发操作仍需逐次确认。'); });
-      button('撤销全部微信权限', async () => { await api('/wechat',{}); state = await api(); render(); message('个人微信权限已全部撤销。'); });
-      line('公众号关注用于领取活动或解锁资产，个人微信操作需要单独授权。');
+      const saveConn = document.createElement('button'); saveConn.type = 'button'; saveConn.textContent = '保存连接方式';
+      saveConn.onclick = () => action(async () => { await api('/wechat/connection', {mode, url: url.value, token: token.value}); token.value = ''; state = await api(); render(); message('连接方式已保存，旧权限已撤销，请重新选择授权。账号尚未核验。'); });
+      advBody.append(seg, url, token, bridgeNote, saveConn);
+      syncMode();
+      adv.appendChild(advBody);
+      $('setupContent').appendChild(adv);
+      const footNote = document.createElement('p'); footNote.className = 'setup-foot-note';
+      footNote.textContent = '公众号关注用于领取活动或解锁资产，个人微信操作需要单独授权。';
+      $('setupContent').appendChild(footNote);
     }
     if (step === 5) {
       line('文字对话：' + (state.first_reply ? '已收到真实回复' : '待验证'));
@@ -319,7 +466,7 @@
     main.style.animation = '';
     $('setupTitle').setAttribute('tabindex', '-1'); $('setupTitle').focus();
   }
-  async function open() {
+  async function open(atStep) {
     const token = ++openToken;
     lastFocus = document.activeElement;
     if (lastFocus?.closest('#menuPop')) lastFocus = document.querySelector('#btnMenu');
@@ -333,13 +480,13 @@
     try {
       const data = await api();
       if (token !== openToken || root.hidden) return;
-      state = data; step = state.completed ? 1 : state.step;
+      state = data; step = Number.isInteger(atStep) ? atStep : (state.completed ? 1 : state.step);
       Object.assign(draft,{provider:state.provider.provider_id,base_url:state.provider.base_url,model:state.provider.model,api_key:''}); render();
     }
     catch (_) { if (token === openToken && !root.hidden) { $('setupTitle').textContent = '设置服务未连接'; $('setupLead').textContent = '请检查部署服务是否已启动。'; message('当前页面无法读取真实配置。请稍后重试。',true); } }
     finally { if (token === openToken) { root.removeAttribute('aria-busy'); $('setupBack').disabled = !state || step === 0; $('setupNext').disabled = !state; } }
   }
-  function close() { openToken++; clearTimeout(trialTimer); clearInterval(trialWatch); root.hidden = true; root.removeAttribute('aria-busy'); draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
+  function close() { openToken++; clearTimeout(trialTimer); clearInterval(trialWatch); stopPreview(); root.hidden = true; root.removeAttribute('aria-busy'); draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
   $('setupClose').onclick = close;
   $('setupBack').onclick = () => action(async () => { step = Math.max(0,step-1); await api('/state',{step}); render(); });
   $('setupNext').onclick = () => action(async () => {
@@ -373,7 +520,10 @@
     if (m.type === 'tts_done') message('服务端已生成播报。请确认设备实际播放声音。');
   });
   const menu = document.querySelector('#menuPop');
-  if (menu) { const b = document.createElement('button'); b.textContent = '设置 · 大脑、语音与微信'; b.onclick = () => { menu.hidden = true; open(); }; menu.appendChild(b); }
+  if (menu) {
+    const b = document.createElement('button'); b.textContent = '设置 · 大脑、语音与微信'; b.onclick = () => { menu.hidden = true; open(); }; menu.appendChild(b);
+    const v = document.createElement('button'); v.textContent = '播报音色 · 切换与试听'; v.onclick = () => { menu.hidden = true; open(3); }; menu.appendChild(v);
+  }
   window.ONBOARD = {open,close,msg:()=>{}};
   api().then(data => { if (!data.completed && (!data.configured || data.step > 0)) open(); }).catch(()=>{});
 })();

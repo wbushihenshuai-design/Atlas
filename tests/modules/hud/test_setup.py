@@ -99,7 +99,7 @@ def test_wechat_grants_and_revocation_enforced_on_all_entrypoints(host):
     client.post('/api/atlas/setup/wechat', json={'read': True})
     assert plugin.check_policy('wechat_ops', {'action':'sessions'})[0] == 'allow'
     assert plugin.check_policy('wechat_ops', action)[0] == 'block'
-    client.post('/api/atlas/setup/wechat', json={'read': True, 'send': True})
+    client.post('/api/atlas/setup/wechat', json={'read': True, 'send': True, 'risk_accepted': True})
     assert plugin.check_policy('wechat_ops', action, interactive_hud=False)[0] == 'ask'
     assert plugin.check_policy('wechat_ops', action | {'to':'gh_system'})[0] == 'block'
     client.post('/api/atlas/setup/wechat', json={})
@@ -108,7 +108,7 @@ def test_wechat_grants_and_revocation_enforced_on_all_entrypoints(host):
 
 def test_connection_change_revokes_grants_and_masks_token(host):
     client, _ = host
-    client.post('/api/atlas/setup/wechat', json={'send':True})
+    client.post('/api/atlas/setup/wechat', json={'send':True, 'risk_accepted': True})
     assert client.post('/api/atlas/setup/wechat/connection', json={'mode':'bridge', 'url':'https://bridge.test', 'token':'bridge-secret'}).status_code == 200
     status = client.get('/api/atlas/setup')
     assert 'bridge-secret' not in status.text

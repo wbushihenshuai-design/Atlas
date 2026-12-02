@@ -391,6 +391,26 @@ def ensure_env_file(env_path: Path | None = None) -> Path:
     return env_path
 
 
+def enable_https_env(env_path: Path) -> None:
+    """Idempotently set ATLAS_TLS_SELF_SIGNED=1 in the private env file (LAN mic secure context)."""
+    lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.is_file() else []
+    out: list[str] = []
+    seen = False
+    for line in lines:
+        if line.strip().startswith("ATLAS_TLS_SELF_SIGNED="):
+            out.append("ATLAS_TLS_SELF_SIGNED=1")
+            seen = True
+        else:
+            out.append(line)
+    if not seen:
+        out.append("ATLAS_TLS_SELF_SIGNED=1")
+    env_path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    if os.name != "nt":
+        env_path.chmod(0o600)
+    print("[bootstrap] 自签 HTTPS 已启用（ATLAS_TLS_SELF_SIGNED=1）：重启服务后用 https://<主机IP>:8109/hud/ 打开，"
+          "首次按浏览器提示信任自签证书即可录音。")
+
+
 def install_user_systemd(venv_py: Path, env_file: Path, *, start_now: bool = True) -> Path:
     unit_dir = Path.home() / ".config" / "systemd" / "user"
     unit_dir.mkdir(parents=True, exist_ok=True)
@@ -494,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--user-service", action="store_true", help="Install & start systemd --user jarvis-slim.service")
     p_init.add_argument("--no-start", action="store_true", help="Write unit without starting immediately")
     p_init.add_argument("--skip-browser", action="store_true", help="Skip browser binary download")
+    p_init.add_argument("--https", action="store_true", help="Enable one-command self-signed HTTPS (ATLAS_TLS_SELF_SIGNED=1)")
 
     sub.add_parser("doctor", help="Print JSON capability & environment readiness report")
 
@@ -509,6 +530,8 @@ def main(argv: list[str] | None = None) -> int:
         ensure_agent_browser()
         ensure_headless_browser()
     env_file = ensure_env_file()
+    if args.https:
+        enable_https_env(env_file)
     if args.user_service and os.name != "nt":
         install_user_systemd(venv_py, env_file, start_now=not args.no_start)
     print("\n[bootstrap] Capability Doctor Summary:")

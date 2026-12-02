@@ -921,3 +921,433 @@
 #atlasSetup button:disabled {
   color:rgba(245,245,247,.42)
 }
+
+/* ---- 多音色选择与试听：2 列黑曜石玻璃卡片网格 ---- */
+#atlasSetup .setup-voices {
+  min-width:0;
+  margin:6px 0 4px
+}
+
+#atlasSetup .voice-kicker {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:12px 0 10px;
+  font-size:12px;
+  letter-spacing:.08em;
+  color:rgba(255,255,255,.72)
+}
+
+#atlasSetup .voice-kicker::before {
+  content:"";
+  width:5px;height:5px;
+  border-radius:50%;
+  background:var(--s-lime);
+  box-shadow:0 0 8px rgba(216,224,116,.7)
+}
+
+#atlasSetup .voice-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px
+}
+
+#atlasSetup .voice-card {
+  position:relative;
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+  padding:12px 12px 11px 22px;
+  border-radius:16px;
+  border:1px solid rgba(255,255,255,.10);
+  background:linear-gradient(150deg,rgba(255,255,255,.06) 0%,rgba(255,255,255,.02) 46%,rgba(16,16,20,.42) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 6px 18px rgba(0,0,0,.30);
+  cursor:pointer;
+  transition:border-color .2s,box-shadow .2s,background .2s,transform .2s
+}
+
+#atlasSetup .voice-card:hover {
+  border-color:rgba(255,255,255,.26);
+  transform:translateY(-1px)
+}
+
+#atlasSetup .voice-card:focus-visible {
+  outline:2px solid rgba(255,255,255,.65);
+  outline-offset:2px
+}
+
+#atlasSetup .voice-card::before {
+  content:"";
+  position:absolute;
+  left:10px;top:14px;
+  width:6px;height:6px;
+  border-radius:50%;
+  border:1px solid rgba(255,255,255,.28);
+  background:transparent;
+  transition:background .2s,border-color .2s,box-shadow .2s
+}
+
+#atlasSetup .voice-card.selected {
+  border-color:rgba(255,255,255,.85);
+  background:linear-gradient(150deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.04) 46%,rgba(20,20,24,.46) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.20),0 0 0 1px rgba(255,255,255,.28),0 8px 24px rgba(0,0,0,.40)
+}
+
+#atlasSetup .voice-card.selected::before {
+  border-color:transparent;
+  background:var(--s-lime);
+  box-shadow:0 0 9px rgba(216,224,116,.85)
+}
+
+#atlasSetup .voice-info {
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  min-width:0
+}
+
+#atlasSetup .voice-info b {
+  font-size:13.5px;
+  font-weight:500;
+  letter-spacing:.02em;
+  color:#F5F5F7;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap
+}
+
+#atlasSetup .voice-style {
+  font-size:11.5px;
+  line-height:1.45;
+  color:rgba(255,255,255,.62);
+  overflow-wrap:anywhere
+}
+
+#atlasSetup .voice-engine {
+  font-size:10px;
+  letter-spacing:.05em;
+  color:rgba(255,255,255,.38);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap
+}
+
+#atlasSetup .voice-play {
+  flex:none;
+  width:32px;height:32px;
+  min-height:32px;
+  margin:0;
+  padding:0;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.05);
+  color:rgba(255,255,255,.78);
+  box-shadow:none
+}
+
+#atlasSetup .voice-play svg {
+  width:15px;height:15px;
+  display:block
+}
+
+#atlasSetup .voice-play:hover {
+  border-color:rgba(255,255,255,.42);
+  background:rgba(255,255,255,.12);
+  color:#FFFFFF;
+  transform:none
+}
+
+#atlasSetup .voice-play.loading svg {
+  animation:voiceSpin 1s linear infinite
+}
+
+#atlasSetup .voice-play.on {
+  border-color:rgba(216,224,116,.65);
+  color:var(--s-lime);
+  background:rgba(216,224,116,.10);
+  animation:voicePulse 1.4s ease-in-out infinite
+}
+
+#atlasSetup .voice-card.playing {
+  border-color:rgba(216,224,116,.40)
+}
+
+@keyframes voiceSpin {
+  to { transform:rotate(360deg) }
+}
+
+@keyframes voicePulse {
+  50% { box-shadow:0 0 14px rgba(216,224,116,.45) }
+}
+
+/* ---- 第 5 步：本机微信状态卡片 ---- */
+#atlasSetup .wechat-status {
+  min-width:0;
+  margin:4px 0 10px;
+  padding:12px 14px;
+  border-radius:18px;
+  border:1px solid rgba(255,255,255,.10);
+  background:linear-gradient(150deg,rgba(255,255,255,.055) 0%,rgba(255,255,255,.02) 46%,rgba(16,16,20,.40) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08)
+}
+
+#atlasSetup .wx-head {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-width:0
+}
+
+#atlasSetup .wx-os {
+  flex:none;
+  width:22px;height:22px;
+  display:grid;
+  place-items:center;
+  color:rgba(255,255,255,.82)
+}
+
+#atlasSetup .wx-os svg {
+  width:20px;height:20px;
+  display:block
+}
+
+#atlasSetup .wx-head b {
+  font-size:13.5px;
+  font-weight:500;
+  letter-spacing:.02em;
+  color:#F5F5F7;
+  white-space:nowrap
+}
+
+#atlasSetup .wx-dot {
+  flex:none;
+  width:7px;height:7px;
+  border-radius:50%;
+  margin-left:auto;
+  background:rgba(255,255,255,.30)
+}
+
+#atlasSetup .wx-dot.ok {
+  background:var(--s-lime);
+  box-shadow:0 0 9px rgba(216,224,116,.85)
+}
+
+#atlasSetup .wx-dot.warn {
+  background:#E8C48A;
+  box-shadow:0 0 9px rgba(232,196,138,.75)
+}
+
+#atlasSetup .wx-state {
+  flex:none;
+  font-size:11.5px;
+  letter-spacing:.04em;
+  color:rgba(255,255,255,.66)
+}
+
+#atlasSetup .wx-msg {
+  margin:9px 0 0;
+  font-size:12.5px;
+  color:rgba(255,255,255,.62);
+  overflow-wrap:anywhere
+}
+
+#atlasSetup .wx-guide {
+  margin:5px 0 0;
+  font-size:11.5px;
+  color:rgba(255,255,255,.42);
+  overflow-wrap:anywhere
+}
+
+#atlasSetup .wx-acts {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:10px
+}
+
+#atlasSetup .wx-acts button {
+  margin:0;
+  min-height:36px;
+  padding:7px 16px;
+  font-size:12.5px
+}
+
+/* 权限矩阵：宽屏 2 列紧凑勾选，窄屏回落单列 */
+#atlasSetup .wx-grants {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:2px 14px;
+  margin:2px 0 4px
+}
+
+#atlasSetup .wx-grants .setup-check {
+  min-height:36px;
+  margin:0;
+  font-size:12.5px;
+  gap:9px
+}
+
+#atlasSetup .setup-foot-note {
+  margin:8px 0 0;
+  font-size:11.5px;
+  color:rgba(255,255,255,.42)
+}
+
+/* ---- 封号风险告知卡片（单色警示，零 Emoji） ---- */
+#atlasSetup .risk-card {
+  min-width:0;
+  margin:0 0 12px;
+  padding:14px 16px;
+  border-radius:18px;
+  border:1px solid rgba(232,196,138,.32);
+  background:linear-gradient(150deg,rgba(232,196,138,.07) 0%,rgba(255,255,255,.02) 46%,rgba(18,16,14,.42) 100%);
+  box-shadow:inset 0 1px 0 rgba(232,196,138,.14)
+}
+
+#atlasSetup .risk-head {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  color:#E8C48A
+}
+
+#atlasSetup .risk-head svg {
+  flex:none;
+  width:19px;height:19px;
+  display:block
+}
+
+#atlasSetup .risk-head b {
+  font-size:13.5px;
+  font-weight:500;
+  letter-spacing:.03em;
+  color:#F0DDBE
+}
+
+#atlasSetup .risk-body {
+  margin:8px 0 9px;
+  font-size:12px;
+  line-height:1.6;
+  color:rgba(255,255,255,.62);
+  overflow-wrap:anywhere
+}
+
+#atlasSetup .risk-check {
+  margin:0;
+  min-height:40px;
+  padding:8px 10px;
+  border-radius:12px;
+  border:1px solid rgba(232,196,138,.22);
+  background:rgba(0,0,0,.22);
+  font-size:12.5px;
+  font-weight:500;
+  color:rgba(255,255,255,.82)
+}
+
+#atlasSetup .risk-check input {
+  accent-color:#E8C48A
+}
+
+/* ---- 远程桥接：折叠高级面板 ---- */
+#atlasSetup .setup-advanced {
+  min-width:0;
+  margin:10px 0 2px;
+  border-radius:16px;
+  border:1px solid rgba(255,255,255,.08);
+  background:rgba(0,0,0,.22);
+  overflow:hidden
+}
+
+#atlasSetup .setup-advanced summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:12px 14px;
+  font-size:12.5px;
+  letter-spacing:.03em;
+  color:rgba(255,255,255,.58);
+  cursor:pointer;
+  list-style:none;
+  transition:color .2s,background .2s
+}
+
+#atlasSetup .setup-advanced summary::-webkit-details-marker {
+  display:none
+}
+
+#atlasSetup .setup-advanced summary::after {
+  content:"";
+  flex:none;
+  width:14px;height:14px;
+  background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") center/contain no-repeat;
+  transition:transform .2s ease
+}
+
+#atlasSetup .setup-advanced[open] summary::after {
+  transform:rotate(180deg)
+}
+
+#atlasSetup .setup-advanced summary:hover {
+  color:rgba(255,255,255,.86);
+  background:rgba(255,255,255,.04)
+}
+
+#atlasSetup .setup-advanced-body {
+  padding:2px 14px 14px
+}
+
+#atlasSetup .setup-advanced-body .setup-choices {
+  margin:8px 0 10px
+}
+
+#atlasSetup .setup-advanced-body button {
+  margin:10px 8px 0 0
+}
+
+/* ---- 窄屏：音色网格保持 2 列不溢出，状态卡按钮可换行 ---- */
+@media(max-width:480px) {
+  #atlasSetup .voice-grid {
+    gap:8px
+  }
+  #atlasSetup .voice-card {
+    padding:10px 9px 9px 19px;
+    border-radius:14px
+  }
+  #atlasSetup .voice-card::before {
+    left:8px;top:12px
+  }
+  #atlasSetup .voice-info b {
+    font-size:12.5px
+  }
+  #atlasSetup .voice-style {
+    font-size:10.5px
+  }
+  #atlasSetup .voice-engine {
+    font-size:9px
+  }
+  #atlasSetup .voice-play {
+    width:28px;height:28px;
+    min-height:28px
+  }
+  #atlasSetup .voice-play svg {
+    width:13px;height:13px
+  }
+  #atlasSetup .wx-head b {
+    font-size:12.5px;
+    white-space:normal
+  }
+  #atlasSetup .wx-grants {
+    grid-template-columns:minmax(0,1fr)
+  }
+  #atlasSetup .wx-acts button {
+    flex:1;
+    min-width:120px
+  }
+}

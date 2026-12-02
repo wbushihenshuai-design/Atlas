@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from services.hud import setup_store, wechat_gate
 from services.model.gateway import ProviderConfig
@@ -83,20 +83,24 @@ def create_router(bridge):
 
     @router.get('')
     async def status():
+        from services.voice.tts import saved_selection
         cfg = core().provider_config()
         state = setup_store.read()
         plugins = core().tools.plugins
         plugins.refresh_setup_connection()
+        selection = saved_selection()
         return {'configured': setup_store.configured(cfg), 'provider': cfg.public_dict(),
                 'managed': bool(os.environ.get('LLM_API_KEY')), 'step': state.get('step', 0),
                 'completed': state.get('completed', False) and setup_store.first_reply_valid(cfg), 'first_reply': setup_store.first_reply_valid(cfg), 'model_check': state.get('model_check'),
                 'wechat_permissions': state.get('wechat_permissions', {}),
+                'wechat_risk_accepted': state.get('wechat_risk_accepted') is True,
                 'wechat': {'local_helpers': plugins.local_wechat_available(),
                            'bridge_configured': bool(plugins.wechat_remote_url),
                            'account_verified': False, 'mode': state.get('wechat_connection', {}).get('mode', 'local'),
                            'url': plugins.wechat_remote_url},
                 'voice': {'asr': os.environ.get('ATLAS_ASR_ENGINE', 'dashscope'),
-                          'tts': os.environ.get('ATLAS_TTS_ENGINE', 'dashscope'),
+                          'tts': selection['engine'],
+                          'voice_id': selection['voice_id'],
                           'wake_words': ['贾维斯', 'Jarvis'],
                           'voiceprint': bridge.voiceprint.status_dict()},
                 'trial': {'status': 'available', 'official_account': '狮宝网络',
@@ -170,8 +174,65 @@ def create_router(bridge):
     async def wechat(request: Request):
         data = await payload(request)
         grants = {k: data.get(k) is True for k in ('read', 'send', 'add_friend', 'call')}
-        setup_store.update({'wechat_permissions': grants})
-        return {'ok': True, 'permissions': grants}
+        risk_accepted = data.get('risk_accepted') is True
+        # Hard backend gate: any write capability requires explicit ban-risk acknowledgement.
+        if (grants['send'] or grants['add_friend'] or grants['call']) and not risk_accepted:
+            raise HTTPException(400, '请先阅读并勾选确认风控与封号风险，再开启发送消息、添加好友或通话权限')
+        setup_store.update({'wechat_permissions': grants, 'wechat_risk_accepted': risk_accepted})
+        return {'ok': True, 'permissions': grants, 'risk_accepted': risk_accepted}
+
+    @router.get('/wechat/detect')
+    async def wechat_detect():
+        from services.hud import wechat_driver
+        return await asyncio.to_thread(wechat_driver.detect_wechat_environment)
+
+    @router.post('/wechat/launch')
+    async def wechat_launch():
+        from services.hud import wechat_driver
+        return await asyncio.to_thread(wechat_driver.launch_local_wechat)
+
+    @router.get('/voices')
+    async def voices():
+        from services.voice.tts import catalog_entries, saved_selection
+        selection = saved_selection()
+        return {'ok': True, 'current_engine': selection['engine'], 'current_voice': selection['voice_id'],
+                'voices': catalog_entries()}
+
+    @router.post('/voice/save')
+    async def voice_save(request: Request):
+        from services.voice.tts import validate_voice
+        data = await payload(request)
+        try:
+            engine = validate_voice(str(data.get('voice_id') or ''), str(data.get('engine') or '') or None)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        voice_id = str(data['voice_id']).strip()
+        setup_store.update({'voice_id': voice_id, 'voice_engine': engine})
+        refresh = getattr(bridge, 'refresh_voice_selection', None)
+        if callable(refresh):
+            refresh()
+        return {'ok': True, 'current_engine': engine, 'current_voice': voice_id}
+
+    @router.post('/voice/preview')
+    async def voice_preview(request: Request):
+        from services.voice import tts as tts_module
+        data = await payload(request)
+        try:
+            engine = tts_module.validate_voice(str(data.get('voice_id') or ''), str(data.get('engine') or '') or None)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        text = str(data.get('text') or '').strip()[:80] or tts_module.PREVIEW_TEXT
+        try:
+            audio, mime = await asyncio.wait_for(
+                asyncio.to_thread(tts_module.synthesize_preview, str(data['voice_id']).strip(), engine, text), timeout=35)
+        except Exception as exc:
+            return JSONResponse(status_code=502, content={
+                'ok': False, 'message': f'试听合成失败（{engine}）：请检查网络或该引擎的 API Key 配置。{type(exc).__name__}'},
+                headers={'Cache-Control': 'no-store'})
+        if not audio:
+            return JSONResponse(status_code=502, content={'ok': False, 'message': '试听服务返回了空音频，请稍后重试'},
+                                headers={'Cache-Control': 'no-store'})
+        return Response(content=audio, media_type=mime, headers={'Cache-Control': 'no-store'})
 
     return router
 

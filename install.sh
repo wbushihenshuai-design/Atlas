@@ -3,6 +3,7 @@
 #
 # Usage:
 #   bash install.sh                  # Provision .venv + Rust agent-browser + headless Chromium + ~/.config/jarvis/jarvis.env
+#   bash install.sh --https          # Also enable one-command self-signed HTTPS (ATLAS_TLS_SELF_SIGNED=1) for LAN mic recording
 #   bash install.sh --user-service   # Also register & start rootless `systemctl --user` service (`jarvis-slim.service` on :8109)
 #   bash install.sh --doctor         # Inspect host / browser / hijack-free desktop / extension readiness
 set -euo pipefail

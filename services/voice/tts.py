@@ -1,13 +1,13 @@
-"""TTS seam: multi-engine neural male voice (`dumate-tts` / `dashscope` / `edge-tts`) with offline `piper` fallback.
+"""TTS seam: multi-engine neural voices (`edge-tts` / `dashscope` / OpenAI-compatible) with offline `piper` fallback.
 
 Interface (keep stable for Go migration): `synth(text) -> (audio_bytes, sample_rate)`.
 `audio_bytes` may be MP3 (`dumate`/`edge`) or WAV (`dashscope`/`piper`); the browser
 decodes either natively via `AudioContext.decodeAudioData`.
 
-Default voice persona: mature, natural Chinese male butler voice across all engines:
-- `dumate` / `openai` (`/v1/audio/speech`): `度言浩` (`4156` / `echo`, 0-credit fast MP3)
-- `dashscope` (`qwen3-tts-flash`): `Ethan` (natural warm male voice)
-- `edge` (`edge-tts`, free online): `zh-CN-YunyangNeural` (professional male voice)
+`VOICE_CATALOG` is the curated picker directory: `edge` is the free zero-key default
+(`zh-CN-YunyangNeural` professional male butler), `dashscope` and `openai` are BYO-key.
+The persisted setup selection (`data/setup.json` voice_id/voice_engine) wins over env,
+so picker saves take effect immediately; `synthesize_preview` renders one-shot auditions.
 """
 from __future__ import annotations
 
@@ -20,19 +20,116 @@ import threading
 import urllib.request
 import wave
 
+PREVIEW_TEXT = "你好，我是 Atlas，很高兴为你服务。"
+
+# Curated voice directory shown in the setup picker and HUD voice menu.
+VOICE_CATALOG: dict[str, list[dict]] = {
+    "edge": [
+        {"id": "zh-CN-YunyangNeural", "name": "云扬", "style": "沉稳专业男声管家", "default": True},
+        {"id": "zh-CN-YunxiNeural", "name": "云希", "style": "阳光清朗青年男声"},
+        {"id": "zh-CN-YunjianNeural", "name": "云健", "style": "磁性播音男声"},
+        {"id": "zh-CN-XiaoxiaoNeural", "name": "晓晓", "style": "温暖自然女声"},
+        {"id": "zh-CN-XiaoyiNeural", "name": "晓伊", "style": "灵动知性女声"},
+        {"id": "zh-CN-liaoning-XiaobeiNeural", "name": "晓北", "style": "亲和轻松女声"},
+    ],
+    "dashscope": [
+        {"id": "Ethan", "name": "Ethan", "style": "温润男声", "default": True},
+        {"id": "Cherry", "name": "Cherry", "style": "清甜女声"},
+        {"id": "Serena", "name": "Serena", "style": "知性女声"},
+        {"id": "Chelsie", "name": "Chelsie", "style": "柔和女声"},
+    ],
+    "openai": [
+        {"id": "echo", "name": "Echo", "style": "沉稳男声", "default": True},
+        {"id": "alloy", "name": "Alloy", "style": "中性自然"},
+        {"id": "nova", "name": "Nova", "style": "明亮女声"},
+        {"id": "shimmer", "name": "Shimmer", "style": "柔和女声"},
+    ],
+}
+_ENGINE_LABELS = {"edge": "Edge 免费 · 零 Key", "dashscope": "通义百炼", "openai": "OpenAI 兼容"}
+_ENV_VOICE_KEYS = {"edge": "ATLAS_TTS_VOICE", "dashscope": "ATLAS_DASHSCOPE_VOICE", "openai": "ATLAS_DUMATE_TTS_VOICE"}
+_DEFAULT_VOICES = {"edge": "zh-CN-YunyangNeural", "dashscope": "Ethan", "openai": "echo"}
+
+
+def catalog_entries() -> list[dict]:
+    """Flat picker list: every entry carries its engine, label and free/paid hint."""
+    out: list[dict] = []
+    for engine, voices in VOICE_CATALOG.items():
+        for voice in voices:
+            out.append({"engine": engine, "engine_label": _ENGINE_LABELS[engine],
+                        "free": engine == "edge", **voice})
+    return out
+
+
+def validate_voice(voice_id: str, engine: str | None = None) -> str:
+    """Return the canonical engine for a catalog voice; reject anything off-catalog."""
+    voice_id = (voice_id or "").strip()
+    engine = (engine or "").strip().lower()
+    if engine and engine not in VOICE_CATALOG:
+        raise ValueError("未知音色引擎")
+    engines = [engine] if engine else list(VOICE_CATALOG)
+    for eng in engines:
+        if any(v["id"] == voice_id for v in VOICE_CATALOG[eng]):
+            return eng
+    raise ValueError("音色不在精选目录内")
+
+
+def saved_selection() -> dict:
+    """Effective voice: persisted setup choice > explicit env engine > free edge default."""
+    try:
+        from services.hud import setup_store
+
+        state = setup_store.read()
+    except Exception:
+        state = {}
+    voice_id = str(state.get("voice_id") or "").strip()
+    if voice_id:
+        try:
+            engine = validate_voice(voice_id, str(state.get("voice_engine") or "").strip() or None)
+            return {"engine": engine, "voice_id": voice_id}
+        except ValueError:
+            pass
+    env_engine = os.environ.get("ATLAS_TTS_ENGINE", "").strip().lower()
+    if env_engine in VOICE_CATALOG:
+        env_voice = os.environ.get(_ENV_VOICE_KEYS[env_engine], "").strip()
+        voice_id = env_voice if any(v["id"] == env_voice for v in VOICE_CATALOG[env_engine]) else _DEFAULT_VOICES[env_engine]
+        return {"engine": env_engine, "voice_id": voice_id}
+    if env_engine:  # legacy private engines (dumate / qwen3 / piper) keep their own voice config
+        return {"engine": env_engine, "voice_id": ""}
+    return {"engine": "edge", "voice_id": _DEFAULT_VOICES["edge"]}
+
+
+def synthesize_preview(voice_id: str, engine: str | None, text: str | None = None) -> tuple[bytes, str]:
+    """One-shot audition for the picker: returns (audio_bytes, mime). Raises on engine failure."""
+    engine = validate_voice(voice_id, engine)
+    text = (text or "").strip()[:80] or PREVIEW_TEXT
+    tts = Tts("", selection={"engine": engine, "voice_id": voice_id})
+    if engine == "edge":
+        return tts._edge(text), "audio/mpeg"
+    if engine == "dashscope":
+        return tts._dashscope(text), "audio/wav"
+    return tts._dumate(text), "audio/mpeg"
+
 
 def _no_proxy_opener() -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class Tts:
-    def __init__(self, voice_path: str):
+    def __init__(self, voice_path: str, selection: dict | None = None):
         self._voice_path = voice_path
         self._voice = None
         self._lock = threading.Lock()
-        self._engine = os.environ.get("ATLAS_TTS_ENGINE", "dashscope").lower()
-        self._edge_voice = os.environ.get("ATLAS_TTS_VOICE", "zh-CN-YunyangNeural")
         self._qwen3_url = os.environ.get("ATLAS_QWEN3_TTS_URL", "http://127.0.0.1:8121")
+        self.apply_selection(selection or saved_selection())
+
+    def apply_selection(self, selection: dict) -> None:
+        """Hot-swap the runtime voice (picker save) without rebuilding the engine."""
+        engine = str(selection.get("engine") or "edge").lower()
+        voice_id = str(selection.get("voice_id") or "")
+        self._engine = engine
+        self._edge_voice = voice_id if engine == "edge" and voice_id else os.environ.get("ATLAS_TTS_VOICE", "zh-CN-YunyangNeural")
+        self._dashscope_voice = voice_id if engine == "dashscope" and voice_id else os.environ.get("ATLAS_DASHSCOPE_VOICE", "Ethan")
+        self._openai_voice = voice_id if engine == "openai" and voice_id else os.environ.get("ATLAS_DUMATE_TTS_VOICE", "度言浩")
 
     def _piper(self):
         if self._voice is None:
@@ -98,7 +195,7 @@ class Tts:
         body = {
             "model": os.environ.get("ATLAS_DUMATE_TTS_MODEL", "dumate-tts"),
             "input": text,
-            "voice": os.environ.get("ATLAS_DUMATE_TTS_VOICE", "度言浩"),
+            "voice": self._openai_voice,
             "response_format": os.environ.get("ATLAS_DUMATE_TTS_FORMAT", "mp3"),
             "speed": float(os.environ.get("ATLAS_TTS_SPEED", "1.05")),
         }
@@ -137,7 +234,7 @@ class Tts:
             "model": os.environ.get("ATLAS_DASHSCOPE_TTS_MODEL", "qwen3-tts-flash"),
             "input": {
                 "text": text,
-                "voice": os.environ.get("ATLAS_DASHSCOPE_VOICE", "Ethan"),
+                "voice": self._dashscope_voice,
                 "language_type": "Chinese",
             },
         }
@@ -175,7 +272,7 @@ class Tts:
             "model": os.environ.get("ATLAS_DASHSCOPE_TTS_MODEL", "qwen3-tts-flash"),
             "input": {
                 "text": text,
-                "voice": os.environ.get("ATLAS_DASHSCOPE_VOICE", "Ethan"),
+                "voice": self._dashscope_voice,
                 "language_type": "Chinese",
             },
         }

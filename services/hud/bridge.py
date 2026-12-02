@@ -901,6 +901,15 @@ class HudBridge:
             self._lazy_asr = Asr(str(REPO_ROOT / "models" / "faster-whisper-small"))
         return transcribe_pcm(self._lazy_asr, pcm, sample_rate)
 
+    def refresh_voice_selection(self) -> None:
+        """Apply the persisted picker voice to the live TTS immediately (no restart needed)."""
+        if self._tts_fn is not None:
+            return  # injected synthesis seam owns its voice
+        if self._lazy_tts is not None:
+            from services.voice.tts import saved_selection
+
+            self._lazy_tts.apply_selection(saved_selection())
+
     def _synthesize_chunk(self, text: str) -> tuple[bytes, str]:
         from services.voice.service import clean_for_speech
 

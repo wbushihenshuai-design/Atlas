@@ -98,6 +98,11 @@ def wechat_policy(action: str) -> tuple[str, str]:
     return 'allow', '已授权读取微信'
 
 
+def wechat_risk_accepted() -> bool:
+    """Persisted ban-risk acknowledgement (default False until explicitly confirmed)."""
+    return read().get('wechat_risk_accepted') is True
+
+
 def provider_fingerprint(cfg: ProviderConfig) -> str:
     value = json.dumps([cfg.base_url, cfg.model, cfg.api_key])
     return hashlib.sha256(value.encode()).hexdigest()

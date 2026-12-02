@@ -561,5 +561,35 @@ def create_app() -> FastAPI:
     return app
 
 
+def _tls_run_options() -> dict[str, str]:
+    """Explicit ATLAS_TLS_CERT/KEY win; ATLAS_TLS_SELF_SIGNED=1 generates a LAN-ready cert."""
+    cert = os.environ.get("ATLAS_TLS_CERT", "").strip()
+    key = os.environ.get("ATLAS_TLS_KEY", "").strip()
+    if cert and key:
+        return {"ssl_certfile": cert, "ssl_keyfile": key}
+    if os.environ.get("ATLAS_TLS_SELF_SIGNED", "").strip().lower() in ("1", "true", "yes", "on"):
+        from services.hud.tls_helper import ensure_self_signed_cert
+
+        cert_path, key_path = ensure_self_signed_cert(REPO / "data" / "tls")
+        return {"ssl_certfile": str(cert_path), "ssl_keyfile": str(key_path)}
+    return {}
+
+
+def _log_https_banner(tls: dict[str, str]) -> None:
+    from services.hud.tls_helper import lan_ips
+
+    host = BIND if BIND not in ("0.0.0.0", "::", "") else (lan_ips() or ["localhost"])[0]
+    if ":" in host:
+        host = f"[{host}]"
+    print(f"[workbench] HTTPS 已启用：https://{host}:{PORT}/hud/ （局域网/裸 IP 也可录音）", flush=True)
+    if tls["ssl_certfile"].endswith("atlas-cert.pem"):
+        print(f"[workbench] 自签证书：{tls['ssl_certfile']}（10 年有效，SAN 含本机局域网 IP）。"
+              "首次打开浏览器会提示证书不受信任：选择「继续访问/高级→继续」即可，"
+              "或把 atlas-cert.pem 安装到系统信任库消除提示。", flush=True)
+
+
 if __name__ == "__main__":
-    uvicorn.run(create_app(), host=BIND, port=PORT, log_level="info", proxy_headers=False, timeout_graceful_shutdown=5)
+    tls = _tls_run_options()
+    if tls:
+        _log_https_banner(tls)
+    uvicorn.run(create_app(), host=BIND, port=PORT, log_level="info", proxy_headers=False, timeout_graceful_shutdown=5, **tls)
