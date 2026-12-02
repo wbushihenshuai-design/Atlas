@@ -1,15 +1,16 @@
 """「狮宝网络」WeChat activation gate + Plan C cloud hologram unlock — full coverage.
 
 Every gate test explicitly opts in with ATLAS_WECHAT_GATE_ENABLED=1 (the default
-pytest bypass must NOT hide the interception logic). Upstream lionbao.com B2
-endpoints and the cloud asset hub are stubbed with httpx.MockTransport — no real
-network traffic, no AppSecret, no free LLM quota anywhere.
+pytest bypass must NOT hide the interception logic). Upstream ai.lionbao.com /
+lionbao.com B2 endpoints and the cloud asset hub are stubbed with httpx.MockTransport
+— no real network traffic, no AppSecret, no free LLM quota anywhere.
 """
 from __future__ import annotations
 
 import base64
 from contextlib import closing
 import hashlib
+import hmac
 import importlib.util
 import json
 import os
@@ -28,6 +29,12 @@ from services.hud import hologram, wechat_gate
 REPO = Path(__file__).resolve().parents[3]
 OPENID = "oX9z_gate_test_openid_0123456789"
 SENCE = 1234567890123456789
+AI_OPENID = "oAI9z_gate_test_openid_9876543210"
+AI_SCENE = "sc_9f3k2j5d8h1g4f7e"  # non-numeric sceneStr -> ai_lionbao routing
+AI_NICK = "测试用户小狮"
+AI_AVATAR = "https://wx.qlogo.cn/mmopen/test-fake-avatar/132"
+AI_QR_URL = "https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=GOOD_TICKET"
+BAD_TICKET_URL = "https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=undefined"
 
 
 def _basic_auth(password: str) -> str:
@@ -36,7 +43,11 @@ def _basic_auth(password: str) -> str:
 
 
 class UpstreamStub:
-    """Stubs lionbao.com B2 endpoints + the cloud asset hub, recording every call."""
+    """Stubs ai.lionbao.com + lionbao.com B2 endpoints + the cloud asset hub, recording every call.
+
+    The ai upstream defaults to ``ai_qr_status=404`` (absent), so ``auto`` mode in the
+    legacy tests seamlessly falls back to lionbao_b2 exactly like the real-world outage.
+    """
 
     def __init__(self) -> None:
         self.scanned = False
@@ -47,10 +58,33 @@ class UpstreamStub:
         self.hub_status = 200
         self.calls: list[tuple[str, str]] = []
         self.hub_headers: list[dict[str, str]] = []
+        # ai.lionbao.com scan-login protocol
+        self.ai_qr_status = 404
+        self.ai_qr_url = AI_QR_URL
+        self.ai_scene = AI_SCENE
+        self.ai_timeout = False
+        self.ai_scanned = False
+        self.ai_user: dict[str, Any] = {"id": AI_OPENID, "nickname": AI_NICK, "avatar": AI_AVATAR}
+        self.ai_checks: list[str] = []
 
     def handler(self, req: httpx.Request) -> httpx.Response:
         path = req.url.path
         self.calls.append((req.url.host, path))
+        if req.url.host == "ai.lionbao.com":
+            if path == "/api/login/qr":
+                assert req.method == "GET"
+                if self.ai_timeout:
+                    raise httpx.ConnectTimeout("simulated ai upstream timeout", request=req)
+                if self.ai_qr_status != 200:
+                    return httpx.Response(self.ai_qr_status, text="ai qr unavailable")
+                return httpx.Response(200, json={"sceneStr": self.ai_scene, "qrUrl": self.ai_qr_url})
+            if path == "/api/login/check":
+                assert req.method == "GET"
+                self.ai_checks.append(req.url.params.get("sceneStr"))
+                if self.ai_scanned:
+                    return httpx.Response(200, json={"success": True, "user": self.ai_user})
+                return httpx.Response(200, json={"success": False})
+            return httpx.Response(404, text="unexpected ai upstream call")
         if path == "/wp-json/b2/v1/getLoginQrcode":
             assert req.method == "POST"
             assert req.headers["content-type"].startswith("application/x-www-form-urlencoded")
@@ -88,6 +122,8 @@ def gate_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("ATLAS_WECHAT_ACTIVATION_FILE", str(tmp_path / "wechat_activation.json"))
     monkeypatch.setenv("ATLAS_HOLO_CACHE_DIR", str(tmp_path / "holo_cache"))
     monkeypatch.setenv("ATLAS_LIONBAO_BASE", "https://lionbao.com")
+    monkeypatch.setenv("ATLAS_AI_LIONBAO_BASE", "https://ai.lionbao.com")
+    monkeypatch.delenv("ATLAS_WECHAT_AUTH_PROVIDER", raising=False)  # default: auto
     monkeypatch.setenv("ATLAS_ASSET_HUB_URL", "https://assets.example.test")
     monkeypatch.delenv("ATLAS_WORKBENCH_TRUST_SUBNETS", raising=False)
     return tmp_path
@@ -524,3 +560,206 @@ def test_poll_status_falls_back_to_public_mplogin_on_403(monkeypatch, tmp_path):
     assert r2["openid_masked"] == "wx***"
     rec = wechat_gate.read_activation()
     assert rec is not None and rec["openid"] == "wx_b2_42"
+
+
+# --------------------------------------------------------------------------- ai.lionbao.com dual protocol + auto fallback
+def test_ai_lionbao_forced_qr_poll_activation_signed_identity_and_me(app, gate_env: Path, stub: UpstreamStub, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ATLAS_WECHAT_AUTH_PROVIDER", "ai_lionbao")
+    stub.ai_qr_status = 200
+    act_file = gate_env / "wechat_activation.json"
+    with closing(TestClient(app)) as client:
+        me0 = client.get("/api/atlas/wechat/me", headers=AUTH).json()
+        assert me0["activated"] is False
+        assert me0["provider"] == "" and me0["nickname"] == "" and me0["avatar"] == ""
+
+        qr = client.post("/api/atlas/wechat/qr", headers=AUTH).json()
+        assert qr["ok"] is True and qr["provider"] == "ai_lionbao"
+        assert qr["qrcode"] == AI_QR_URL and qr["sence_id"] == AI_SCENE and qr["ttl_seconds"] == 110
+
+        pending = client.post("/api/atlas/wechat/status",
+                              json={"sence_id": AI_SCENE, "provider": "ai_lionbao"}, headers=AUTH).json()
+        assert pending == {"ok": True, "activated": False, "status": "pending"}
+        assert client.get("/api/hud/state", headers=AUTH).status_code == 403
+
+        stub.ai_scanned = True
+        done = client.post("/api/atlas/wechat/status",
+                           json={"sence_id": AI_SCENE, "provider": "ai_lionbao"}, headers=AUTH).json()
+        assert done["ok"] is True and done["activated"] is True
+        assert done["openid_masked"] == wechat_gate.mask_openid(AI_OPENID)
+        assert AI_OPENID not in json.dumps(done)  # never leak the full openid
+
+        assert stat.S_IMODE(act_file.stat().st_mode) == 0o600
+        assert stat.S_IMODE((gate_env / ".wechat_gate_key").stat().st_mode) == 0o600
+        record = json.loads(act_file.read_text(encoding="utf-8"))
+        assert record["openid"] == AI_OPENID and record["sence_id"] == AI_SCENE
+        assert record["provider"] == "ai_lionbao"
+        assert record["nickname"] == AI_NICK and record["avatar"] == AI_AVATAR
+        assert len(record["sig"]) == 64
+        assert list(gate_env.glob("*.tmp")) == []  # atomic write leaves no temp file
+
+        me = client.get("/api/atlas/wechat/me", headers=AUTH).json()
+        assert me["activated"] is True and me["provider"] == "ai_lionbao"
+        assert me["nickname"] == AI_NICK and me["avatar"] == AI_AVATAR
+        assert me["openid_masked"] == wechat_gate.mask_openid(AI_OPENID)
+        r = client.get("/api/hud/state", headers=AUTH)
+        assert r.status_code == 503  # gate passed; closed proxy port, not a 403 block
+
+        # nickname / avatar are covered by the HMAC: tampering either one is rejected
+        original = act_file.read_text(encoding="utf-8")
+        for field, evil in (("nickname", "冒充昵称"), ("avatar", "https://evil.example.test/a.png")):
+            tampered = json.loads(original)
+            tampered[field] = evil
+            act_file.write_text(json.dumps(tampered, ensure_ascii=False), encoding="utf-8")
+            assert client.get("/api/atlas/wechat/me", headers=AUTH).json()["activated"] is False
+            assert client.get("/api/hud/state", headers=AUTH).status_code == 403
+        act_file.write_text(original, encoding="utf-8")
+        assert client.get("/api/atlas/wechat/me", headers=AUTH).json()["activated"] is True
+
+        out = client.post("/api/atlas/wechat/logout", headers=AUTH).json()
+        assert out["ok"] is True and out["activated"] is False
+        assert not act_file.exists()
+
+
+@pytest.mark.parametrize("bad_url", [
+    BAD_TICKET_URL,
+    "https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=null",
+    "https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=&scene=1",
+    "https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=",
+    "",
+    "ftp://example.test/qr.png",
+    "javascript:alert(1)",
+])
+def test_ai_lionbao_broken_ticket_qr_strictly_rejected(app, gate_env: Path, stub: UpstreamStub, monkeypatch: pytest.MonkeyPatch, bad_url: str):
+    monkeypatch.setenv("ATLAS_WECHAT_AUTH_PROVIDER", "ai_lionbao")
+    stub.ai_qr_status = 200
+    stub.ai_qr_url = bad_url
+    with closing(TestClient(app)) as client:
+        r = client.post("/api/atlas/wechat/qr", headers=AUTH)
+        assert r.status_code == 502
+        assert r.json()["code"] == "WECHAT_QR_UPSTREAM_ERROR"
+        assert not (gate_env / "wechat_activation.json").exists()
+        # forced ai_lionbao must NOT silently borrow the b2 upstream
+        assert not any(host == "lionbao.com" for host, _ in stub.calls)
+
+
+def test_auto_mode_bad_ticket_falls_back_to_b2_and_polls(app, gate_env: Path, stub: UpstreamStub, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ATLAS_WECHAT_AUTH_PROVIDER", "auto")
+    stub.ai_qr_status = 200
+    stub.ai_qr_url = BAD_TICKET_URL
+    with closing(TestClient(app)) as client:
+        qr = client.post("/api/atlas/wechat/qr", headers=AUTH).json()
+        assert qr["ok"] is True and qr["provider"] == "lionbao_b2"
+        assert qr["qrcode"] == "https://lionbao.com/qr/live.png"
+        assert qr["sence_id"] == str(SENCE) and qr["ttl_seconds"] == 110
+        hosts_paths = [(h, p) for h, p in stub.calls]
+        assert ("ai.lionbao.com", "/api/login/qr") in hosts_paths
+        assert hosts_paths.index(("ai.lionbao.com", "/api/login/qr")) < hosts_paths.index(("lionbao.com", "/wp-json/b2/v1/getLoginQrcode"))
+
+        # numeric sence_id without provider auto-routes to lionbao_b2
+        pending = client.post("/api/atlas/wechat/status", json={"sence_id": qr["sence_id"]}, headers=AUTH).json()
+        assert pending == {"ok": True, "activated": False, "status": "pending"}
+        stub.scanned = True
+        done = client.post("/api/atlas/wechat/status", json={"sence_id": qr["sence_id"]}, headers=AUTH).json()
+        assert done["ok"] is True and done["activated"] is True
+        record = json.loads((gate_env / "wechat_activation.json").read_text(encoding="utf-8"))
+        assert record["provider"] == "lionbao_b2" and record["openid"] == OPENID
+        me = client.get("/api/atlas/wechat/me", headers=AUTH).json()
+        assert me["provider"] == "lionbao_b2" and me["nickname"] == "" and me["avatar"] == ""
+
+
+@pytest.mark.parametrize("mode", ["timeout", "http500", "absent404"])
+def test_auto_mode_falls_back_on_ai_timeout_or_error(app, stub: UpstreamStub, monkeypatch: pytest.MonkeyPatch, mode: str):
+    monkeypatch.setenv("ATLAS_WECHAT_AUTH_PROVIDER", "auto")
+    if mode == "timeout":
+        stub.ai_timeout = True
+    elif mode == "http500":
+        stub.ai_qr_status = 500
+    else:
+        stub.ai_qr_status = 404
+    with closing(TestClient(app)) as client:
+        qr = client.post("/api/atlas/wechat/qr", headers=AUTH).json()
+        assert qr["ok"] is True and qr["provider"] == "lionbao_b2"
+        assert qr["qrcode"] == "https://lionbao.com/qr/live.png"
+
+
+def test_forced_lionbao_b2_never_touches_ai(app, stub: UpstreamStub, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ATLAS_WECHAT_AUTH_PROVIDER", "lionbao_b2")
+    stub.ai_qr_status = 200  # ai upstream healthy, but forced b2 must ignore it
+    with closing(TestClient(app)) as client:
+        qr = client.post("/api/atlas/wechat/qr", headers=AUTH).json()
+        assert qr["ok"] is True and qr["provider"] == "lionbao_b2"
+        assert not any(host == "ai.lionbao.com" for host, _ in stub.calls)
+        stub.scanned = True
+        done = client.post("/api/atlas/wechat/status",
+                           json={"sence_id": qr["sence_id"], "provider": "lionbao_b2"}, headers=AUTH).json()
+        assert done["ok"] is True and done["activated"] is True
+        assert not any(host == "ai.lionbao.com" for host, _ in stub.calls)
+
+
+def test_status_routes_by_explicit_provider_or_sence_shape(app, gate_env: Path, stub: UpstreamStub):
+    stub.ai_qr_status = 200
+    stub.ai_scanned = True
+    stub.scanned = True
+    act_file = gate_env / "wechat_activation.json"
+    with closing(TestClient(app)) as client:
+        # non-numeric sence_id without provider -> ai_lionbao
+        done = client.post("/api/atlas/wechat/status", json={"sence_id": AI_SCENE}, headers=AUTH).json()
+        assert done["activated"] is True and stub.ai_checks[-1] == AI_SCENE
+        assert json.loads(act_file.read_text(encoding="utf-8"))["provider"] == "ai_lionbao"
+        client.post("/api/atlas/wechat/logout", headers=AUTH)
+        # pure-digit sence_id without provider -> lionbao_b2
+        done = client.post("/api/atlas/wechat/status", json={"sence_id": str(SENCE)}, headers=AUTH).json()
+        assert done["activated"] is True
+        assert json.loads(act_file.read_text(encoding="utf-8"))["provider"] == "lionbao_b2"
+        client.post("/api/atlas/wechat/logout", headers=AUTH)
+        # explicit provider wins over the digit shape
+        done = client.post("/api/atlas/wechat/status",
+                           json={"sence_id": "12345", "provider": "ai_lionbao"}, headers=AUTH).json()
+        assert done["activated"] is True and stub.ai_checks[-1] == "12345"
+        assert json.loads(act_file.read_text(encoding="utf-8"))["provider"] == "ai_lionbao"
+        # missing / empty / bool sence_id stays a 400
+        for bad_body in ({}, {"sence_id": ""}, {"sence_id": "   "}, {"sence_id": True}):
+            r = client.post("/api/atlas/wechat/status", json=bad_body, headers=AUTH)
+            assert r.status_code == 400 and r.json()["code"] == "INVALID_SENCE_ID"
+
+
+def test_legacy_activation_record_without_identity_still_verifies(app, gate_env: Path, stub: UpstreamStub):
+    with closing(TestClient(app)) as client:
+        _activate(client, stub)  # creates the 0600 gate key
+        key = bytes.fromhex((gate_env / ".wechat_gate_key").read_text(encoding="utf-8").strip())
+        # exact legacy on-disk format: 3-field signed payload, no provider/nickname/avatar
+        legacy = {"openid": OPENID, "sence_id": str(SENCE), "activated_at": "2026-01-01T00:00:00Z"}
+        payload = json.dumps(legacy, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        sig = hmac.new(key, payload, hashlib.sha256).hexdigest()
+        act_file = gate_env / "wechat_activation.json"
+        act_file.write_text(json.dumps({**legacy, "official_account": "狮宝网络", "sig": sig}), encoding="utf-8")
+        me = client.get("/api/atlas/wechat/me", headers=AUTH).json()
+        assert me["activated"] is True
+        assert me["provider"] == "" and me["nickname"] == "" and me["avatar"] == ""
+        assert client.get("/api/hud/state", headers=AUTH).status_code == 503
+        # grafting an unsigned nickname onto a legacy record is rejected
+        forged = json.loads(act_file.read_text(encoding="utf-8"))
+        forged["nickname"] = "冒充昵称"
+        act_file.write_text(json.dumps(forged, ensure_ascii=False), encoding="utf-8")
+        assert client.get("/api/atlas/wechat/me", headers=AUTH).json()["activated"] is False
+
+
+@pytest.mark.parametrize("avatar,expected", [
+    ("javascript:alert(1)", ""),
+    ("data:image/png;base64,AAAA", ""),
+    ("http://wx.qlogo.cn/mmopen/test-fake-avatar/64", "http://wx.qlogo.cn/mmopen/test-fake-avatar/64"),
+])
+def test_ai_avatar_only_http_urls_persisted(app, gate_env: Path, stub: UpstreamStub, monkeypatch: pytest.MonkeyPatch, avatar: str, expected: str):
+    monkeypatch.setenv("ATLAS_WECHAT_AUTH_PROVIDER", "ai_lionbao")
+    stub.ai_qr_status = 200
+    stub.ai_scanned = True
+    stub.ai_user = {"id": AI_OPENID, "nickname": AI_NICK, "avatar": avatar}
+    with closing(TestClient(app)) as client:
+        qr = client.post("/api/atlas/wechat/qr", headers=AUTH).json()
+        done = client.post("/api/atlas/wechat/status",
+                           json={"sence_id": qr["sence_id"], "provider": "ai_lionbao"}, headers=AUTH).json()
+        assert done["activated"] is True
+        record = json.loads((gate_env / "wechat_activation.json").read_text(encoding="utf-8"))
+        assert record["avatar"] == expected and record["nickname"] == AI_NICK
+        me = client.get("/api/atlas/wechat/me", headers=AUTH).json()
+        assert me["avatar"] == expected and me["nickname"] == AI_NICK

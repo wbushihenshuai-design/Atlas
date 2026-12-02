@@ -111,7 +111,8 @@ cd web && npm test && npx tsc --noEmit                       # vitest 173＋tsc 
 **公众号「狮宝网络」（微信认证服务号）· 官网 https://lionbao.com · 微信小程序「狮子的宝」**
 
 - 公众号入口提供扫码激活，默认仅在解锁云端资产时使用；设置 `ATLAS_WECHAT_REQUIRE_HUD=1` 可恢复全局激活门：微信扫码关注「狮宝网络」后自动激活（复用 lionbao.com 公开 B2 认证服务号接口，无需任何 AppSecret）。
-- 激活记录 `{openid, sence_id, activated_at}` 用本机自动生成的 0600 密钥（`data/.wechat_gate_key`）做 HMAC-SHA256 签名后写入 `data/wechat_activation.json`（0600），手写假 JSON 无法绕过。启用全局激活门后，未激活时 `/api/hud/*` 一律 403 `WECHAT_ACTIVATION_REQUIRED`，`/ws/hud` 以关闭码 4403 拒绝；`/hud/` 静态页、`/health/*`、`/login`、`/logout` 与 `/api/atlas/wechat/*` 保持放行以完成激活。
+- **双协议扫码 + 智能兜底**：`ATLAS_WECHAT_AUTH_PROVIDER=auto`（默认）优先走 `ai.lionbao.com` 扫码登录（`/api/login/qr` + `/api/login/check`，激活后带回微信昵称与头像）；上游超时、报错或返回 `ticket=undefined` / `ticket=null` / `ticket=&` / 空 `ticket=` 坏二维码时**严格拦截并自动无缝降级**到 `lionbao.com` B2 取码。也可强制 `ai_lionbao` 或 `lionbao_b2`。`/api/atlas/wechat/status` 支持显式 `provider`，或按 `sence_id` 格式自动路由（纯数字 → B2，非纯数字 → ai.lionbao）；`/api/atlas/wechat/me` 返回 `provider` / `nickname` / `avatar`（未提供时为空字符串），HUD 顶栏与品牌卡展示圆角头像 + 昵称。
+- 激活记录 `{openid, sence_id, provider, nickname, avatar, activated_at}` 用本机自动生成的 0600 密钥（`data/.wechat_gate_key`）做 HMAC-SHA256 签名后**原子写入** `data/wechat_activation.json`（0600）；`nickname` / `avatar` 一并纳入签名防篡改，兼容读取旧版无昵称/头像的激活记录，手写假 JSON 无法绕过。启用全局激活门后，未激活时 `/api/hud/*` 一律 403 `WECHAT_ACTIVATION_REQUIRED`，`/ws/hud` 以关闭码 4403 拒绝；`/hud/` 静态页、`/health/*`、`/login`、`/logout` 与 `/api/atlas/wechat/*` 保持放行以完成激活。
 - 公开仓库仅内置 **1 个轻量演示模型**（工业离心泵）开箱即玩；其余 **6 个高精度模型**在激活后凭 openid 从 `ATLAS_ASSET_HUB_URL` 下载，sha256 校验通过后缓存至 `data/holo_cache/`，3D 全息画布立刻渲染。模型清单见 `services/hud/holo_catalog.json`。
 - 运营 / 自托管可用极简云端资产分发服务（纯 stdlib）：
 
@@ -121,7 +122,7 @@ cd web && npm test && npx tsc --noEmit                       # vitest 173＋tsc 
   # 签发令牌：python3 scripts/asset_hub_server.py --assets-dir ... --token-secret <secret> --issue-token <openid>
   ```
 
-- 相关环境变量见 `.env.example`：`ATLAS_WECHAT_GATE_ENABLED`（默认 `1`）、`ATLAS_LIONBAO_BASE`、`ATLAS_WECHAT_ACTIVATION_FILE`、`ATLAS_ASSET_HUB_URL`、`ATLAS_TRIAL_STATUS_URL`、`ATLAS_TRIAL_CLAIM_URL`。
+- 相关环境变量见 `.env.example`：`ATLAS_WECHAT_GATE_ENABLED`（默认 `1`）、`ATLAS_WECHAT_AUTH_PROVIDER`（`auto` / `ai_lionbao` / `lionbao_b2`，默认 `auto`）、`ATLAS_AI_LIONBAO_BASE`（默认 `https://ai.lionbao.com`）、`ATLAS_LIONBAO_BASE`、`ATLAS_WECHAT_ACTIVATION_FILE`、`ATLAS_ASSET_HUB_URL`、`ATLAS_TRIAL_STATUS_URL`、`ATLAS_TRIAL_CLAIM_URL`。
 - **$1 体验 Key 领取**：关注「狮宝网络」后，在微信小程序「狮子的宝」完成一次点击，即可在设置向导「$1 体验 Key」页一键领取并自动配置。领取完全由服务端验证：身份只来自本机 HMAC 验签的激活记录，浏览器提交的任何 openid/Key/额度一律忽略；上游未上线时诚实降级为手动填 Key。站长接入契约、幂等防刷（1 openid 限领 1 次、$1 限额）与部署命令见 [LIONBAO-TRIAL-INTEGRATION.md](docs/LIONBAO-TRIAL-INTEGRATION.md)，参考发放器为 `scripts/trial_issuer_example.py`（纯 stdlib + SQLite 账本，`--self-test` 自检）。
 - 坦诚说明：激活解锁云端 3D 资产；$1 体验 Key 需额外完成小程序点击后由服务端限量发放，不是无限免费额度。个人非商业使用免费，商用需另行授权。
 

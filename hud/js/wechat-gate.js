@@ -8,10 +8,11 @@
   const GATE_CODE = 'WECHAT_ACTIVATION_REQUIRED';
   const state = {
     gate_enabled: false, activated: false, openid_masked: '', activated_at: null,
+    provider: '', nickname: '', avatar: '',
     official_account: '狮宝网络', website: 'https://lionbao.com',
     miniprogram: '狮子的宝', qr_banner: '/hud/assets/shibao-wechat-qr.png',
   };
-  let locked = false, overlay = null, senceId = null, deadline = 0;
+  let locked = false, overlay = null, senceId = null, provider = null, deadline = 0;
   let countTimer = null, pollTimer = null, polling = false;
   const inerted = [];
 
@@ -57,6 +58,7 @@
 #wxBrandBtn{width:auto;padding:0 12px;border-radius:999px;gap:6px;display:inline-flex;align-items:center;white-space:nowrap;flex-shrink:0;font:500 12px/1 var(--f-cn,system-ui,sans-serif);letter-spacing:.02em;color:var(--ink,#eef6fc);border:1px solid rgba(255,255,255,.22)}
 #wxBrandBtn:hover{border-color:rgba(255,255,255,.38);background:rgba(255,255,255,.16)}
 #wxBrandBtn i{font-style:normal;font-size:13px}
+#wxBrandBtn img{width:18px;height:18px;border-radius:50%;object-fit:cover;display:block;flex-shrink:0}
 #wxBrandCard{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:18px;background:rgba(6,10,16,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 #wxBrandCard[hidden]{display:none}
 #wxBrandCard .wxb-box{width:min(360px,94vw);max-height:90vh;overflow:auto;border-radius:24px;padding:20px 22px;
@@ -72,6 +74,12 @@
 #wxBrandCard ul{list-style:none;margin:0 0 12px;padding:0;font-size:12.5px;line-height:2;color:#b8ccdc}
 #wxBrandCard ul b{color:#f2f7fc;font-weight:500}
 #wxBrandCard ul a{color:#7FDBFF;text-decoration:none}
+#wxBrandCard .wxb-id{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border-radius:14px;background:rgba(127,219,255,.08);border:1px solid rgba(127,219,255,.22)}
+#wxBrandCard .wxb-id[hidden]{display:none}
+#wxBrandCard .wxb-id img{width:44px;height:44px;border-radius:50%;object-fit:cover;margin:0;box-shadow:none;flex-shrink:0}
+#wxBrandCard .wxb-idmark{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#0b121c;border:1px solid rgba(255,255,255,.22);font-size:20px;flex-shrink:0}
+#wxBrandCard .wxb-id b{display:block;font-size:13.5px;color:#f2f7fc;font-weight:600;word-break:break-all}
+#wxBrandCard .wxb-id small{display:block;font-size:10px;color:#9fd3ea;margin-top:2px}
 #wxBrandCard .wxb-state{padding:9px 12px;border-radius:12px;font-size:11.5px;line-height:1.6;margin-bottom:12px;background:rgba(127,219,255,.1);border:1px solid rgba(127,219,255,.3);color:#9fd3ea;word-break:break-all}
 #wxBrandCard .wxb-state.off{background:rgba(255,174,107,.1);border-color:rgba(255,174,107,.35);color:#ffd9a8}
 #wxBrandCard .wxb-act{width:100%;padding:11px 0;border-radius:999px;background:#7FDBFF;color:#06121c;font-size:13.5px;font-weight:600}
@@ -85,6 +93,13 @@
   document.head.appendChild(css);
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  /* 头像仅允许 http(s)；加载失败时移除 img，回退 🦁 标记 */
+  const avatarOk = url => /^https?:\/\//i.test(String(url || ''));
+  const avatarImg = url => `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer">`;
+  function guardAvatar(root) {
+    const im = root && root.querySelector('img');
+    if (im) im.addEventListener('error', () => im.remove());
+  }
 
   /* ---------- toast ---------- */
   let toastEl = null, toastTimer = null;
@@ -201,6 +216,7 @@
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok || !d.qrcode) throw new Error(d.message || ('HTTP ' + r.status));
       senceId = d.sence_id;
+      provider = d.provider || null;
       deadline = Date.now() + (Number(d.ttl_seconds) || 110) * 1000;
       img.src = d.qrcode;
       overlay.querySelector('#wxgStatus').textContent = '请用微信扫一扫，关注「狮宝网络」';
@@ -222,7 +238,7 @@
     try {
       const r = await origFetch(API + '/status', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sence_id: senceId }),
+        body: JSON.stringify(provider ? { sence_id: senceId, provider } : { sence_id: senceId }),
       });
       const d = await r.json().catch(() => ({}));
       if (d && d.ok && d.activated) { onActivated(d.openid_masked); return; }
@@ -245,6 +261,7 @@
     setInert(false);
     toast('已通过「狮宝网络」激活 Atlas');
     renderBrand();
+    refreshMe(); /* 拉取 provider / nickname / avatar 并刷新品牌展示 */
     if (window.hudReconnectLive) window.hudReconnectLive();
   }
 
@@ -256,12 +273,23 @@
   /* ---------- 品牌入口：顶栏徽章 + 菜单项 + 卡片 ---------- */
   let brandCard = null;
   function renderBrand() {
+    const nick = state.activated ? String(state.nickname || '') : '';
+    const ava = state.activated && avatarOk(state.avatar) ? String(state.avatar) : '';
     const st = brandCard && brandCard.querySelector('.wxb-state');
     if (st) {
       st.classList.toggle('off', !state.activated);
       st.innerHTML = state.activated
         ? '✅ 已激活 · 微信 openid <b>' + esc(state.openid_masked || '—') + '</b>' + (state.activated_at ? '<br>激活时间 ' + esc(state.activated_at) : '')
         : '⚠ 未激活 · 扫码关注「狮宝网络」后即可免费使用并解锁云端 3D 模型库';
+    }
+    const idBox = brandCard && brandCard.querySelector('.wxb-id');
+    if (idBox) {
+      idBox.hidden = !(nick || ava);
+      if (nick || ava) {
+        idBox.innerHTML = (ava ? avatarImg(ava) : '<span class="wxb-idmark" aria-hidden="true">🦁</span>')
+          + '<span><b>' + esc(nick || '微信用户') + '</b><small>已激活微信身份</small></span>';
+        guardAvatar(idBox);
+      }
     }
     const act = brandCard && brandCard.querySelector('.wxb-act');
     if (act) {
@@ -270,7 +298,16 @@
       if (ghost) ghost.hidden = !state.activated;
     }
     const btn = document.getElementById('wxBrandBtn');
-    if (btn) btn.title = state.activated ? '狮宝网络 · 已激活' : '狮宝网络 · 待激活';
+    if (btn) {
+      btn.title = state.activated ? '狮宝网络 · 已激活' : '狮宝网络 · 待激活';
+      if (nick || ava) {
+        btn.innerHTML = (ava ? avatarImg(ava) : '<i aria-hidden="true">🦁</i>')
+          + '<span>' + esc(nick || '狮宝网络') + '</span>';
+        guardAvatar(btn);
+      } else {
+        btn.innerHTML = '<i aria-hidden="true">🦁</i><span>狮宝网络</span>';
+      }
+    }
   }
 
   function openBrand() {
@@ -285,6 +322,7 @@
           <li>官网 <a href="${esc(state.website)}" target="_blank" rel="noopener">https://lionbao.com</a></li>
           <li>微信小程序 <b>${esc(state.miniprogram)}</b></li>
         </ul>
+        <div class="wxb-id" hidden></div>
         <div class="wxb-state off"></div>
         <button type="button" class="wxb-act">立即扫码激活</button>
         <button type="button" class="wxb-act ghost" hidden>切换微信号（退出本地激活）</button>
@@ -296,6 +334,7 @@
       brandCard.querySelector('.wxb-act.ghost').addEventListener('click', async () => {
         try { await origFetch(API + '/logout', { method: 'POST' }); } catch (_) {}
         state.activated = false; state.openid_masked = ''; state.activated_at = null;
+        state.provider = ''; state.nickname = ''; state.avatar = '';
         closeBrand(); renderBrand(); lock();
       });
       document.addEventListener('keydown', e => { if (e.key === 'Escape' && !locked && brandCard && !brandCard.hidden) closeBrand(); }, true);
