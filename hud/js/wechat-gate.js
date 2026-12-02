@@ -19,81 +19,112 @@
   const css = document.createElement('style');
   css.textContent = `
 #wxGate{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:18px;
-  background:radial-gradient(circle at 30% 22%,rgba(127,219,255,.14),transparent 46%),radial-gradient(circle at 74% 78%,rgba(255,174,107,.12),transparent 48%),rgba(3,7,13,.88);
-  backdrop-filter:blur(26px) saturate(150%);-webkit-backdrop-filter:blur(26px) saturate(150%);
+  background:rgba(6,6,8,.58);
+  backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);
   opacity:1;transition:opacity .5s}
+#wxGate::before,#wxGate::after{content:"";position:absolute;width:56vmax;height:56vmax;border-radius:50%;pointer-events:none;filter:blur(10px)}
+#wxGate::before{left:-18vmax;top:-20vmax;background:radial-gradient(circle,rgba(216,134,68,.20) 0%,rgba(216,134,68,.06) 44%,transparent 70%)}
+#wxGate::after{right:-20vmax;bottom:-22vmax;background:radial-gradient(circle,rgba(66,146,184,.18) 0%,rgba(66,146,184,.05) 46%,transparent 72%)}
 #wxGate.off{opacity:0;pointer-events:none}
 #wxGate[hidden]{display:none}
-#wxGate .wxg-card{width:min(430px,94vw);max-height:92vh;overflow:auto;padding:26px 26px 20px;border-radius:26px;
-  background:linear-gradient(150deg,rgba(255,255,255,.13),rgba(255,255,255,.045) 55%,rgba(10,18,28,.5));
-  border:1px solid rgba(255,255,255,.24);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 30px 70px rgba(0,0,0,.6);
-  backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);
-  color:#f2f7fc;font-family:var(--f-cn,-apple-system,BlinkMacSystemFont,'PingFang SC','Segoe UI',sans-serif);text-align:center}
+#wxGate .wxg-card{position:relative;width:min(430px,94vw);max-height:92vh;overflow:auto;padding:10px;border-radius:30px;
+  background:linear-gradient(150deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.028) 42%,rgba(18,18,22,.50) 100%);
+  border:0;
+  box-shadow:0 30px 70px rgba(0,0,0,.62);
+  backdrop-filter:blur(30px) saturate(165%);-webkit-backdrop-filter:blur(30px) saturate(165%);
+  color:#F5F5F7;font-family:var(--f-cn,-apple-system,BlinkMacSystemFont,'PingFang SC','Segoe UI',sans-serif);text-align:center}
+#wxGate .wxg-card::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;
+  background:linear-gradient(135deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,.14) 26%,rgba(255,255,255,.04) 56%,rgba(255,255,255,.10) 100%);
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+#wxGate .wxg-card::after{content:"";position:absolute;inset:0;border-radius:inherit;
+  background:radial-gradient(200px 110px at 88% -6%,rgba(232,196,138,.14) 0%,rgba(216,224,116,.05) 46%,transparent 74%);pointer-events:none}
+#wxGate .tg-grain,#wxBrandCard .tg-grain{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:160px 160px;mix-blend-mode:overlay;opacity:.035}
+#wxGate .wxg-pocket{position:relative;z-index:2;border-radius:22px;padding:24px 22px 18px;background:rgba(255,255,255,.042);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 #wxGate .wxg-brand{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:14px}
-#wxGate .wxg-mark{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#0b121c;border:1px solid rgba(255,255,255,.22);font-size:19px}
-#wxGate .wxg-brand b{font-size:16px;letter-spacing:1.5px;display:block;text-align:left}
-#wxGate .wxg-brand small{display:block;font-size:10.5px;color:#9fd3ea;margin-top:2px;text-align:left;letter-spacing:.06em}
-#wxGate h2{margin:2px 0 8px;font-size:19px;font-weight:600;letter-spacing:.04em}
-#wxGate .wxg-sub{margin:0 0 16px;font-size:12.5px;line-height:1.7;color:#b8ccdc}
+#wxGate .wxg-mark{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(8,8,10,.72);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.86)}
+#wxGate .wxg-mark svg{width:20px;height:20px}
+#wxGate .wxg-brand b{font-size:15px;font-weight:400;letter-spacing:1.2px;display:block;text-align:left}
+#wxGate .wxg-brand small{display:flex;align-items:center;gap:6px;font-size:10.5px;color:rgba(255,255,255,.48);margin-top:2px;text-align:left;letter-spacing:.06em}
+#wxGate h2{margin:2px 0 8px;font-size:20px;font-weight:300;letter-spacing:-.01em}
+#wxGate .wxg-sub{margin:0 0 16px;font-size:12.5px;line-height:1.7;color:rgba(255,255,255,.52)}
 #wxGate .wxg-qr{position:relative;width:224px;height:224px;margin:0 auto;border-radius:18px;overflow:hidden;
-  background:#fff;border:1px solid rgba(255,255,255,.3);box-shadow:0 12px 32px rgba(0,0,0,.45)}
+  background:#fff;padding:10px;border:0;box-shadow:0 0 0 1px rgba(255,255,255,.16),0 14px 34px rgba(0,0,0,.52),0 0 26px rgba(216,224,116,.10)}
 #wxGate .wxg-qr img{width:100%;height:100%;object-fit:contain;display:block}
 #wxGate .wxg-qr img[hidden]{display:none}
-#wxGate .wxg-spin{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,14,22,.92)}
+#wxGate .wxg-spin{position:absolute;inset:0;display:grid;place-items:center;background:rgba(246,246,248,.94)}
 #wxGate .wxg-spin[hidden]{display:none}
-#wxGate .wxg-spin i{width:38px;height:38px;border-radius:50%;border:3px solid rgba(127,219,255,.25);border-top-color:#7FDBFF;animation:wxgSpin 1s linear infinite}
+#wxGate .wxg-spin i{width:38px;height:38px;border-radius:50%;border:2px solid rgba(10,10,13,.15);border-top-color:#0A0A0C;animation:wxgSpin 1s linear infinite}
 @keyframes wxgSpin{to{transform:rotate(360deg)}}
-#wxGate .wxg-err{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;background:rgba(8,14,22,.96);color:#ffb8b8;font-size:11.5px;line-height:1.5}
-#wxGate .wxg-err img{width:118px;height:118px;object-fit:contain;border-radius:10px;background:#fff;padding:3px}
+#wxGate .wxg-err{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;background:rgba(246,246,248,.96);color:#A8443A;font-size:11.5px;line-height:1.5}
+#wxGate .wxg-err img{width:118px;height:118px;object-fit:contain;border-radius:10px;background:#fff;padding:0}
 #wxGate .wxg-err[hidden]{display:none}
 #wxGate button{border:0;border-radius:999px;cursor:pointer;font-family:inherit}
-#wxGate .wxg-retry{padding:8px 18px;background:#7FDBFF;color:#06121c;font-size:12.5px;font-weight:600}
-#wxGate .wxg-count{margin:14px 0 4px;font-size:11.5px;color:#8aa2b6}
-#wxGate .wxg-count b{color:#7FDBFF;font-size:13px}
-#wxGate .wxg-status{font-size:12.5px;color:#9fd3ea;min-height:18px;margin-bottom:10px}
-#wxGate .wxg-meta{font-size:11.5px;color:#b8ccdc;line-height:1.8}
-#wxGate .wxg-meta a{color:#7FDBFF;text-decoration:none}
-#wxGate .wxg-note{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12);font-size:10.5px;color:#7d93a6;line-height:1.6}
-#wxBrandBtn{width:auto;padding:0 12px;border-radius:999px;gap:6px;display:inline-flex;align-items:center;white-space:nowrap;flex-shrink:0;font:500 12px/1 var(--f-cn,system-ui,sans-serif);letter-spacing:.02em;color:var(--ink,#eef6fc);border:1px solid rgba(255,255,255,.22)}
-#wxBrandBtn:hover{border-color:rgba(255,255,255,.38);background:rgba(255,255,255,.16)}
-#wxBrandBtn i{font-style:normal;font-size:13px}
+#wxGate .wxg-retry{padding:8px 18px;background:#0A0A0C;color:#FFFFFF;font-size:12.5px;font-weight:500}
+#wxGate .wxg-count{margin:14px 0 4px;font-size:11.5px;color:rgba(255,255,255,.44)}
+#wxGate .wxg-count b{color:#FFFFFF;font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
+#wxGate .wxg-status{font-size:12.5px;color:rgba(255,255,255,.62);min-height:18px;margin-bottom:10px}
+#wxGate .wxg-meta{font-size:11.5px;color:rgba(255,255,255,.52);line-height:1.8}
+#wxGate .wxg-meta a{color:rgba(255,255,255,.78);text-decoration:none}
+#wxGate .wxg-note{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);font-size:10.5px;color:rgba(255,255,255,.38);line-height:1.6}
+#wxBrandBtn{width:auto;padding:0 12px;border-radius:999px;gap:7px;display:inline-flex;align-items:center;white-space:nowrap;flex-shrink:0;font:500 12px/1 var(--f-cn,system-ui,sans-serif);letter-spacing:.02em;color:var(--ink,#F5F5F7);border:1px solid rgba(255,255,255,.08)}
+#wxBrandBtn:hover{border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.10)}
+#wxBrandBtn svg{width:16px;height:16px;color:rgba(255,255,255,.86);flex:none}
+#wxBrandBtn .wx-dot{width:5px;height:5px;border-radius:50%;background:#D8E074;box-shadow:0 0 8px rgba(216,224,116,.7);flex:none}
+#wxBrandBtn .wx-dot.off{background:rgba(216,134,68,.9);box-shadow:0 0 8px rgba(216,134,68,.55)}
 #wxBrandBtn img{width:18px;height:18px;border-radius:50%;object-fit:cover;display:block;flex-shrink:0}
-#wxBrandCard{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:18px;background:rgba(6,10,16,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#wxBrandCard{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:18px;background:rgba(6,6,8,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 #wxBrandCard[hidden]{display:none}
-#wxBrandCard .wxb-box{width:min(360px,94vw);max-height:90vh;overflow:auto;border-radius:24px;padding:20px 22px;
-  background:linear-gradient(150deg,rgba(255,255,255,.13),rgba(255,255,255,.045) 55%,rgba(10,18,28,.5));
-  border:1px solid rgba(255,255,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 26px 60px rgba(0,0,0,.55);
-  backdrop-filter:blur(28px) saturate(170%);-webkit-backdrop-filter:blur(28px) saturate(170%);
-  color:#f2f7fc;font-family:var(--f-cn,-apple-system,'PingFang SC','Segoe UI',sans-serif)}
+#wxBrandCard .wxb-box{position:relative;width:min(360px,94vw);max-height:90vh;overflow:auto;border-radius:26px;padding:10px;
+  background:linear-gradient(150deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.028) 42%,rgba(18,18,22,.50) 100%);
+  border:0;box-shadow:0 26px 60px rgba(0,0,0,.58);
+  backdrop-filter:blur(28px) saturate(165%);-webkit-backdrop-filter:blur(28px) saturate(165%);
+  color:#F5F5F7;font-family:var(--f-cn,-apple-system,'PingFang SC','Segoe UI',sans-serif)}
+#wxBrandCard .wxb-box::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;
+  background:linear-gradient(135deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,.14) 26%,rgba(255,255,255,.04) 56%,rgba(255,255,255,.10) 100%);
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+#wxBrandCard .wxb-box::after{content:"";position:absolute;inset:0;border-radius:inherit;
+  background:radial-gradient(180px 100px at 88% -6%,rgba(232,196,138,.13) 0%,rgba(216,224,116,.05) 46%,transparent 74%);pointer-events:none}
+#wxBrandCard .wxb-pocket{position:relative;z-index:2;border-radius:20px;padding:18px 20px;background:rgba(255,255,255,.042);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 #wxBrandCard .wxb-head{display:flex;align-items:center;gap:9px;margin-bottom:12px}
-#wxBrandCard .wxb-head b{font-size:15px;letter-spacing:1px;flex:1}
-#wxBrandCard .wxb-head small{display:block;font-size:10px;color:#9fd3ea;margin-top:2px}
-#wxBrandCard .wxb-x{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#b8ccdc;width:28px;height:28px;border-radius:50%;font-size:14px;line-height:1}
-#wxBrandCard img{width:100%;height:auto;display:block;margin:0 auto 14px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
-#wxBrandCard ul{list-style:none;margin:0 0 12px;padding:0;font-size:12.5px;line-height:2;color:#b8ccdc}
-#wxBrandCard ul b{color:#f2f7fc;font-weight:500}
-#wxBrandCard ul a{color:#7FDBFF;text-decoration:none}
-#wxBrandCard .wxb-id{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border-radius:14px;background:rgba(127,219,255,.08);border:1px solid rgba(127,219,255,.22)}
+#wxBrandCard .wxb-head b{font-size:15px;font-weight:400;letter-spacing:1px;flex:1}
+#wxBrandCard .wxb-head small{display:block;font-size:10px;color:rgba(255,255,255,.48);margin-top:2px}
+#wxBrandCard .wxb-seal{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(8,8,10,.72);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.86);flex:none}
+#wxBrandCard .wxb-seal svg{width:17px;height:17px}
+#wxBrandCard .wxb-x{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);color:rgba(255,255,255,.62);width:28px;height:28px;border-radius:50%;font-size:14px;line-height:1}
+#wxBrandCard .wxb-qr{width:min(236px,100%);height:auto;display:block;margin:0 auto 14px;border-radius:16px;background:#fff;padding:9px;box-shadow:0 0 0 1px rgba(255,255,255,.16),0 12px 30px rgba(0,0,0,.5),0 0 22px rgba(216,224,116,.08)}
+#wxBrandCard ul{list-style:none;margin:0 0 12px;padding:0;font-size:12.5px;line-height:2;color:rgba(255,255,255,.62)}
+#wxBrandCard ul b{color:#F5F5F7;font-weight:500}
+#wxBrandCard ul a{color:rgba(255,255,255,.78);text-decoration:none}
+#wxBrandCard .wxb-id{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
 #wxBrandCard .wxb-id[hidden]{display:none}
 #wxBrandCard .wxb-id img{width:44px;height:44px;border-radius:50%;object-fit:cover;margin:0;box-shadow:none;flex-shrink:0}
-#wxBrandCard .wxb-idmark{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#0b121c;border:1px solid rgba(255,255,255,.22);font-size:20px;flex-shrink:0}
-#wxBrandCard .wxb-id b{display:block;font-size:13.5px;color:#f2f7fc;font-weight:600;word-break:break-all}
-#wxBrandCard .wxb-id small{display:block;font-size:10px;color:#9fd3ea;margin-top:2px}
-#wxBrandCard .wxb-state{padding:9px 12px;border-radius:12px;font-size:11.5px;line-height:1.6;margin-bottom:12px;background:rgba(127,219,255,.1);border:1px solid rgba(127,219,255,.3);color:#9fd3ea;word-break:break-all}
-#wxBrandCard .wxb-state.off{background:rgba(255,174,107,.1);border-color:rgba(255,174,107,.35);color:#ffd9a8}
-#wxBrandCard .wxb-act{width:100%;padding:11px 0;border-radius:999px;background:#7FDBFF;color:#06121c;font-size:13.5px;font-weight:600}
-#wxBrandCard .wxb-act.ghost{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#b8ccdc;font-weight:500;margin-top:8px}
+#wxBrandCard .wxb-idmark{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(8,8,10,.72);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.86);flex-shrink:0}
+#wxBrandCard .wxb-idmark svg{width:22px;height:22px}
+#wxBrandCard .wxb-id b{display:block;font-size:13.5px;color:#F5F5F7;font-weight:500;word-break:break-all}
+#wxBrandCard .wxb-id small{display:block;font-size:10px;color:rgba(255,255,255,.48);margin-top:2px}
+#wxBrandCard .wxb-state{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:12px;font-size:11.5px;line-height:1.6;margin-bottom:12px;background:rgba(216,224,116,.08);border:1px solid rgba(216,224,116,.22);color:#E4EBA8;word-break:break-all}
+#wxBrandCard .wxb-state svg{width:14px;height:14px;flex:none;margin-top:2px}
+#wxBrandCard .wxb-state.off{background:rgba(216,134,68,.10);border-color:rgba(216,134,68,.30);color:#ffd9a8}
+#wxBrandCard .wxb-act{width:100%;padding:11px 0;border-radius:999px;background:#FFFFFF;color:#0A0A0C;font-size:13.5px;font-weight:500;box-shadow:0 2px 12px rgba(255,255,255,.16),inset 0 1px 0 #FFFFFF}
+#wxBrandCard .wxb-act.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);color:rgba(255,255,255,.62);font-weight:400;margin-top:8px;box-shadow:none}
 #hudToast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(16px);z-index:2147483001;
-  max-width:88vw;padding:11px 22px;border-radius:999px;background:rgba(12,20,30,.9);border:1px solid rgba(127,219,255,.4);
-  color:#eaf6ff;font:500 13px/1.5 var(--f-cn,-apple-system,'PingFang SC',sans-serif);letter-spacing:.02em;
-  box-shadow:0 14px 38px rgba(0,0,0,.5);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  max-width:88vw;padding:11px 22px;border-radius:999px;background:rgba(14,14,17,.92);border:1px solid rgba(255,255,255,.10);
+  color:#F5F5F7;font:500 13px/1.5 var(--f-cn,-apple-system,'PingFang SC',sans-serif);letter-spacing:.02em;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 14px 38px rgba(0,0,0,.5);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
   opacity:0;pointer-events:none;transition:opacity .3s,transform .3s}
 #hudToast.on{opacity:1;transform:translateX(-50%) translateY(0)}`;
   document.head.appendChild(css);
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  /* 头像仅允许 http(s)；加载失败时移除 img，回退 🦁 标记 */
+  /* 1.5px 单色细线 SVG 徽标 / 状态图标：零原生 Emoji */
+  const SEAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.6l1.4 3 3 1.4-3 1.4-1.4 3-1.4-3-3-1.4 3-1.4z"/></svg>';
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.4 9"/></svg>';
+  const WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.6v5.2"/><path d="M12 16.4h.01"/></svg>';
+  const QR_SQUARE = '/hud/assets/shibao-qr-square.png';
+  const dot = on => '<i class="wx-dot' + (on ? '' : ' off') + '" aria-hidden="true"></i>';
+  /* 头像仅允许 http(s)；加载失败时移除 img，回退单色徽标 */
   const avatarOk = url => /^https?:\/\//i.test(String(url || ''));
   const avatarImg = url => `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer">`;
   function guardAvatar(root) {
@@ -140,8 +171,8 @@
     overlay = document.createElement('div');
     overlay.id = 'wxGate';
     overlay.hidden = true;
-    overlay.innerHTML = `<div class="wxg-card" role="dialog" aria-modal="true" aria-label="微信扫码关注激活">
-      <div class="wxg-brand"><span class="wxg-mark" aria-hidden="true">🦁</span><span><b>狮宝网络</b><small>微信认证服务号 · 官网 lionbao.com</small></span></div>
+    overlay.innerHTML = `<div class="wxg-card" role="dialog" aria-modal="true" aria-label="微信扫码关注激活"><i class="tg-grain" aria-hidden="true"></i><div class="wxg-pocket">
+      <div class="wxg-brand"><span class="wxg-mark" aria-hidden="true">${SEAL}</span><span><b>狮宝网络</b><small>微信认证服务号 · 官网 lionbao.com</small></span></div>
       <h2>微信扫码 · 免费激活 Atlas</h2>
       <p class="wxg-sub">首次使用请用微信扫码关注「狮宝网络」公众号，即可免费激活，并解锁云端 3D 全息高精度模型库。</p>
       <div class="wxg-qr">
@@ -149,7 +180,7 @@
         <div class="wxg-spin" id="wxgSpin"><i></i></div>
         <div class="wxg-err" id="wxgErr" hidden>
           <span id="wxgErrMsg">实时二维码获取失败</span>
-          <img src="${esc(state.qr_banner)}" alt="狮宝网络 公众号二维码">
+          <img src="${QR_SQUARE}" alt="狮宝网络 公众号二维码">
           <button type="button" class="wxg-retry" id="wxgRetry">重试获取二维码</button>
         </div>
       </div>
@@ -157,7 +188,7 @@
       <div class="wxg-status" id="wxgStatus">正在获取实时二维码…</div>
       <div class="wxg-meta">官网 <a href="${esc(state.website)}" target="_blank" rel="noopener">lionbao.com</a> · 微信小程序「${esc(state.miniprogram)}」</div>
       <div class="wxg-note">Atlas 个人非商业免费使用（PolyForm Noncommercial 1.0.0）· 激活解锁云端 3D 资产；关注后在小程序「狮子的宝」完成一次点击，可在设置中领取 $1 体验 Key（每微信号限领 1 次）</div>
-    </div>`;
+    </div></div>`;
     document.body.appendChild(overlay);
     overlay.addEventListener('click', e => { e.stopPropagation(); /* 点击遮罩不关闭 */ });
     overlay.querySelector('#wxgRetry').addEventListener('click', e => { e.stopPropagation(); startQr(); });
@@ -279,14 +310,14 @@
     if (st) {
       st.classList.toggle('off', !state.activated);
       st.innerHTML = state.activated
-        ? '✅ 已激活 · 微信 openid <b>' + esc(state.openid_masked || '—') + '</b>' + (state.activated_at ? '<br>激活时间 ' + esc(state.activated_at) : '')
-        : '⚠ 未激活 · 扫码关注「狮宝网络」后即可免费使用并解锁云端 3D 模型库';
+        ? CHECK + '<span>已激活 · 微信 openid <b>' + esc(state.openid_masked || '—') + '</b>' + (state.activated_at ? '<br>激活时间 ' + esc(state.activated_at) : '') + '</span>'
+        : WARN + '<span>未激活 · 扫码关注「狮宝网络」后即可免费使用并解锁云端 3D 模型库</span>';
     }
     const idBox = brandCard && brandCard.querySelector('.wxb-id');
     if (idBox) {
       idBox.hidden = !(nick || ava);
       if (nick || ava) {
-        idBox.innerHTML = (ava ? avatarImg(ava) : '<span class="wxb-idmark" aria-hidden="true">🦁</span>')
+        idBox.innerHTML = (ava ? avatarImg(ava) : '<span class="wxb-idmark" aria-hidden="true">' + SEAL + '</span>')
           + '<span><b>' + esc(nick || '微信用户') + '</b><small>已激活微信身份</small></span>';
         guardAvatar(idBox);
       }
@@ -301,11 +332,11 @@
     if (btn) {
       btn.title = state.activated ? '狮宝网络 · 已激活' : '狮宝网络 · 待激活';
       if (nick || ava) {
-        btn.innerHTML = (ava ? avatarImg(ava) : '<i aria-hidden="true">🦁</i>')
+        btn.innerHTML = (ava ? avatarImg(ava) : SEAL) + dot(state.activated)
           + '<span>' + esc(nick || '狮宝网络') + '</span>';
         guardAvatar(btn);
       } else {
-        btn.innerHTML = '<i aria-hidden="true">🦁</i><span>狮宝网络</span>';
+        btn.innerHTML = SEAL + dot(state.activated) + '<span>狮宝网络</span>';
       }
     }
   }
@@ -314,9 +345,9 @@
     if (!brandCard) {
       brandCard = document.createElement('div');
       brandCard.id = 'wxBrandCard';
-      brandCard.innerHTML = `<div class="wxb-box" role="dialog" aria-label="狮宝网络 公众号">
-        <div class="wxb-head"><span aria-hidden="true" style="font-size:20px">🦁</span><span style="flex:1"><b>狮宝网络</b><small>微信认证服务号</small></span><button type="button" class="wxb-x" aria-label="关闭">×</button></div>
-        <img src="${esc(state.qr_banner)}" alt="狮宝网络 公众号二维码">
+      brandCard.innerHTML = `<div class="wxb-box" role="dialog" aria-label="狮宝网络 公众号"><i class="tg-grain" aria-hidden="true"></i><div class="wxb-pocket">
+        <div class="wxb-head"><span class="wxb-seal" aria-hidden="true">${SEAL}</span><span style="flex:1"><b>狮宝网络</b><small>微信认证服务号</small></span><button type="button" class="wxb-x" aria-label="关闭">×</button></div>
+        <img class="wxb-qr" src="${QR_SQUARE}" alt="狮宝网络 公众号二维码">
         <ul>
           <li>公众号 <b>狮宝网络</b>（微信认证服务号）</li>
           <li>官网 <a href="${esc(state.website)}" target="_blank" rel="noopener">https://lionbao.com</a></li>
@@ -326,7 +357,7 @@
         <div class="wxb-state off"></div>
         <button type="button" class="wxb-act">立即扫码激活</button>
         <button type="button" class="wxb-act ghost" hidden>切换微信号（退出本地激活）</button>
-      </div>`;
+      </div></div>`;
       document.body.appendChild(brandCard);
       brandCard.addEventListener('click', e => { if (e.target === brandCard) closeBrand(); });
       brandCard.querySelector('.wxb-x').addEventListener('click', closeBrand);
@@ -352,7 +383,7 @@
         className: 'icon-btn', type: 'button', id: 'wxBrandBtn', title: '狮宝网络 · 公众号',
       });
       btn.setAttribute('aria-label', '狮宝网络 公众号入口');
-      btn.innerHTML = '<i aria-hidden="true">🦁</i><span>狮宝网络</span>';
+      btn.innerHTML = SEAL + dot(false) + '<span>狮宝网络</span>';
       btn.addEventListener('click', e => { e.stopPropagation(); openBrand(); });
       icons.insertBefore(btn, wrap);
     }

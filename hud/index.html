@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>J.A.R.V.I.S · Soma Frosted Console</title>
 
-<link rel="stylesheet" href="css/hud.css?v=wx-login3">
-<link rel="stylesheet" href="css/setup.css?v=wx-login3">
+<link rel="stylesheet" href="css/hud.css?v=tactile1">
+<link rel="stylesheet" href="css/setup.css?v=tactile1">
 </head><body class="clean-hud">
 <canvas id="stage" aria-label="贾维斯核心，点击开始对话" role="img"></canvas>
 <section id="graphicsFallback" role="status" hidden>
@@ -12,7 +12,7 @@
 </section>
 <div class="vignette"></div>
 <div class="haze" aria-hidden="true"></div><div class="shade l" aria-hidden="true"></div><div class="shade r" aria-hidden="true"></div>
-<div class="labels" id="labels" aria-hidden="true"><svg id="link"><defs><linearGradient id="lk" x1="0" x2="1"><stop offset="0" stop-color="#7FDBFF" stop-opacity=".1"></stop><stop offset="1" stop-color="#7FDBFF" stop-opacity=".85"></stop></linearGradient></defs><path id="linkPath" fill="none" stroke="url(#lk)" stroke-width="1.2"></path></svg></div>
+<div class="labels" id="labels" aria-hidden="true"><svg id="link"><defs><linearGradient id="lk" x1="0" x2="1"><stop offset="0" stop-color="#D8E074" stop-opacity=".1"></stop><stop offset="1" stop-color="#D8E074" stop-opacity=".85"></stop></linearGradient></defs><path id="linkPath" fill="none" stroke="url(#lk)" stroke-width="1.2"></path></svg></div>
 <div class="state-badge" id="badge" aria-hidden="true">LISTENING</div>
 
 <div class="hud">
@@ -54,7 +54,7 @@
       <button class="icon-btn" type="button" aria-label="隐私：数据仅存本地" id="btnShield" title="本地隐私守护"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"></path><path d="M12 8.5l3 1.75v3.5L12 15.5l-3-1.75v-3.5z"></path></svg></button>
       <a class="icon-btn pill-link" href="/?wb=1" title="切换到多面板管理工作台" aria-label="切换工作台"><span>工作台</span><i aria-hidden="true">↗</i></a>
       <div class="menu-wrap"><button class="icon-btn" type="button" aria-label="菜单" aria-expanded="false" id="btnMenu" title="更多设置与皮肤"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h11M4 17h16"></path></svg></button>
-        <div class="menu-pop" id="menuPop" hidden>
+        <div class="menu-pop" id="menuPop" hidden><i class="tg-grain" aria-hidden="true"></i>
           <button type="button" id="btnMobPanels" aria-pressed="false">数据看板<b>已收起</b></button>
           <button type="button" id="btnVoice" aria-pressed="true">语音播报<b>开</b></button>
           <a class="menu-link" href="/?wb=1">管理工作台<b>↗</b></a>
@@ -65,19 +65,19 @@
 
   <div class="body">
     <aside class="col left">
-      <section class="panel" id="pAgents" aria-label="Agent 调度">
+      <section class="panel" id="pAgents" aria-label="Agent 调度"><i class="tg-grain" aria-hidden="true"></i>
         <h2><span class="pip"></span>Agent 调度<small class="en-cap">AGENT ORCHESTRATION</small><span class="card-arr" aria-hidden="true">↗</span></h2>
         <div class="agents" id="agents"></div>
       </section>
-      <section class="panel" id="pReport" aria-label="工作汇报">
+      <section class="panel" id="pReport" aria-label="工作汇报"><i class="tg-grain" aria-hidden="true"></i>
         <h2><span class="pip"></span>工作汇报<small class="en-cap">DAILY PROGRESS</small><span class="plus" aria-hidden="true"></span><span class="card-arr" aria-hidden="true">↗</span></h2>
         <div class="report-top">
-          <div class="gauge"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="36" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6.5"></circle><circle id="gaugeArc" cx="42" cy="42" r="36" fill="none" stroke="#D9DF6C" stroke-width="6.5" stroke-dasharray="226.2" stroke-dashoffset="226.2" stroke-linecap="round" style="transition:stroke-dashoffset 1.2s cubic-bezier(.2,.7,.2,1)"></circle></svg><b><span id="gaugeNum">0</span><small>%</small></b></div>
+          <div class="gauge"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="36" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6.5"></circle><circle id="gaugeArc" cx="42" cy="42" r="36" fill="none" stroke="#D8E074" stroke-width="6.5" stroke-dasharray="226.2" stroke-dashoffset="226.2" stroke-linecap="round" style="transition:stroke-dashoffset 1.2s cubic-bezier(.2,.7,.2,1)"></circle></svg><b><span id="gaugeNum">0</span><small>%</small></b></div>
           <div class="done"><span><b id="doneNum">0</b> / <span id="totalNum">0</span><em>任务已完成</em></span><div class="segs" id="segs"></div></div>
         </div>
         <ul class="tasks" id="tasks"></ul>
       </section>
-      <section class="panel" id="pWave" aria-label="活动波形">
+      <section class="panel" id="pWave" aria-label="活动波形"><i class="tg-grain" aria-hidden="true"></i>
         <div class="wave-head">
           <h2><span class="pip"></span>实时遥测<small class="en-cap">ACTIVITY</small></h2>
           <div class="wave-tabs" role="tablist" aria-label="波形来源">
@@ -95,7 +95,7 @@
     <div class="core-hit" aria-hidden="true"><span class="xh tl"></span><span class="xh tr"></span><span class="xh bl"></span><span class="xh br"></span><div class="coords">SOMAATMOS · VM202 LOCAL HUB<br>N 23.1291° · E 113.2644°</div></div>
 
     <aside class="col right">
-      <section class="panel panel-glow" id="pWeather" aria-label="天气与出行">
+      <section class="panel panel-glow" id="pWeather" aria-label="天气与出行"><i class="tg-grain" aria-hidden="true"></i>
         <h2><span class="pip"></span>环境与中枢<small class="en-cap">ENVIRONMENT &amp; HUB</small><span class="card-arr" aria-hidden="true">↗</span></h2>
         <div class="wx">
           <div class="wx-now"><div class="wx-big"><b>--<span class="deg">°C</span></b><svg viewBox="0 0 24 24" fill="none" stroke-width="1.3" aria-hidden="true"><circle cx="15.5" cy="8" r="3.2" stroke="#E8D48B"></circle><path d="M15.5 2.5v1.2M20.5 8h1.2M19 4.5l.9-.9" stroke="#E8D48B"></path><path d="M6 19.5h10a3.8 3.8 0 0 0 0-7.6 5.2 5.2 0 0 0-10 1.6A3 3 0 0 0 6 19.5z" stroke="currentColor" fill="rgba(255,255,255,.14)"></path></svg></div><span>同步气象…</span><span class="meta"><span>实时定位</span><span>Open-Meteo</span></span></div>
@@ -112,7 +112,7 @@
         </div>
         <div class="route-well"><canvas id="route" aria-label="通勤路线示意"></canvas></div>
       </section>
-      <section class="panel" id="pSched" aria-label="今日安排">
+      <section class="panel" id="pSched" aria-label="今日安排"><i class="tg-grain" aria-hidden="true"></i>
         <h2><span class="pip"></span>今日安排<small class="en-cap">SCHEDULE &amp; TODO</small><span class="card-arr" aria-hidden="true">↗</span></h2>
         <ul class="sched" id="sched"></ul>
       </section>
@@ -129,6 +129,7 @@
         <div class="subtitle" id="subtitle" aria-live="polite"></div>
         <div class="chips" id="chips"></div>
         <form class="bar-in" id="form" autocomplete="off">
+          <i class="tg-grain" aria-hidden="true"></i>
           <label for="cmd" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">对贾维斯说</label>
           <div class="bar-top">
             <input id="cmd" type="text" placeholder="说「贾维斯」，或在这里打字">
@@ -136,7 +137,7 @@
           <div class="bar-tools">
             <div class="bar-left">
               <button class="bar-tool-ic" type="button" id="barPlus" title="打开大脑工作台（可粘贴截图或执行复杂任务）" aria-label="打开大脑工作台"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg></button>
-              <button class="bar-tool-doc" type="button" id="barMem" title="打开长期记忆卡片" aria-label="长期记忆卡片"><svg viewBox="0 0 20 20" fill="none"><path d="M5.5 3.2h5.8l3.5 3.5v9.6a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 16.3V4.7a1.5 1.5 0 0 1 1.5-1.5z" fill="currentColor" opacity=".32"></path><path d="M11.2 3.2v3.2c0 .4.3.7.7.7h3.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path><circle cx="13.8" cy="14.6" r="2.2" fill="currentColor" opacity=".72"></circle></svg></button>
+              <button class="bar-tool-doc" type="button" id="barMem" title="打开长期记忆卡片" aria-label="长期记忆卡片"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.2h5.8l3.5 3.5v9.6a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 16.3V4.7a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M11.2 3.2v3.2c0 .4.3.7.7.7h3.1"/><path d="M7 10.4h6M7 13.2h4"/></svg></button>
               <button class="bar-mode-pill" type="button" id="barMode" title="切换语音自动播报 / 显示 10 秒唤醒倒计时"><span id="barModeLabel">Auto</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.8L10.2 8 6 12.2"></path></svg></button>
               <button class="bar-mode-pill bar-vp-pill" type="button" id="barVoiceprint" title="录入或管理主人专属声线（唤醒词：贾维斯）"><span id="barVpLabel">声线</span></button>
             </div>
@@ -153,7 +154,7 @@
   </footer>
 </div>
 
-<div id="statsHolo" hidden aria-live="polite" title="点击收起">
+<div id="statsHolo" hidden aria-live="polite" title="点击收起"><i class="tg-grain" aria-hidden="true"></i>
   <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
   <div class="sh-top"><span class="pip"></span>CREATOR REPORT · 作品数据<span class="when" id="shWhen"></span></div>
   <div class="sh-cap" id="shCap"></div>
@@ -169,6 +170,6 @@
 <script type="importmap">
 {"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
-<script type="module" src="js/boot.js?v=wx-login3"></script>
+<script type="module" src="js/boot.js?v=tactile1"></script>
 
 </body></html>

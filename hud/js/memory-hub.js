@@ -6,31 +6,34 @@
      （SQLite FTS5 + sqlite-vec RRF + 本地 Markdown 记忆库）。 */
 (() => {
   const css = `
-#memHubToast{position:fixed;right:20px;bottom:88px;z-index:1850;width:min(390px,calc(100vw - 28px));background:linear-gradient(155deg,rgba(48,46,41,.86),rgba(22,20,18,.94));backdrop-filter:blur(28px) saturate(165%);-webkit-backdrop-filter:blur(28px) saturate(165%);border:1px solid rgba(255,255,255,.24);border-radius:20px;padding:16px 18px;box-shadow:0 20px 48px rgba(0,0,0,.46);color:var(--ink);font-family:var(--f-cn)}
+#memHubToast{position:fixed;right:20px;bottom:88px;z-index:1850;width:min(390px,calc(100vw - 28px));background:linear-gradient(150deg,rgba(255,255,255,.075) 0%,rgba(255,255,255,.028) 42%,rgba(18,18,22,.90) 100%);backdrop-filter:blur(28px) saturate(165%);-webkit-backdrop-filter:blur(28px) saturate(165%);border:0;border-radius:22px;padding:16px 18px;box-shadow:0 20px 48px rgba(0,0,0,.5);color:var(--ink);font-family:var(--f-cn)}
+#memHubToast::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,.14) 26%,rgba(255,255,255,.04) 56%,rgba(255,255,255,.10) 100%);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
 #memHubToast[hidden],#memHubPanel[hidden]{display:none}
-#memHubToast h3{margin:0 0 6px;font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:8px}
-#memHubToast h3 i{width:8px;height:8px;border-radius:50%;background:rgb(var(--sk-pri));box-shadow:0 0 10px rgb(var(--sk-pri))}
+body.brain-open #memHubToast{right:auto;left:12px;width:min(360px,calc(100vw - 24px))}
+#memHubToast h3{margin:0 0 6px;font-size:14.5px;font-weight:500;display:flex;align-items:center;gap:8px}
+#memHubToast h3 i{width:6px;height:6px;border-radius:50%;background:#D8E074;box-shadow:0 0 10px rgba(216,224,116,.7)}
 #memHubToast p{margin:0 0 10px;font-size:12.5px;line-height:1.55;color:var(--ink-2)}
 #memHubToast .tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-#memHubToast .tags span{font-size:11.5px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:var(--ink)}
+#memHubToast .tags span{font-size:11.5px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:var(--ink)}
 #memHubToast .acts,#memHubPanel .acts{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
-#memHubToast button,#memHubPanel button{border-radius:999px;padding:6px 14px;font:inherit;font-size:12px;cursor:pointer;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:var(--ink)}
-#memHubToast .go,#memHubPanel .go{border-color:rgb(var(--sk-pri));background:rgb(var(--sk-pri));color:#161712;font-weight:600}
-#memHubPanel{position:fixed;inset:0;z-index:2005;display:flex;align-items:center;justify-content:center;background:rgba(18,16,14,.62);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
-#memHubPanel .box{width:min(600px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;background:linear-gradient(155deg,rgba(52,49,44,.82),rgba(24,22,19,.92));backdrop-filter:blur(36px) saturate(170%);border:1px solid rgba(255,255,255,.26);border-radius:24px;padding:22px 24px;box-shadow:0 28px 64px rgba(0,0,0,.5);color:var(--ink);font-family:var(--f-cn)}
-#memHubPanel h2{margin:0 0 6px;font-weight:500;font-size:18px}
-#memHubPanel h2 small{font-family:var(--f-latin);font-size:10px;letter-spacing:.18em;color:rgb(var(--sk-pri));margin-left:10px}
-#memHubPanel .engine-card{background:rgba(16,15,13,.44);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 14px;margin:12px 0 16px;font-size:12.5px;line-height:1.65;color:var(--ink-2)}
+#memHubToast button,#memHubPanel button{border-radius:999px;padding:6px 14px;font:inherit;font-size:12px;cursor:pointer;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.06);color:var(--ink)}
+#memHubToast .go,#memHubPanel .go{border-color:transparent;background:#FFFFFF;color:#0A0A0C;font-weight:500;box-shadow:0 2px 12px rgba(255,255,255,.16)}
+#memHubPanel{position:fixed;inset:0;z-index:2005;display:flex;align-items:center;justify-content:center;background:rgba(6,6,8,.62);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#memHubPanel .box{position:relative;width:min(600px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;background:linear-gradient(150deg,rgba(255,255,255,.075) 0%,rgba(255,255,255,.028) 42%,rgba(18,18,22,.92) 100%);backdrop-filter:blur(36px) saturate(165%);border:0;border-radius:26px;padding:22px 24px;box-shadow:0 28px 64px rgba(0,0,0,.55);color:var(--ink);font-family:var(--f-cn)}
+#memHubPanel .box::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,.14) 26%,rgba(255,255,255,.04) 56%,rgba(255,255,255,.10) 100%);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+#memHubPanel h2{margin:0 0 6px;font-weight:400;font-size:18px}
+#memHubPanel h2 small{font-family:var(--f-latin);font-size:10px;letter-spacing:.18em;color:rgba(255,255,255,.44);margin-left:10px}
+#memHubPanel .engine-card{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:12px 14px;margin:12px 0 16px;font-size:12.5px;line-height:1.65;color:var(--ink-2)}
 #memHubPanel .engine-card b{color:var(--ink)}
 #memHubPanel .src-list{display:flex;flex-direction:column;gap:9px;margin-bottom:16px}
-#memHubPanel .src-item{display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.13);border-radius:14px;padding:11px 14px}
+#memHubPanel .src-item{display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:11px 14px}
 #memHubPanel .src-meta{flex:1;min-width:0}
 #memHubPanel .src-meta b{display:block;font-size:13.5px;margin-bottom:2px}
 #memHubPanel .src-meta small{display:block;font-size:12px;color:var(--ink-2);line-height:1.45}
 #memHubPanel .pill{font-size:11px;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
-#memHubPanel .pill.connected{background:rgba(120,220,150,.18);color:#8ef0a8;border:1px solid rgba(120,220,150,.38)}
-#memHubPanel .pill.pending{background:rgba(240,196,90,.18);color:#f5d076;border:1px solid rgba(240,196,90,.38)}
-#memHubPanel .pill.ignored{background:rgba(255,255,255,.08);color:var(--ink-2)}`;
+#memHubPanel .pill.connected{background:rgba(155,224,180,.12);color:#9BE0B4;border:1px solid rgba(155,224,180,.28)}
+#memHubPanel .pill.pending{background:rgba(216,134,68,.12);color:#ffd9a8;border:1px solid rgba(216,134,68,.30)}
+#memHubPanel .pill.ignored{background:rgba(255,255,255,.06);color:var(--ink-2)}`;
   const st = document.createElement('style');
   st.textContent = css;
   document.head.appendChild(st);
@@ -43,7 +46,7 @@
   const panel = document.createElement('div');
   panel.id = 'memHubPanel';
   panel.hidden = true;
-  panel.innerHTML = `<div class="box" role="dialog" aria-labelledby="memHubTitle">
+  panel.innerHTML = `<div class="box" role="dialog" aria-labelledby="memHubTitle"><i class="tg-grain" aria-hidden="true"></i>
     <h2 id="memHubTitle">长期记忆与多 Agent 协同<small>HYBRID MEMORY HUB</small></h2>
     <div class="engine-card" id="memEngineBox">正在同步记忆引擎状态…</div>
     <div id="memItemsBox" style="margin-bottom:14px"></div>
@@ -68,6 +71,7 @@
     }
     toast.hidden = false;
     toast.innerHTML = `
+      <i class="tg-grain" aria-hidden="true"></i>
       <h3><i></i>发现本机已有 ${pending.length} 个 Agent 记忆源</h3>
       <p>是否允许贾维斯自动接入并融合检索这些外部记忆？（未经你允许不会读取任何内容）</p>
       <div class="tags">${pending.map(s => `<span>${esc(s.name)}</span>`).join('')}</div>
@@ -113,7 +117,7 @@
       if (memItems.length) {
         itemsBox.innerHTML = `<div style="font-size:12px;color:var(--ink-2);margin-bottom:7px">最近沉淀记忆卡片（${memItems.length}）</div>` +
           `<div style="display:flex;flex-direction:column;gap:7px;max-height:190px;overflow:auto">` +
-          memItems.slice(0, 8).map(it => `<div style="background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.11);border-radius:12px;padding:8px 12px;font-size:12.5px;line-height:1.5"><span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:rgba(140,195,255,.15);color:#A8D4FF;margin-right:7px">${esc(it.kind || 'fact')}</span>${esc(String(it.text || '').slice(0, 140))}</div>`).join('') +
+          memItems.slice(0, 8).map(it => `<div style="background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;font-size:12.5px;line-height:1.5"><span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:rgba(255,255,255,.62);margin-right:7px">${esc(it.kind || 'fact')}</span>${esc(String(it.text || '').slice(0, 140))}</div>`).join('') +
           `</div>`;
       } else {
         itemsBox.innerHTML = '';

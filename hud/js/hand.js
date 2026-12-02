@@ -32,6 +32,7 @@ handStyle.textContent = `
   background:rgba(var(--sk-pnl),.6);color:rgba(var(--sk-ink),.85);font-size:12px;letter-spacing:.5px;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .4s}
 body.demo.mach #handChip{opacity:1;pointer-events:auto}
 #handChip b{color:rgb(var(--sk-pri));font-weight:500;margin-right:6px}
+#handChip b svg{width:13px;height:13px;vertical-align:-2px}
 #handChip.live b{color:rgb(var(--sk-acc))}
 #handToast{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:60;padding:8px 18px;border:1px solid rgba(var(--sk-acc),.5);background:rgba(var(--sk-pnl),.7);
   color:rgb(var(--sk-accp));font-size:14px;letter-spacing:2px;opacity:0;transition:opacity .3s;pointer-events:none}
@@ -67,13 +68,14 @@ function handCamShow() {
 function handToast(t) { handToastEl.textContent = t; handToastEl.classList.add('on'); clearTimeout(handToastEl._t); handToastEl._t = setTimeout(() => handToastEl.classList.remove('on'), 1400); }
 function handChipText() {
   const st = HAND.status;
+  const IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 11.5V5.8a1.4 1.4 0 0 1 2.8 0v5"/><path d="M10.3 10.6V4.4a1.4 1.4 0 0 1 2.8 0v6"/><path d="M13.1 10.8V5.6a1.4 1.4 0 0 1 2.8 0v6.6"/><path d="M15.9 12.2l1.5-1.6a1.3 1.3 0 0 1 1.9 1.8l-3.6 4.6a5 5 0 0 1-4 1.9h-1a5 5 0 0 1-5-5v-2.4a1.4 1.4 0 0 1 2.8 0"/></svg>';
   handChip.classList.toggle('live', HAND.engaged);
-  handChip.innerHTML = !HAND.on ? '<b>✋</b>手势已关闭 · 点击开启'
-    : st === 'no_camera' ? '<b>✋</b>请在弹窗里允许 Jarvis 使用摄像头'
-    : st === 'missing' ? '<b>✋</b>手势组件未安装'
-    : st === 'denied' ? '<b>✋</b>摄像头被拒绝：系统设置 › 隐私与安全性 › 摄像头 › 打开 Jarvis Voice'
-    : st !== 'on' ? '<b>✋</b>手势 · 正在打开摄像头…'
-    : HAND.engaged ? '<b>✋</b>手势控制中 · 放下手即可停止' : '<b>✋</b>举起手掌停一下，开始手势控制';
+  handChip.innerHTML = !HAND.on ? '<b>' + IC + '</b>手势已关闭 · 点击开启'
+    : st === 'no_camera' ? '<b>' + IC + '</b>请在弹窗里允许 Jarvis 使用摄像头'
+    : st === 'missing' ? '<b>' + IC + '</b>手势组件未安装'
+    : st === 'denied' ? '<b>' + IC + '</b>摄像头被拒绝：系统设置 › 隐私与安全性 › 摄像头 › 打开 Jarvis Voice'
+    : st !== 'on' ? '<b>' + IC + '</b>手势 · 正在打开摄像头…'
+    : HAND.engaged ? '<b>' + IC + '</b>手势控制中 · 放下手即可停止' : '<b>' + IC + '</b>举起手掌停一下，开始手势控制';
 }
 handChip.addEventListener('click', () => {
   HAND.on = !HAND.on; try { localStorage.setItem('jarvis.hand', HAND.on ? 'on' : 'off'); } catch (_) {}

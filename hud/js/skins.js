@@ -93,9 +93,9 @@ $('#stage').after(skinBg);
    ink0..3 = text levels. core: warm / cool = the two families of particle colours, neb = nebula tint */
 const SKINS = [
   { id: 'halo', name: '极简声环', en: 'ACOUSTIC HALO',
-    roles: { pri: '184,218,255', line: '255,255,255', soft: '196,222,248', hi: '245,250,255', deep: '48,88,136', ink: '238,244,252',
-      acc: '245,209,148', accl: '252,226,178', acch: '224,158,86', accp: '255,244,222', bg: '13,15,19', pnl: '18,21,27', wbg: '20,16,10',
-      ink0: '238,243,249', ink2: '164,176,192', ink3: '100,112,128' },
+    roles: { pri: '216,224,116', line: '255,255,255', soft: '210,214,220', hi: '245,245,247', deep: '70,74,82', ink: '245,245,247',
+      acc: '216,134,68', accl: '232,168,110', acch: '196,110,44', accp: '244,222,196', bg: '6,6,8', pnl: '18,18,22', wbg: '20,16,12',
+      ink0: '245,245,247', ink2: '174,176,182', ink3: '122,124,130' },
     core: { warm: [0.96, 0.82, 0.56], cool: [0.72, 0.86, 1.0], neb: [0, 0, 0] }, coreKind: 'halo' },
   { id: 'jarvis', name: '默认磨砂', en: 'J.A.R.V.I.S FROST',
     roles: { pri: '127,219,255', line: '255,255,255', soft: '159,221,245', hi: '228,248,255', deep: '60,140,200', ink: '238,246,252',

@@ -96,3 +96,12 @@
 - 截图与总结：`/tmp/atlas-dsh-qa/`（11 张 PNG + `visual-summary.json`，不进 git）。
 - 体验链路使用本地 mock 上游；`lionbao.com` 生产接口待站长部署（契约与部署命令见 [LIONBAO-TRIAL-INTEGRATION.md](LIONBAO-TRIAL-INTEGRATION.md)）。本轮未操作真实微信扫码 / 小程序点击（无真微信设备），激活记录经服务端签名接口写入。
 - 声环验收为 SwiftShader 软件渲染关键帧，非真机 GPU 帧率验收；真实麦克风、语音与微信设备验收状态不变。
+
+## Round 3：RonDesignLab Tactile Glass 质感重塑
+
+按 `/tmp/dsh-atlas-ui-redesign.md` 与 6 张 RonDesignLab 参考图（`/tmp/atlas-ui-refs/`）重塑引导六屏与 HUD 全部玻璃组件：黑曜石底 `#060608` / 烟熏玻璃 `rgba(18,18,22,.50)`、方向性 1px 高光切边（`mask-composite: exclude`）、容器内 3% `feTurbulence` 微噪点子层（overlay）、顶角柔光箱扫光、纯白 `#FFFFFF` 主 CTA 与选中胶囊、Soma 酸柠 `#D8E074` 语义点；零原生彩色 Emoji（🦁/✅/🔒//⚡ 全部换 1.5px 单色细线 SVG）；PIL 从横幅裁出纯白方正二维码 `hud/assets/shibao-qr-square.png`（原横幅保留给 README）。资源版本 bump `tactile1`。`hud/js/cores/halo.js` 未改动。
+
+- 功能契约补齐：`web/src/first-run.test.ts` 基线即失败（断言 `公众号体验额度` 分段与 `小程序领取…` gated 入口），本轮 onboard.js 按该契约实现第三分段文案与禁用领取入口（`data-unavailable` 保证处理中锁定后仍禁用）；`$1 体验 Key` 作为三步区块标题保留。
+- 截图与挑刺迭代：`/tmp/atlas-ui-redesign-qa/`（8 张 PNG + `visual-summary.json` + 隔离实验探针，不进 git）。逐张对照参考图修掉：trial 首屏 CTA 被折线遮罩（改 QR 卡与操作列并排）、记忆浮卡与大脑窗重叠（brain-open 时左置收窄）、附件图标实心糊块（改细线）、gate 加载态死黑（改白底深色 spinner）。
+- **SwiftShader 合成伪影归因**：全屏截图时若带 `transform` + `backdrop-filter` 容器边缘落在 256px 合成 tile 缝 ±8px 内（1440×900@2x 的大脑窗），软件渲染会出现噪点镶边；clip 局部截图与交互渲染均干净（探针 `iso-asis.png`）。属渲染器截图路径伪影，非 CSS 缺陷。大脑窗全视图改用避开 tile 缝的 1424×920 桌面视口拍摄；transform 容器（brain/statsHolo）切边改 1px 方向性内阴影、噪点子层改 normal 混合以消除 readback 竞态。
+- 本轮测试：pytest 93 passed / 1 skipped，`go test ./internal/...` 40 包 ok，`node --check` 全过，web vitest 31 文件 / 181 项全过（含基线失败的 first-run）。控制台 0 报错、页面 0 异常；WebGL `ANGLE (SwiftShader)` 真实上下文、无 graphics-limited 降级；393×760 无横向溢出、操作坞在视口内；拆解库 7 卡 6 锁。

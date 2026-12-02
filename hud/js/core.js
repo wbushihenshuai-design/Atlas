@@ -6,7 +6,7 @@ function escapeHtml(s) { return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': 
 const routeCv = $('#route');
 // route polyline (0..1 of the canvas): defined here because loop.js reads it before creator.js has loaded
 const routePts = [[0.05, 0.5], [0.16, 0.5], [0.24, 0.38], [0.36, 0.42], [0.44, 0.62], [0.56, 0.58], [0.64, 0.74], [0.75, 0.66], [0.85, 0.7], [0.92, 0.46], [0.95, 0.24]];
-window.SKC = {pri: '127,219,255', line: '255,255,255', soft: '159,221,245', hi: '228,248,255', deep: '60,140,200', ink: '238,246,252', acc: '255,174,107', accl: '255,194,122', acch: '255,140,60', accp: '255,227,200', bg: '2,5,9', pnl: '255,255,255', wbg: '22,12,4'};   /* skins: the live colour triplets for canvas drawing (skin block keeps them current) */
+window.SKC = {pri: '216,224,116', line: '255,255,255', soft: '210,214,220', hi: '245,245,247', deep: '70,74,82', ink: '245,245,247', acc: '216,134,68', accl: '232,168,110', acch: '196,110,44', accp: '244,222,196', bg: '6,6,8', pnl: '18,18,22', wbg: '20,16,12'};   /* skins: the live colour triplets for canvas drawing (skin block keeps them current) */
 
 /* ---------------- WebGL core ---------------- */
 const canvas = $('#stage');

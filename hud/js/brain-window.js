@@ -176,10 +176,10 @@ function bwCloseTab(id) {
   const css = document.createElement('style');
   css.textContent = `
 #brainWin{position:fixed;left:50%;top:50%;width:min(680px,calc(100vw - 36px));height:min(74vh,640px);z-index:70;display:flex;flex-direction:column;
-  border:1px solid rgba(212,232,255,.26);border-radius:26px;
-  background:radial-gradient(circle at 82% 10%,rgba(var(--sk-pri),.12),transparent 52%),linear-gradient(155deg,rgba(32,38,50,.56) 0%,rgba(14,18,26,.72) 100%);
-  backdrop-filter:blur(38px) saturate(180%);-webkit-backdrop-filter:blur(38px) saturate(180%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.36),inset 0 -1px 0 rgba(184,218,255,.10),0 28px 80px rgba(0,0,0,.62);
+  border:0;border-radius:28px;
+  background:radial-gradient(circle at 86% -4%,rgba(232,196,138,.10),transparent 52%),linear-gradient(150deg,rgba(255,255,255,.075) 0%,rgba(255,255,255,.028) 42%,rgba(18,18,22,.86) 100%);
+  backdrop-filter:blur(38px) saturate(165%);-webkit-backdrop-filter:blur(38px) saturate(165%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.30),inset 1px 0 0 rgba(255,255,255,.12),inset -1px 0 0 rgba(255,255,255,.05),inset 0 -1px 0 rgba(255,255,255,.08),0 28px 80px rgba(0,0,0,.62);
   transform:translate(-50%,-50%) scale(.96);opacity:0;
   transition:transform .24s cubic-bezier(.2,.8,.2,1),opacity .18s ease;pointer-events:none;font-size:13.5px;color:var(--ink)}
 @media (max-width:900px){
@@ -188,19 +188,21 @@ function bwCloseTab(id) {
 }
 #brainWin.on{transform:translate(-50%,-50%) scale(1);opacity:1;pointer-events:auto;
   transition:transform .44s cubic-bezier(.18,.84,.22,1) .24s,opacity .40s ease .24s}
+/* transform + backdrop-filter containers: normal-blend grain avoids SwiftShader overlay readback races */
+#brainWin .tg-grain{mix-blend-mode:normal;z-index:6}
 body.brain-open .bottom{opacity:0;pointer-events:none;transition:opacity .22s ease}
-#brainWin header{display:flex;align-items:center;gap:8px;padding:14px 16px 12px;border-bottom:1px solid rgba(255,255,255,.12)}
+#brainWin header{display:flex;align-items:center;gap:8px;padding:14px 16px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
 #brainWin header .dot{width:8px;height:8px;border-radius:50%;background:var(--ink-3);flex:none}
 #brainWin[data-state="working"] header .dot{background:var(--amber);box-shadow:0 0 10px var(--amber);animation:bwPulse 1s infinite}
 #brainWin[data-state="idle"] header .dot{background:var(--cyan);box-shadow:0 0 0 3px rgba(var(--sk-pri),.2),0 0 10px var(--cyan)}
 @keyframes bwPulse{50%{opacity:.35}}
-#brainWin header b{font-family:var(--f-latin);font-weight:600;letter-spacing:1.8px;font-size:12px;flex:none}
+#brainWin header b{font-family:var(--f-latin);font-weight:400;letter-spacing:1.8px;font-size:12px;flex:none}
 #brainWin header .sub{color:var(--ink-2);font-size:11px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #brainWin header .sp{flex:1}
 #brainWin .bw-effort{display:inline-flex;gap:2px;padding:2px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:rgba(0,0,0,.24);flex:none}
 #brainWin .bw-effort button{padding:2px 8px;border-radius:999px;font-size:11px;line-height:1.45;color:var(--ink-2);border:0;background:none;cursor:pointer;font-family:inherit;white-space:nowrap}
 #brainWin .bw-effort button:hover{color:var(--ink)}
-#brainWin .bw-effort button[aria-pressed="true"]{color:#161712;background:rgb(var(--sk-pri));font-weight:500}
+#brainWin .bw-effort button[aria-pressed="true"]{color:#0B0B0D;background:#FFFFFF;font-weight:500}
 #brainWin .bw-usage{display:flex;align-items:center;gap:6px;padding:7px 16px;border-bottom:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.04);color:var(--ink-2);font-size:11px;line-height:1.45;white-space:nowrap;overflow:hidden;cursor:pointer;font-variant-numeric:tabular-nums;user-select:none}
 #brainWin .bw-usage:hover{background:rgba(255,255,255,.08)}
 #brainWin .bw-usage .u{display:flex;align-items:baseline;gap:4px;min-width:0}
@@ -215,7 +217,7 @@ body.brain-open .bottom{opacity:0;pointer-events:none;transition:opacity .22s ea
 #brainWin header button:hover,#brainWin .tabs button:hover{border-color:rgba(255,255,255,.28);color:var(--ink);background:rgba(255,255,255,.13)}
 #brainWin #bwClose{width:28px;height:28px;padding:0;display:grid;place-items:center;font-size:15px}
 #brainWin .tabs{display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid rgba(255,255,255,.10)}
-#brainWin .tabs button[aria-selected="true"]{color:#161712;background:rgb(var(--sk-pri));border-color:rgb(var(--sk-pri));font-weight:500}
+#brainWin .tabs button[aria-selected="true"]{color:#0B0B0D;background:#FFFFFF;border-color:transparent;font-weight:500}
 #brainWin .pane{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:9px;scrollbar-width:thin}
 #brainWin .pane[hidden]{display:none}
 #brainWin .bw-conv-tabs{display:flex;align-items:center;gap:6px;padding:7px 14px;border-bottom:1px solid rgba(255,255,255,.10);overflow-x:auto;scrollbar-width:none}
@@ -233,7 +235,7 @@ body.brain-open .bottom{opacity:0;pointer-events:none;transition:opacity .22s ea
 #brainWin #bwChat{padding:0;display:flex;flex-direction:column;overflow:hidden}
 #brainWin .bw-chat-pane{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
 #brainWin .bw-chat-pane[hidden]{display:none}
-.bw-you{align-self:flex-end;max-width:86%;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);border-radius:16px 16px 4px 16px;padding:8px 12px;white-space:pre-wrap}
+.bw-you{align-self:flex-end;max-width:86%;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14);border-radius:16px 16px 4px 16px;padding:8px 12px;white-space:pre-wrap}
 .bw-say{line-height:1.6;white-space:normal}.bw-say p{margin:0 0 6px}.bw-say code{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:rgba(255,255,255,.10);padding:1px 5px;border-radius:5px}
 .bw-say pre{background:rgba(14,13,11,.48);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px;overflow:auto;font-size:11.5px;margin:4px 0}
 .bw-think{color:var(--ink-2);font-size:12px;border-left:2px solid rgba(255,255,255,.22);padding-left:8px;max-height:3.2em;overflow:hidden;cursor:pointer;white-space:pre-wrap}
@@ -255,18 +257,18 @@ body.brain-open .bottom{opacity:0;pointer-events:none;transition:opacity .22s ea
 .bw-trace.open .tb{display:flex}
 .bw-trace .bw-think{max-height:none;overflow:visible;border-left:0;padding-left:0;cursor:auto}
 @keyframes bwPulse{0%,100%{opacity:.35}50%{opacity:1}}
-.bw-ask{border:1px solid rgba(var(--sk-pri),.45);background:rgba(44,46,32,.56);border-radius:14px;padding:11px 13px;display:flex;flex-direction:column;gap:8px}
+.bw-ask{border:1px solid rgba(216,224,116,.30);background:rgba(24,24,29,.62);border-radius:14px;padding:11px 13px;display:flex;flex-direction:column;gap:8px}
 .bw-ask .q{color:rgb(var(--sk-hi));font-weight:500}.bw-ask .w{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--ink-2);white-space:pre-wrap;max-height:120px;overflow:auto}
-.bw-ask .row{display:flex;gap:8px}.bw-ask button{flex:1;border-radius:999px;padding:7px;cursor:pointer;border:1px solid rgba(255,255,255,.22);background:rgb(var(--sk-pri));color:#161712;font-weight:600}
+.bw-ask .row{display:flex;gap:8px}.bw-ask button{flex:1;border-radius:999px;padding:7px;cursor:pointer;border:0;background:#FFFFFF;color:#0A0A0C;font-weight:500}
 .bw-ask button.no{background:rgba(255,255,255,.08);color:var(--ink);font-weight:400}.bw-ask.done{opacity:.55}.bw-ask.done .row{display:none}
 .bw-err{color:#FFA4A4;font-size:12px}
 .bw-note{color:var(--ink-2);font-size:11.5px;text-align:center;padding:4px 8px;background:rgba(255,255,255,.04);border-radius:12px}
-#brainWin footer{border-top:1px solid rgba(255,255,255,.12);padding:11px 14px 13px;display:flex;flex-direction:column;gap:8px}
-#brainWin textarea{width:100%;min-height:60px;max-height:180px;resize:vertical;background:rgba(16,15,13,.38);border:1px solid rgba(255,255,255,.20);border-radius:15px;color:var(--ink);padding:10px 12px;font:inherit;font-size:13.5px;outline:none;transition:border-color .2s}
-#brainWin textarea:focus{border-color:rgb(var(--sk-pri))}
+#brainWin footer{border-top:1px solid rgba(255,255,255,.08);padding:11px 14px 13px;display:flex;flex-direction:column;gap:8px}
+#brainWin textarea{width:100%;min-height:60px;max-height:180px;resize:vertical;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.12);border-radius:15px;color:var(--ink);padding:10px 12px;font:inherit;font-size:13.5px;outline:none;transition:border-color .2s,box-shadow .2s}
+#brainWin textarea:focus{border-color:rgba(255,255,255,.45);box-shadow:0 0 0 3px rgba(255,255,255,.08)}
 #brainWin .row2{display:flex;gap:8px;align-items:center}#brainWin .row2 .imgs{flex:1;display:flex;gap:4px;overflow:hidden}
 #brainWin .row2 .imgs img{height:28px;border-radius:6px;border:1px solid var(--line-2)}
-#brainWin .row2 button{border-radius:999px;padding:7px 18px;cursor:pointer;border:0;background:rgb(var(--sk-pri));color:#161712;font-weight:600;font-size:13px;box-shadow:0 4px 14px rgba(var(--sk-pri),.28)}
+#brainWin .row2 button{border-radius:999px;padding:7px 18px;cursor:pointer;border:0;background:#FFFFFF;color:#0A0A0C;font-weight:500;font-size:13px;box-shadow:0 2px 12px rgba(255,255,255,.16)}
 #brainWin .row2 .stop{display:none;width:36px;height:36px;min-width:36px;padding:0;border-radius:50%;background:rgba(255,120,120,.2);border:1px solid rgba(255,120,120,.55);place-items:center;color:#FFB3B3;box-shadow:none}
 #brainWin .row2 .stop .sq{width:11px;height:11px;background:currentColor;border-radius:2px;display:block}
 #brainWin[data-state="working"] .row2 .stop{display:grid}#brainWin[data-state="working"] .row2 .send{display:none}
@@ -275,8 +277,8 @@ body.brain-open .bottom{opacity:0;pointer-events:none;transition:opacity .22s ea
 .bw-card .t{display:flex;gap:8px;align-items:center}.bw-card .t b{font-weight:500}.bw-card .t em{font-style:normal;color:var(--ink-3);font-size:11px;margin-left:auto}
 .bw-card p{margin:0;color:var(--ink-2);font-size:12px}.bw-card .acts{display:flex;gap:6px;margin-top:2px}
 .bw-card .acts button{font-size:11.5px;border-radius:999px;padding:4px 12px;cursor:pointer;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--ink-2)}
-.bw-card .acts button.go{color:#161712;background:rgb(var(--sk-pri));border-color:rgb(var(--sk-pri));font-weight:500}
-.icon-btn#btnBrain[aria-pressed="true"]{color:#161712;background:rgb(var(--sk-pri));border-color:rgb(var(--sk-pri));box-shadow:0 4px 14px rgba(var(--sk-pri),.35)}
+.bw-card .acts button.go{color:#0A0A0C;background:#FFFFFF;border-color:transparent;font-weight:500}
+.icon-btn#btnBrain[aria-pressed="true"]{color:#0A0A0C;background:#FFFFFF;border-color:transparent;box-shadow:0 2px 12px rgba(255,255,255,.18)}
 @media (max-width:480px){
   #brainWin{height:min(92dvh,640px)}
   #brainWin header{display:grid;grid-template-columns:8px auto minmax(0,1fr) 28px;gap:8px;padding:12px}
@@ -293,7 +295,7 @@ body.brain-open .bottom{opacity:0;pointer-events:none;transition:opacity .22s ea
   const sendShortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↩' : 'Ctrl+Enter';
   w.id = 'brainWin'; w.setAttribute('aria-label', '大脑窗口'); w.dataset.state = 'off';
   w.inert = true;
-  w.innerHTML = `<header><span class="dot"></span><b>BRAIN</b><span class="sub" id="bwSub">GPT-5.6 · 中档 · 未连接</span><span class="sp"></span>
+  w.innerHTML = `<i class="tg-grain" aria-hidden="true"></i><header><span class="dot"></span><b>BRAIN</b><span class="sub" id="bwSub">GPT-5.6 · 中档 · 未连接</span><span class="sp"></span>
       <span class="bw-effort" id="bwEffort" role="group" aria-label="模型档位"><button type="button" data-effort="low" title="低档：快而省，适合简单活">低</button><button type="button" data-effort="high" title="中档：默认" aria-pressed="true">中</button><button type="button" data-effort="max" title="高档：最深，适合难活，慢一些">高</button></span>
       <button type="button" id="bwNew" title="新开一个对话">新对话</button><button type="button" id="bwClose" aria-label="收起大脑窗口">×</button></header>
     <div id="bwUsage" class="bw-usage" role="button" tabindex="0" aria-label="本对话用量与账户余额，点击刷新" title="本对话的 token、花费和账户余额">

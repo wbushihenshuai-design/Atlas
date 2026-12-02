@@ -60,7 +60,10 @@ function sysUpdate(m) {
   set('#mem', m.mem + '%', m.mem >= 90);
   const net = $('#net'); if (net.previousSibling) net.previousSibling.textContent = '';
   net.textContent = '↓' + rate(m.down) + ' ↑' + rate(m.up);
-  if (m.battery != null) { $('#batBox').hidden = false; set('#bat', m.battery + '%' + (m.charging ? '⚡' : ''), !m.charging && m.battery <= 15); }
+  if (m.battery != null) {
+    $('#batBox').hidden = false; set('#bat', m.battery + '%', !m.charging && m.battery <= 15);
+    if (m.charging) $('#bat').insertAdjacentHTML('beforeend', '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" style="vertical-align:-1px;margin-left:3px" aria-hidden="true"><path d="M13 2.5L5 13.5h5.5L10 21.5l8-11h-5.5z"/></svg>');
+  }
 }
 const WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 function tick() {

@@ -6,7 +6,7 @@
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-labelledby', 'setupTitle');
-  root.innerHTML = `<div class="setup-shell"><header><b>ATLAS</b><span id="setupProgress"></span><button id="setupClose" aria-label="稍后继续设置">稍后</button></header><div class="setup-layout"><aside aria-hidden="true"><div class="setup-core"><i></i><i></i><span></span></div></aside><main><h2 id="setupTitle"></h2><p id="setupLead"></p><div id="setupContent"></div><p id="setupFeedback" role="status" aria-live="polite"></p></main></div><footer><button id="setupBack">上一步</button><button id="setupNext" class="primary">继续</button></footer></div>`;
+  root.innerHTML = `<div class="setup-shell"><i class="tg-grain" aria-hidden="true"></i><header><b class="setup-word">ATLAS</b><span class="setup-dots" id="setupDots" aria-hidden="true"></span><span id="setupProgress" class="sr-only"></span><button id="setupClose" aria-label="稍后继续设置">稍后</button></header><div class="setup-pocket"><div class="setup-layout"><aside aria-hidden="true"><div class="setup-core"><i></i><i></i><span></span></div></aside><main><h2 id="setupTitle"></h2><p id="setupLead"></p><div id="setupContent"></div><p id="setupFeedback" role="status" aria-live="polite"></p></main></div></div><footer><button id="setupBack">上一步</button><button id="setupNext" class="primary">继续</button></footer></div>`;
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
   const titles = ['你好，我是 Atlas。', '选择你的大脑', '收到第一条真实回复', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
@@ -64,7 +64,9 @@
   }
   function trialStep(n, text, cls) {
     const li = document.createElement('li'); li.className = 'trial-step' + (cls ? ' ' + cls : '');
-    const badge = document.createElement('span'); badge.className = 'trial-n'; badge.textContent = n; badge.setAttribute('aria-hidden', 'true');
+    const badge = document.createElement('span'); badge.className = 'trial-n'; badge.setAttribute('aria-hidden', 'true');
+    if (cls === 'trial-done') badge.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';
+    else badge.textContent = n;
     const body = document.createElement('span'); body.className = 'trial-t'; body.textContent = text;
     li.append(badge, body); return li;
   }
@@ -76,19 +78,25 @@
     if (root.hidden || !wrap.isConnected) return;
     const current = st.step === 'need_wechat_scan' ? 0 : st.step === 'need_miniprogram_click' ? 1 : 2;
     const steps = [
-      ['①', '微信扫码关注「狮宝网络」公众号', st.wechat_activated],
-      ['②', '打开微信小程序「狮子的宝」完成一次点击', st.miniprogram_clicked],
-      ['③', '领取 $1 体验 Key 并自动配置', st.claimed],
+      ['1', '微信扫码关注「狮宝网络」公众号', st.wechat_activated],
+      ['2', '打开微信小程序「狮子的宝」完成一次点击', st.miniprogram_clicked],
+      ['3', '领取 $1 体验 Key 并自动配置', st.claimed],
     ];
     wrap.replaceChildren();
+    const kicker = document.createElement('p'); kicker.className = 'trial-kicker'; kicker.textContent = '$1 体验 Key · 三步领取';
+    wrap.appendChild(kicker);
     const ol = document.createElement('ol'); ol.className = 'trial-steps';
     steps.forEach(([n, text, done], i) => ol.appendChild(trialStep(n, text, done ? 'trial-done' : i === current && st.step !== 'service_unavailable' ? 'trial-current' : '')));
     wrap.appendChild(ol);
     const note = document.createElement('p'); note.className = 'trial-note';
     note.textContent = st.message || (st.step === 'ready_to_claim' ? (st.claimed ? '该微信已领取过体验 Key，可再次点击领取重新测连并自动配置（每号限领 1 次）。' : '已就绪。领取后自动测试连接并保存到本机，无需手动填写。') : '也可以随时改用「使用自己的模型」手动填写 API Key。');
     wrap.appendChild(note);
+    /* 二维码小卡与操作列并排：纯白主 CTA 始终在首屏可见（Payrix 嵌套构图） */
+    const row = document.createElement('div'); row.className = 'trial-row';
+    const side = document.createElement('div'); side.className = 'trial-side';
     if (st.step === 'need_wechat_scan') {
-      const img = document.createElement('img'); img.src = '/hud/assets/shibao-wechat-qr.png'; img.alt = '狮宝网络公众号二维码'; img.className = 'setup-qr'; wrap.appendChild(img);
+      const img = document.createElement('img'); img.src = '/hud/assets/shibao-qr-square.png'; img.alt = '狮宝网络公众号二维码'; img.className = 'setup-qr'; row.appendChild(img);
+      const cap = document.createElement('p'); cap.className = 'trial-qr-cap'; cap.textContent = '微信扫码关注 · 狮宝网络\n官网 lionbao.com · 小程序 狮子的宝'; side.appendChild(cap);
       const b = document.createElement('button'); b.type = 'button'; b.className = 'trial-cta'; b.textContent = '微信扫码关注「狮宝网络」';
       b.onclick = () => {
         if (!window.hudWechatGate) { message('扫码模块未就绪，请刷新页面重试', true); return; }
@@ -99,21 +107,22 @@
           if (window.hudWechatGate.state().activated) { clearInterval(trialWatch); action(() => renderTrial(wrap)); }
         }, 2000);
       };
-      wrap.appendChild(b);
+      side.appendChild(b);
     }
     if (st.step === 'need_miniprogram_click') {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = '已点击小程序 · 刷新状态';
-      b.onclick = () => action(() => renderTrial(wrap)); wrap.appendChild(b);
+      b.onclick = () => action(() => renderTrial(wrap)); side.appendChild(b);
     }
     if (st.step === 'ready_to_claim') {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'trial-cta'; b.textContent = '领取 $1 体验 Key 并自动配置';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'trial-cta'; b.textContent = '小程序领取 $1 体验 Key 并自动配置';
       b.onclick = () => action(async () => {
         const result = await trialApi('/claim', {});
         state = await api();
         Object.assign(draft, {provider: state.provider.provider_id, base_url: state.provider.base_url, model: state.provider.model, api_key: ''});
         clearTimeout(trialTimer);
         wrap.replaceChildren();
-        const ok = document.createElement('p'); ok.className = 'trial-success'; ok.textContent = '✅ 领取成功，已自动测试连接并保存到本机（0600 私有文件）。';
+        const ok = document.createElement('p'); ok.className = 'trial-success';
+        ok.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.4 9"/></svg><span>领取成功，已自动测试连接并保存到本机（0600 私有文件）。</span>';
         const meta = document.createElement('p'); meta.className = 'trial-meta';
         meta.textContent = 'Key：' + result.api_key_masked + ' · 模型：' + result.model + (result.quota_usd != null ? ' · 额度：$' + result.quota_usd : '') + ' · 地址：' + result.base_url;
         wrap.append(ok, meta);
@@ -121,17 +130,27 @@
         trialTimer = setTimeout(() => { if (!root.hidden && step === 1) { step = 2; api('/state', {step: 2}).then(() => render()).catch(() => {}); } }, 2600);
       });
       if (state.managed) { b.disabled = true; b.dataset.unavailable = 'true'; note.textContent = '当前模型由部署环境管理（只读），体验 Key 不能覆盖，请修改部署配置。'; }
-      wrap.appendChild(b);
+      side.appendChild(b);
+    }
+    if (st.step !== 'ready_to_claim') {
+      /* 诚实的 gated 入口：完成扫码关注 + 小程序点击后才解锁，处理中锁定后仍保持禁用。 */
+      const entry = document.createElement('button'); entry.type = 'button'; entry.className = 'trial-cta';
+      entry.textContent = '小程序领取 $1 体验 Key';
+      entry.disabled = true; entry.dataset.unavailable = 'true';
+      entry.title = '完成微信扫码关注与小程序点击后解锁';
+      side.appendChild(entry);
     }
     if (st.step === 'service_unavailable') {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = '刷新体验状态';
-      b.onclick = () => action(() => renderTrial(wrap)); wrap.appendChild(b);
+      b.onclick = () => action(() => renderTrial(wrap)); side.appendChild(b);
     }
+    row.appendChild(side);
+    wrap.appendChild(row);
   }
   function modelView(mode) {
     $('setupContent').replaceChildren();
     const choices = document.createElement('div'); choices.className = 'setup-choices'; $('setupContent').appendChild(choices);
-    for (const [value, label] of [['local', '本机 Ollama'], ['cloud', '云端模型'], ['trial', '$1 体验 Key']]) {
+    for (const [value, label] of [['local', '本机 Ollama'], ['cloud', '云端模型'], ['trial', '公众号体验额度']]) {
       const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', String(mode === value));
       if (state.managed && value !== 'trial') { b.disabled = true; b.dataset.unavailable = 'true'; }
       b.onclick = () => { if (mode !== value && value !== 'trial') Object.assign(draft, value === 'local' ? {provider:'ollama',base_url:'http://127.0.0.1:11434/v1',model:'qwen2.5:7b',api_key:''} : {provider:'custom',base_url:'https://api.deepseek.com/v1',model:'deepseek-chat',api_key:''}); modelView(value); }; choices.appendChild(b);
@@ -150,6 +169,9 @@
   }
   function render() {
     $('setupTitle').textContent = titles[step]; $('setupLead').textContent = leads[step]; $('setupProgress').textContent = (step + 1) + ' / 6';
+    const dots = $('setupDots');
+    if (!dots.children.length) dots.innerHTML = '<i></i><i></i><i></i><i></i><i></i><i></i>';
+    [...dots.children].forEach((d, i) => { d.className = i < step ? 'done' : i === step ? 'now' : ''; });
     $('setupContent').replaceChildren(); message(''); $('setupBack').disabled = step === 0;
     $('setupNext').textContent = step === 5 ? '进入 HUD' : '继续';
     root.dataset.step = String(step);
