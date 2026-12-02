@@ -21,7 +21,9 @@ so a hand-written fake JSON cannot bypass the gate. With ATLAS_WECHAT_REQUIRE_HU
 Plan C cloud assets: the public repo bundles only one lightweight demo hologram; the six
 high-precision models are downloaded per ``openid`` from ``ATLAS_ASSET_HUB_URL`` after
 activation, sha256-verified and cached under ``data/holo_cache/`` for instant 3D rendering.
-Trial-credit redemption is reserved for future development. Activation currently unlocks cloud assets only.
+Trial credit: after following, the user clicks once in the 「狮子的宝」 mini program and then
+redeems a $1 trial LLM key through ``ATLAS_TRIAL_STATUS_URL`` / ``ATLAS_TRIAL_CLAIM_URL``
+(server-side only; the browser never supplies identity, keys or quota).
 """
 from __future__ import annotations
 
@@ -89,6 +91,16 @@ def gate_key_path() -> Path:
 
 def asset_hub_url() -> str:
     return (os.environ.get("ATLAS_ASSET_HUB_URL") or "https://lionbao.com/atlas-assets").strip().rstrip("/")
+
+
+def trial_status_url() -> str:
+    return (os.environ.get("ATLAS_TRIAL_STATUS_URL")
+            or "https://lionbao.com/wp-json/b2/v1/atlasTrialStatus").strip()
+
+
+def trial_claim_url() -> str:
+    return (os.environ.get("ATLAS_TRIAL_CLAIM_URL")
+            or "https://lionbao.com/wp-json/b2/v1/atlasTrialClaim").strip()
 
 
 # --------------------------------------------------------------------------- signed activation store
@@ -264,6 +276,62 @@ async def poll_status(sence_id: str) -> dict[str, Any]:
         write_activation(openid, sence_id)
         return {"activated": True, "openid_masked": mask_openid(openid), "status": status or "activated"}
     return {"activated": False, "status": status or "pending"}
+
+
+# --------------------------------------------------------------------------- $1 trial-key upstream
+class TrialUpstreamError(Exception):
+    """Structured trial-upstream failure. ``http_status`` None means unreachable/timeout."""
+
+    def __init__(self, message: str, *, http_status: int | None = None, code: str = "") -> None:
+        super().__init__(message)
+        self.http_status = http_status
+        self.code = code
+
+
+async def fetch_trial_status(openid: str, sence_id: str) -> dict[str, Any]:
+    """Ask atlasTrialStatus whether the mini program was clicked and the key claimed.
+
+    Only the server-side signed activation identity is ever sent upstream.
+    """
+    try:
+        async with _client(12.0) as client:
+            resp = await client.post(trial_status_url(),
+                                     json={"openid": openid, "sence_id": sence_id, "product": "atlas"})
+    except httpx.HTTPError as exc:
+        raise TrialUpstreamError(f"体验额度接口不可达（{type(exc).__name__}）") from exc
+    if resp.status_code in (404, 501):
+        raise TrialUpstreamError("体验额度接口暂未就绪", http_status=resp.status_code, code="NOT_DEPLOYED")
+    if resp.status_code >= 400:
+        raise TrialUpstreamError(f"体验额度接口返回 HTTP {resp.status_code}", http_status=resp.status_code)
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise TrialUpstreamError("体验额度接口返回了非 JSON 内容") from exc
+    if not isinstance(data, dict):
+        raise TrialUpstreamError("体验额度接口返回格式不正确")
+    return data
+
+
+async def claim_trial(openid: str, sence_id: str) -> dict[str, Any]:
+    """Redeem the one-time $1 trial key. Business rejections raise TrialUpstreamError
+    carrying the upstream code/message so the route can pass an honest hint through."""
+    try:
+        async with _client(30.0) as client:
+            resp = await client.post(trial_claim_url(),
+                                     json={"openid": openid, "sence_id": sence_id, "product": "atlas"})
+    except httpx.HTTPError as exc:
+        raise TrialUpstreamError(f"领取接口不可达（{type(exc).__name__}）", code="UNREACHABLE") from exc
+    try:
+        data = resp.json()
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    if resp.status_code >= 400 or data.get("ok") is False:
+        code = str(data.get("code") or "")
+        message = str(data.get("message") or "") or f"领取接口返回 HTTP {resp.status_code}"
+        raise TrialUpstreamError(message, http_status=resp.status_code, code=code)
+    return data
 
 
 # --------------------------------------------------------------------------- cloud hologram assets

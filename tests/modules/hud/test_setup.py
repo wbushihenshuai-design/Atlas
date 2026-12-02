@@ -51,7 +51,7 @@ def test_empty_cloud_key_is_not_configured(host):
     client, _ = host
     result = client.get('/api/atlas/setup').json()
     assert result['configured'] is False
-    assert result['trial']['status'] == 'development'
+    assert result['trial']['status'] == 'available'
     assert client.post('/api/atlas/setup/model/save', json=MODEL | {'api_key': ''}).status_code == 422
 
 

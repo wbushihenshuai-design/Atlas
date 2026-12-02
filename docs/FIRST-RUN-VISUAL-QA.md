@@ -6,7 +6,7 @@
 
 - 欢迎、模型、首条回复、语音、微信、完成页均可进入，返回和菜单重开设置正常。
 - 模型失败提示出现并保留表单，修正后可保存；为走通页面使用 loopback 模拟供应商，回复明确标为视觉验收模拟回复，没有验证真实云端模型。
-- 公众号二维码显示，额度领取按钮保持开发中及禁用状态。
+- 公众号二维码显示，额度领取按钮保持开发中及禁用状态。（❌ 已在 Round 2 被真实三步领取区块替代，勿再采信「开发中」口径，见文末本轮记录。）
 - 完成页提示实际语音回执与微信账号仍需核验。
 - 核心亮起计算样式为 0.85s，页面转场为 0.22s；已采集实际桌面帧并按时间戳生成约 7 秒操作录制。
 - 400 / 333 CSS 像素下页面宽度分别等于视口宽度，没有横向页面溢出；底部操作栏分别位于 y=553 / y=458，均在视口范围内。
@@ -22,7 +22,7 @@
 
 ## 限制
 
-- 此浏览器的 WebGL 不可用，原 HUD 三维核心无法验证；本次首次设置的 CSS 核心及转场实际可显示。
+- 此浏览器的 WebGL 不可用，原 HUD 三维核心无法验证；本次首次设置的 CSS 核心及转场实际可显示。（❌ 该限制已在 Round 2 推翻：VM202 本机 SwiftShader WebGL 实机验收通过，见文末；原结论仅适用于当时的云端浏览器。）
 - 未访问真实麦克风、云端语音或微信账号，没有发出微信消息。真实语音与设备能力仍待实机联调。
 - 减少动态效果的 CSS 规则保留，本次没有切换操作系统对应偏好，不能宣称此模式已通过实机验收。
 - 录制和截图保留在任务交付中，未把二进制证据加入公开源码。
@@ -61,4 +61,38 @@
 
 本轮在一个共享 EGL 上下文中分别编译两版着色器，使用独立材质与帧缓冲，避免视频取证混用；已检查相同状态时序下的关键帧，交付约 4.7 秒的 **1/3 速度** 对比及定格帧。媒体未加入公开源码。
 
-本次重新访问了实际 `/hud/`：Chrome 返回 `GL_VENDOR = Disabled`、`Error creating WebGL context`，画面没有三维核心。因此本轮通过范围是实际着色器的离屏几何与形变验证，不是浏览器 WebGL、辉光后处理或设备帧率验收。
+本次重新访问了实际 `/hud/`：Chrome 返回 `GL_VENDOR = Disabled`、`Error creating WebGL context`，画面没有三维核心。因此本轮通过范围是实际着色器的离屏几何与形变验证，不是浏览器 WebGL、辉光后处理或设备帧率验收。（Round 2 注：浏览器 WebGL 实机验收已在本机补齐，见下节。）
+
+## Round 2：$1 体验 Key 领取链路 + WebGL 实机视觉验收
+
+验收环境：VM202 本机无头 Chromium（Playwright 1.65.2 / chromium-1255），启动参数 `--use-gl=angle --use-angle=swiftshader-webgl --enable-unsafe-swiftshader`。**真实 WebGL 上下文创建成功**：`UNMASKED_RENDERER = ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)`，`HUD_GRAPHICS_AVAILABLE = true`，无 `graphics-limited` 降级。上一节「WebGL 不可用」的限制就此推翻（原结论仅适用于当时的云端浏览器）。
+
+### 体验 Key 领取链路（真实端口 HTTP + 浏览器双重验证）
+
+- 本地 mock 上游（`atlasTrialStatus` / `atlasTrialClaim` + OpenAI 兼容探测端）与 Workbench Slim 真实端口联调：未扫码 → `need_wechat_scan`；服务端 HMAC 签名激活 + 未点小程序 → `need_miniprogram_click`；点击后一键领取 → 服务端对话/工具探测 → 0600 原子保存 → 仅脱敏响应（`sk-t****cdef`）。浏览器伪造的 openid / api_key / base_url / quota 全部被忽略，上游只收到服务端验签身份。
+- 向导三步区块截图：`shot-trial-step1-need-scan.png`（① current + 公众号二维码 + 可用扫码按钮，无「开发中/禁用」占位）、`shot-trial-step2-need-mp.png`（① done ② current + 诚实提示）、`shot-trial-step3-claimed.png`（绿色成功面板 + 脱敏 Key / 模型 / $1 / 地址）、`shot-trial-step3-first-reply.png`（2.6s 自动进入「首条真实回复验证」）。
+- 窄屏 320×568、393×852 与短屏 393×490：`document.scrollWidth == innerWidth`，shell 无横向溢出，footer 在视口内；按钮焦点 outline 3px solid 可见；领取处理中全部输入锁定。
+- **实机发现并修复**：步骤状态类 `done` 与 `hud.css` 全局 `.done{flex-direction:column}`（数据看板样式）冲突，已完成步骤徽章与文字竖排换行；重命名为 `trial-done` / `trial-current` 后重拍确认同行布局。
+
+### WebGL 3D 声环实机关键帧（逐张看图核验）
+
+| 截图 | 形态与判定 |
+|---|---|
+| `shot-webgl-idle.png` | 闭合彩色粒子圆环：粒子带有可见宽度，无左侧翻折、无横截面塌缩，极光色系 + 星空背景 |
+| `shot-webgl-thinking.png` | ∞ 双瓣闭合轮廓，中心平滑窄颈，彩色丝带连续 |
+| `shot-webgl-return-idle.png` | 回收中途（~420ms）关键帧：轮廓仍闭合，无尖点 / 翻折 / 塌缩 |
+| `shot-webgl-return-idle-settled.png` | 回收完成的闭合圆环，与 idle 一致 |
+| `shot-webgl-speaking.png` | 水平多色声波：振幅瓣 + 基线丝连续（两端细线为设计内 tip 包络，非塌缩） |
+
+控制台错误 0、页面异常 0、失败请求 0。离屏几何回归（`tests/graphics`，Mesa EGL / llvmpipe + transform feedback）同轮 **3 项通过**：最窄横截面宽度、半圈点序不反转、接缝闭合。
+
+### 方案 C 云端资产站联调
+
+- `/home/codex/atlas-cloud-assets/holo_samples/` 7 套资产完整，sha256 与 `holo_catalog.json` 全部匹配。
+- `scripts/asset_hub_server.py` + Workbench 真实端口联调：`/catalog.json` 返回 7 模型；6 套云端模型逐一凭 `X-Atlas-OpenID` 解锁下载、sha256 校验落盘缓存、`show_by_stem` 全部从缓存渲染加载；无 openid 下载 403。验证完临时进程全部清理，无残留。
+
+### 证据与边界
+
+- 截图与总结：`/tmp/atlas-dsh-qa/`（11 张 PNG + `visual-summary.json`，不进 git）。
+- 体验链路使用本地 mock 上游；`lionbao.com` 生产接口待站长部署（契约与部署命令见 [LIONBAO-TRIAL-INTEGRATION.md](LIONBAO-TRIAL-INTEGRATION.md)）。本轮未操作真实微信扫码 / 小程序点击（无真微信设备），激活记录经服务端签名接口写入。
+- 声环验收为 SwiftShader 软件渲染关键帧，非真机 GPU 帧率验收；真实麦克风、语音与微信设备验收状态不变。

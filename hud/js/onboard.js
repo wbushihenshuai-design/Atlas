@@ -55,20 +55,91 @@
     wrap.appendChild(input); $('setupContent').appendChild(wrap);
   }
   function line(text) { const p = document.createElement('p'); p.textContent = text; $('setupContent').appendChild(p); }
+  let trialTimer = null, trialWatch = null;
+  async function trialApi(path, data) {
+    const response = await fetch('/api/hud/setup/trial' + path, {method: data ? 'POST' : 'GET', headers: data ? {'Content-Type': 'application/json'} : {}, body: data ? JSON.stringify(data) : undefined, cache: 'no-store'});
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.ok === false) throw new Error(result.message || (typeof result.detail === 'string' ? result.detail : '体验额度服务未就绪，请稍后重试'));
+    return result;
+  }
+  function trialStep(n, text, cls) {
+    const li = document.createElement('li'); li.className = 'trial-step' + (cls ? ' ' + cls : '');
+    const badge = document.createElement('span'); badge.className = 'trial-n'; badge.textContent = n; badge.setAttribute('aria-hidden', 'true');
+    const body = document.createElement('span'); body.className = 'trial-t'; body.textContent = text;
+    li.append(badge, body); return li;
+  }
+  /* 三步体验 Key 领取：状态全部来自服务端 /trial/status，浏览器不提交任何身份或密钥。 */
+  async function renderTrial(wrap) {
+    let st;
+    try { st = await trialApi('/status'); }
+    catch (error) { if (wrap.isConnected) { wrap.replaceChildren(); message(error.message || '体验额度状态读取失败', true); } return; }
+    if (root.hidden || !wrap.isConnected) return;
+    const current = st.step === 'need_wechat_scan' ? 0 : st.step === 'need_miniprogram_click' ? 1 : 2;
+    const steps = [
+      ['①', '微信扫码关注「狮宝网络」公众号', st.wechat_activated],
+      ['②', '打开微信小程序「狮子的宝」完成一次点击', st.miniprogram_clicked],
+      ['③', '领取 $1 体验 Key 并自动配置', st.claimed],
+    ];
+    wrap.replaceChildren();
+    const ol = document.createElement('ol'); ol.className = 'trial-steps';
+    steps.forEach(([n, text, done], i) => ol.appendChild(trialStep(n, text, done ? 'trial-done' : i === current && st.step !== 'service_unavailable' ? 'trial-current' : '')));
+    wrap.appendChild(ol);
+    const note = document.createElement('p'); note.className = 'trial-note';
+    note.textContent = st.message || (st.step === 'ready_to_claim' ? (st.claimed ? '该微信已领取过体验 Key，可再次点击领取重新测连并自动配置（每号限领 1 次）。' : '已就绪。领取后自动测试连接并保存到本机，无需手动填写。') : '也可以随时改用「使用自己的模型」手动填写 API Key。');
+    wrap.appendChild(note);
+    if (st.step === 'need_wechat_scan') {
+      const img = document.createElement('img'); img.src = '/hud/assets/shibao-wechat-qr.png'; img.alt = '狮宝网络公众号二维码'; img.className = 'setup-qr'; wrap.appendChild(img);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'trial-cta'; b.textContent = '微信扫码关注「狮宝网络」';
+      b.onclick = () => {
+        if (!window.hudWechatGate) { message('扫码模块未就绪，请刷新页面重试', true); return; }
+        window.hudWechatGate.lock();
+        clearInterval(trialWatch);
+        trialWatch = setInterval(() => {
+          if (root.hidden || !wrap.isConnected) { clearInterval(trialWatch); return; }
+          if (window.hudWechatGate.state().activated) { clearInterval(trialWatch); action(() => renderTrial(wrap)); }
+        }, 2000);
+      };
+      wrap.appendChild(b);
+    }
+    if (st.step === 'need_miniprogram_click') {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = '已点击小程序 · 刷新状态';
+      b.onclick = () => action(() => renderTrial(wrap)); wrap.appendChild(b);
+    }
+    if (st.step === 'ready_to_claim') {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'trial-cta'; b.textContent = '领取 $1 体验 Key 并自动配置';
+      b.onclick = () => action(async () => {
+        const result = await trialApi('/claim', {});
+        state = await api();
+        Object.assign(draft, {provider: state.provider.provider_id, base_url: state.provider.base_url, model: state.provider.model, api_key: ''});
+        clearTimeout(trialTimer);
+        wrap.replaceChildren();
+        const ok = document.createElement('p'); ok.className = 'trial-success'; ok.textContent = '✅ 领取成功，已自动测试连接并保存到本机（0600 私有文件）。';
+        const meta = document.createElement('p'); meta.className = 'trial-meta';
+        meta.textContent = 'Key：' + result.api_key_masked + ' · 模型：' + result.model + (result.quota_usd != null ? ' · 额度：$' + result.quota_usd : '') + ' · 地址：' + result.base_url;
+        wrap.append(ok, meta);
+        message('体验 Key 已配置，正在进入「首条真实回复验证」，请发送第一句话。');
+        trialTimer = setTimeout(() => { if (!root.hidden && step === 1) { step = 2; api('/state', {step: 2}).then(() => render()).catch(() => {}); } }, 2600);
+      });
+      if (state.managed) { b.disabled = true; b.dataset.unavailable = 'true'; note.textContent = '当前模型由部署环境管理（只读），体验 Key 不能覆盖，请修改部署配置。'; }
+      wrap.appendChild(b);
+    }
+    if (st.step === 'service_unavailable') {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = '刷新体验状态';
+      b.onclick = () => action(() => renderTrial(wrap)); wrap.appendChild(b);
+    }
+  }
   function modelView(mode) {
     $('setupContent').replaceChildren();
     const choices = document.createElement('div'); choices.className = 'setup-choices'; $('setupContent').appendChild(choices);
-    for (const [value, label] of [['local', '本机 Ollama'], ['cloud', '云端模型'], ['trial', '公众号体验额度']]) {
+    for (const [value, label] of [['local', '本机 Ollama'], ['cloud', '云端模型'], ['trial', '$1 体验 Key']]) {
       const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', String(mode === value));
       if (state.managed && value !== 'trial') { b.disabled = true; b.dataset.unavailable = 'true'; }
       b.onclick = () => { if (mode !== value && value !== 'trial') Object.assign(draft, value === 'local' ? {provider:'ollama',base_url:'http://127.0.0.1:11434/v1',model:'qwen2.5:7b',api_key:''} : {provider:'custom',base_url:'https://api.deepseek.com/v1',model:'deepseek-chat',api_key:''}); modelView(value); }; choices.appendChild(b);
     }
     if (mode === 'trial') {
-      line('关注「狮宝网络」公众号，在「狮子的宝」小程序领取中转模型体验额度。');
-      const img = document.createElement('img'); img.src = '/hud/assets/shibao-wechat-qr.png'; img.alt = '狮宝网络公众号二维码'; img.className = 'setup-qr'; $('setupContent').appendChild(img);
-      line('开发中 · 领取接口尚未开放，金额以正式上线规则为准。领取成功后将支持自动配置云端大脑。');
-      const b = button('小程序领取额度 · 开发中', async () => {}); b.disabled = true; b.dataset.unavailable = 'true';
-      button(state.managed ? '返回已配置模型' : '使用自己的模型', async () => modelView(draft.provider === 'ollama' ? 'local' : 'cloud')); return;
+      const wrap = document.createElement('div'); wrap.className = 'setup-trial'; $('setupContent').appendChild(wrap);
+      button(state.managed ? '返回已配置模型' : '使用自己的模型', async () => modelView(draft.provider === 'ollama' ? 'local' : 'cloud'));
+      renderTrial(wrap); return;
     }
     if (state.managed) line('当前模型由部署环境管理。可测试和试聊，修改请在部署配置中进行。');
     field('接口地址', 'base_url'); field('模型名称', 'model');
@@ -149,7 +220,7 @@
     catch (_) { if (token === openToken && !root.hidden) { $('setupTitle').textContent = '设置服务未连接'; $('setupLead').textContent = '请检查部署服务是否已启动。'; message('当前页面无法读取真实配置。请稍后重试。',true); } }
     finally { if (token === openToken) { root.removeAttribute('aria-busy'); $('setupBack').disabled = !state || step === 0; $('setupNext').disabled = !state; } }
   }
-  function close() { openToken++; root.hidden = true; root.removeAttribute('aria-busy'); draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
+  function close() { openToken++; clearTimeout(trialTimer); clearInterval(trialWatch); root.hidden = true; root.removeAttribute('aria-busy'); draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
   $('setupClose').onclick = close;
   $('setupBack').onclick = () => action(async () => { step = Math.max(0,step-1); await api('/state',{step}); render(); });
   $('setupNext').onclick = () => action(async () => {

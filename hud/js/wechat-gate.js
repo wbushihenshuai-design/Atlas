@@ -141,7 +141,7 @@
       <div class="wxg-count"><b id="wxgCount">110</b> 秒后自动刷新二维码 · 每 2.5 秒检测扫码结果</div>
       <div class="wxg-status" id="wxgStatus">正在获取实时二维码…</div>
       <div class="wxg-meta">官网 <a href="${esc(state.website)}" target="_blank" rel="noopener">lionbao.com</a> · 微信小程序「${esc(state.miniprogram)}」</div>
-      <div class="wxg-note">Atlas 个人非商业免费使用（PolyForm Noncommercial 1.0.0）· 激活仅解锁云端 3D 资产，不赠送大模型额度或 API Key</div>
+      <div class="wxg-note">Atlas 个人非商业免费使用（PolyForm Noncommercial 1.0.0）· 激活解锁云端 3D 资产；关注后在小程序「狮子的宝」完成一次点击，可在设置中领取 $1 体验 Key（每微信号限领 1 次）</div>
     </div>`;
     document.body.appendChild(overlay);
     overlay.addEventListener('click', e => { e.stopPropagation(); /* 点击遮罩不关闭 */ });

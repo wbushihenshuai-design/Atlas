@@ -299,3 +299,105 @@
   background: #caefff;
   color: #0c293a;
 }
+
+/* $1 trial-key redemption block: three server-driven steps beside manual key entry. */
+#atlasSetup .setup-trial {
+  min-width: 0;
+  margin-top: 4px;
+}
+
+#atlasSetup .trial-steps {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+#atlasSetup .trial-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid #31465a;
+  border-radius: 12px;
+  background: #0d1c29;
+  color: #9fb6c8;
+  min-width: 0;
+}
+
+#atlasSetup .trial-step .trial-n {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid #496073;
+  font-size: 13px;
+}
+
+#atlasSetup .trial-step .trial-t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+#atlasSetup .trial-step.trial-current {
+  border-color: #7fd4ff;
+  color: #eaf6ff;
+  background: #12293a;
+}
+
+#atlasSetup .trial-step.trial-current .trial-n {
+  border-color: #7fd4ff;
+  color: #7fd4ff;
+}
+
+#atlasSetup .trial-step.trial-done {
+  border-color: #2e7d5b;
+  color: #bfe9d4;
+}
+
+#atlasSetup .trial-step.trial-done .trial-n {
+  border-color: #3fae7f;
+  color: #3fae7f;
+}
+
+#atlasSetup .trial-note,
+#atlasSetup .trial-meta {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#atlasSetup .trial-meta {
+  color: #9fb6c8;
+}
+
+#atlasSetup .trial-success {
+  color: #bfe9d4;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#atlasSetup .setup-trial button {
+  margin: 8px 8px 0 0;
+  max-width: 100%;
+}
+
+#atlasSetup .trial-cta {
+  background: #b5e9ff;
+  color: #0c293a;
+  font-weight: 600;
+}
+
+#atlasSetup .trial-cta:hover {
+  background: #caefff;
+  color: #0c293a;
+}
+
+#atlasSetup .setup-trial .setup-qr {
+  width: min(180px, 100%);
+  margin: 10px 0;
+}

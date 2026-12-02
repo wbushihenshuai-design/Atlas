@@ -14,7 +14,7 @@
 > - 官网：**https://lionbao.com**
 > - 微信小程序：**狮子的宝**
 >
-> Atlas 个人非商业免费使用（PolyForm Noncommercial 1.0.0）。首次启动打开 `/hud/`，完成欢迎、模型接入与真实回复验证，语音和个人微信按需配置。扫码关注「狮宝网络」可解锁**云端 3D 全息高精度模型库**（猛禽火箭发动机、航空涡扇、重型燃气轮机、四缸汽车发动机、六速变速箱、永磁同步电机 6 大高精度拆解模型，凭 openid 免费下载、即刻全息投影）。激活**不赠送**任何大模型额度或 API Key，大脑密钥仍由你自备。
+> Atlas 个人非商业免费使用（PolyForm Noncommercial 1.0.0）。首次启动打开 `/hud/`，完成欢迎、模型接入与真实回复验证，语音和个人微信按需配置。扫码关注「狮宝网络」可解锁**云端 3D 全息高精度模型库**（猛禽火箭发动机、航空涡扇、重型燃气轮机、四缸汽车发动机、六速变速箱、永磁同步电机 6 大高精度拆解模型，凭 openid 免费下载、即刻全息投影）；关注后在微信小程序「狮子的宝」完成一次点击，还可在设置向导领取 **$1 体验 Key** 并自动测连保存（每微信号限领 1 次，服务端验签发放）。也可以随时手动填入自己的大模型 API Key。
 
 > 状态：**Jarvis Slim Core 单进程极简架构已上线**（常驻内存仅 `~61 MiB`，零 Node 前端构建依赖即可一键运行 Soma 磨砂 3D 全息控制台 `/hud/`，内置分级宿主机 Shell、Rust `vercel-labs/agent-browser` 无头浏览器、**零键鼠抢占** AT-SPI2 / `:99` 虚拟屏桌面操控、流式双向语音以及可选微信/打印机插件桥接；同时 100% 保留 Wave 1 完整 14 单元模式与 40 个 Go 属主包）。
 
@@ -121,8 +121,9 @@ cd web && npm test && npx tsc --noEmit                       # vitest 173＋tsc 
   # 签发令牌：python3 scripts/asset_hub_server.py --assets-dir ... --token-secret <secret> --issue-token <openid>
   ```
 
-- 相关环境变量见 `.env.example`：`ATLAS_WECHAT_GATE_ENABLED`（默认 `1`）、`ATLAS_LIONBAO_BASE`、`ATLAS_WECHAT_ACTIVATION_FILE`、`ATLAS_ASSET_HUB_URL`。
-- 坦诚说明：激活**只解锁云端 3D 资产**，不提供免费大模型额度或 API Key；个人非商业使用免费，商用需另行授权。
+- 相关环境变量见 `.env.example`：`ATLAS_WECHAT_GATE_ENABLED`（默认 `1`）、`ATLAS_LIONBAO_BASE`、`ATLAS_WECHAT_ACTIVATION_FILE`、`ATLAS_ASSET_HUB_URL`、`ATLAS_TRIAL_STATUS_URL`、`ATLAS_TRIAL_CLAIM_URL`。
+- **$1 体验 Key 领取**：关注「狮宝网络」后，在微信小程序「狮子的宝」完成一次点击，即可在设置向导「$1 体验 Key」页一键领取并自动配置。领取完全由服务端验证：身份只来自本机 HMAC 验签的激活记录，浏览器提交的任何 openid/Key/额度一律忽略；上游未上线时诚实降级为手动填 Key。站长接入契约、幂等防刷（1 openid 限领 1 次、$1 限额）与部署命令见 [LIONBAO-TRIAL-INTEGRATION.md](docs/LIONBAO-TRIAL-INTEGRATION.md)，参考发放器为 `scripts/trial_issuer_example.py`（纯 stdlib + SQLite 账本，`--self-test` 自检）。
+- 坦诚说明：激活解锁云端 3D 资产；$1 体验 Key 需额外完成小程序点击后由服务端限量发放，不是无限免费额度。个人非商业使用免费，商用需另行授权。
 
 ## 许可
 
@@ -141,7 +142,7 @@ cd web && npm test && npx tsc --noEmit                       # vitest 173＋tsc 
 - 新用户的模型、设置进度与个人微信授权保存在 `data/setup.json`，文件从创建起为 0600。服务重启后读取；部署环境显式提供 `LLM_API_KEY` 时以环境为准，网页不覆盖。
 - 麦克风由明确的语音按钮申请。HTTPS 或本机 localhost 下可试音、试喊「贾维斯 / Jarvis」，声纹录入及删除复用已有服务端回执。云端 ASR/TTS 可能处理音频。
 - 微信支持本机助手或 HTTPS 桥接配置。读取、发送、加好友、拨号分别授权，默认关闭。外发逐次确认；非交互桥接遇到需确认的操作返回拒绝。更换连接方式会撤销原授权。
-- 公众号与「狮子的宝」小程序体验额度入口标为开发中，尚未发放额度或自动生成模型密钥。未来应由服务端验证领取、兑换并保存配置，不能信任浏览器提交的额度。
+- 「$1 体验 Key」页提供三步领取：① 微信扫码关注「狮宝网络」（直接调起扫码门）→ ② 小程序「狮子的宝」完成一次点击 → ③ 一键领取并自动配置。状态实时来自 `/api/hud/setup/trial/status`；领取由服务端验证、测连后原子保存，浏览器不提交额度或密钥，手动填 Key 始终并行可用。
 - 向导报告助手文件/桥接地址配置情况，尚不验证真实微信登录账号；真实语音、播报与微信设备应按实际回执验收。
 
 回归测试 `python -m pytest tests/modules/hud -o addopts=""`。新安装应完成真实文字对话，重启后仍可使用；自检不向微信联系人发送消息。

@@ -2,14 +2,27 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
 from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 
-from services.hud import setup_store
+from services.hud import setup_store, wechat_gate
 from services.model.gateway import ProviderConfig
+
+
+async def probe_and_save(core, provider: dict):
+    """Probe a validated provider, then atomically persist it (0600, old config kept on failure)."""
+    if os.environ.get('LLM_API_KEY'):
+        raise HTTPException(409, '模型由部署环境管理，请修改部署配置')
+    result = await core.model_gateway.probe_connection(ProviderConfig(**provider, timeout_sec=25))
+    if not result.chat_ok:
+        raise HTTPException(422, '模型对话测试失败，请检查地址、模型和密钥')
+    setup_store.update({'provider': provider, 'first_reply': False, 'model_check': {'chat_ok': result.chat_ok, 'tools_ok': result.tools_ok}})
+    return result.as_dict() | {'error': None}
 
 
 def create_router(bridge):
@@ -44,15 +57,8 @@ def create_router(bridge):
             data['api_key'] = current.api_key
         return setup_store.validate_provider(data)
 
-    async def probe_and_save(data):
-        if os.environ.get('LLM_API_KEY'):
-            raise HTTPException(409, '模型由部署环境管理，请修改部署配置')
-        provider = candidate(data)
-        result = await core().model_gateway.probe_connection(ProviderConfig(**provider, timeout_sec=25))
-        if not result.chat_ok:
-            raise HTTPException(422, '模型对话测试失败，请检查地址、模型和密钥')
-        setup_store.update({'provider': provider, 'first_reply': False, 'model_check': {'chat_ok': result.chat_ok, 'tools_ok': result.tools_ok}})
-        return result.as_dict() | {'error': None}
+    async def save_candidate(data):
+        return await probe_and_save(core(), candidate(data))
 
     @router.post('/chat')
     async def first_chat():
@@ -93,8 +99,8 @@ def create_router(bridge):
                           'tts': os.environ.get('ATLAS_TTS_ENGINE', 'dashscope'),
                           'wake_words': ['贾维斯', 'Jarvis'],
                           'voiceprint': bridge.voiceprint.status_dict()},
-                'trial': {'status': 'development', 'official_account': '狮宝网络',
-                          'miniprogram': '狮子的宝', 'credit_label': '体验额度，金额待上线确认'}}
+                'trial': {'status': 'available', 'official_account': '狮宝网络',
+                          'miniprogram': '狮子的宝', 'credit_label': '$1 体验 Key · 小程序「狮子的宝」点击后领取，每微信号限领 1 次'}}
 
     @router.post('/model/test')
     async def test(request: Request):
@@ -111,7 +117,7 @@ def create_router(bridge):
     async def save(request: Request):
         async with lock:
             try:
-                return await probe_and_save(await payload(request))
+                return await save_candidate(await payload(request))
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             except httpx.HTTPError as exc:
@@ -166,5 +172,119 @@ def create_router(bridge):
         grants = {k: data.get(k) is True for k in ('read', 'send', 'add_friend', 'call')}
         setup_store.update({'wechat_permissions': grants})
         return {'ok': True, 'permissions': grants}
+
+    return router
+
+
+# --------------------------------------------------------------------------- $1 trial-key redemption
+# Cloud metadata / link-local targets are never a legitimate model endpoint. Loopback and
+# LAN stay allowed: local Ollama / self-hosted relays are first-class setup options.
+_METADATA_HOSTS = {'169.254.169.254', 'metadata.google.internal', 'metadata', 'fd00:ec2::254'}
+
+
+def _validate_trial_base_url(base_url: str) -> None:
+    host = (urlsplit(base_url).hostname or '').lower()
+    if host in _METADATA_HOSTS:
+        raise ValueError('体验接口返回了云元数据地址，已拒绝保存')
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    mapped = getattr(ip, 'ipv4_mapped', None)
+    if mapped is not None:
+        ip = mapped
+    if ip.is_link_local or str(ip) in _METADATA_HOSTS:
+        raise ValueError('体验接口返回了链路本地危险地址，已拒绝保存')
+
+
+def _mask_key(key: str) -> str:
+    return key[:4] + '****' + key[-4:] if len(key) > 8 else '****'
+
+
+def create_trial_router(bridge):
+    """WeChat follow -> mini-program click -> server-verified $1 trial key auto-setup.
+
+    Identity comes ONLY from the HMAC-signed local activation record; anything the
+    browser sends (openid / api_key / base_url / quota) is ignored by design.
+    """
+    async def same_origin(request: Request):
+        origin = request.headers.get('origin')
+        if origin and urlsplit(origin).netloc != request.headers.get('host'):
+            raise HTTPException(403, '请从 Atlas 页面领取体验 Key')
+        if request.method == 'POST' and request.headers.get('content-type', '').split(';')[0] != 'application/json':
+            raise HTTPException(415, '请使用 JSON 请求')
+
+    router = APIRouter(prefix='/api/hud/setup', dependencies=[Depends(same_origin)])
+    lock = asyncio.Lock()
+
+    def core():
+        if not bridge.slim_core:
+            raise HTTPException(503, '首次设置需要 Slim 模式')
+        return bridge.slim_core
+
+    def error(status: int, code: str, message: str) -> JSONResponse:
+        return JSONResponse(status_code=status, content={'ok': False, 'code': code, 'message': message},
+                            headers={'Cache-Control': 'no-store'})
+
+    @router.get('/trial/status')
+    async def trial_status():
+        record = wechat_gate.read_activation()
+        if record is None:
+            return {'ok': True, 'step': 'need_wechat_scan', 'wechat_activated': False,
+                    'miniprogram_clicked': False, 'claimed': False,
+                    'official_account': wechat_gate.OFFICIAL_ACCOUNT, 'miniprogram': wechat_gate.MINIPROGRAM}
+        try:
+            data = await wechat_gate.fetch_trial_status(record['openid'], record['sence_id'])
+        except wechat_gate.TrialUpstreamError:
+            return {'ok': True, 'step': 'service_unavailable', 'wechat_activated': True,
+                    'message': '体验额度接口暂未就绪，可先手动填入自己的大模型 API Key'}
+        if data.get('miniprogram_clicked') is not True:
+            return {'ok': True, 'step': 'need_miniprogram_click', 'wechat_activated': True,
+                    'miniprogram_clicked': False, 'miniprogram': wechat_gate.MINIPROGRAM,
+                    'message': '已关注「狮宝网络」，请打开微信小程序「狮子的宝」完成一次点击后再点领取'}
+        return {'ok': True, 'step': 'ready_to_claim', 'wechat_activated': True,
+                'miniprogram_clicked': True, 'claimed': data.get('claimed') is True,
+                'quota_usd': data.get('quota_usd')}
+
+    @router.post('/trial/claim')
+    async def trial_claim():
+        record = wechat_gate.read_activation()
+        if record is None:
+            return error(403, wechat_gate.GATE_CODE, wechat_gate.GATE_MESSAGE)
+        # Managed deployments stay read-only; reject BEFORE consuming the one-time claim.
+        if os.environ.get('LLM_API_KEY'):
+            return error(409, 'MANAGED_MODEL', '当前模型由部署环境管理（只读），体验 Key 不能覆盖，请修改部署配置')
+        try:
+            data = await wechat_gate.claim_trial(record['openid'], record['sence_id'])
+        except wechat_gate.TrialUpstreamError as exc:
+            if exc.http_status is None or exc.http_status in (404, 501):
+                return error(503, 'TRIAL_UNREACHABLE', '体验额度接口暂未就绪，可先手动填入自己的大模型 API Key')
+            hints = {
+                'MINIPROGRAM_CLICK_REQUIRED': '请先打开微信小程序「狮子的宝」完成一次点击，再回来领取',
+                'ALREADY_CLAIMED': '该微信已领取过体验 Key（每个微信号限领 1 次），不能重复领取',
+            }
+            message = hints.get(exc.code) or f'领取失败：{exc}'
+            status = exc.http_status if exc.http_status in (403, 409) else 409
+            return error(status, exc.code or 'TRIAL_UPSTREAM_ERROR', message)
+        base_url = str(data.get('base_url') or '').strip()
+        api_key = str(data.get('api_key') or '').strip()
+        model = str(data.get('model') or '').strip()
+        if data.get('ok') is not True or not base_url or not api_key or not model:
+            return error(502, 'TRIAL_BAD_UPSTREAM', '体验额度接口返回不完整，未保存任何配置')
+        try:
+            _validate_trial_base_url(base_url)
+            provider = setup_store.validate_provider(
+                {'provider_id': 'lionbao-trial', 'base_url': base_url, 'model': model, 'api_key': api_key})
+        except ValueError as exc:
+            return error(422, 'TRIAL_UNSAFE_BASE_URL', str(exc))
+        async with lock:
+            try:
+                result = await probe_and_save(core(), provider)
+            except httpx.HTTPError:
+                return error(502, 'TRIAL_PROBE_FAILED', '体验 Key 测连失败，未保存任何配置，请稍后重试')
+        # Masked credentials only; the plaintext key never reaches the response or logs.
+        return {'ok': True, 'saved': True, 'api_key_masked': _mask_key(api_key),
+                'base_url': provider['base_url'], 'model': provider['model'],
+                'quota_usd': data.get('quota_usd'), 'chat_ok': result['chat_ok'], 'tools_ok': result['tools_ok']}
 
     return router
