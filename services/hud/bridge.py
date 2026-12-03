@@ -104,6 +104,37 @@ def _is_continuous_noise(text: str) -> bool:
     return any(leak in stripped for leak in _PROMPT_ECHO_LEAKS)
 
 
+# Meaningless short vocal fillers / coughs that must NEVER interrupt a running turn.
+_BARGE_FILLERS = {
+    "嗯", "啊", "哦", "呃", "额", "唉", "哎", "喂", "哈", "哈哈", "哈哈哈", "咳", "咳咳",
+    "嗯嗯", "啊啊", "哦哦", "呵呵", "嘿", "哼", "唔", "呜", "呃呃", "啧",
+    "um", "uh", "ah", "oh", "hm", "hmm",
+}
+
+# Pure stop/interrupt commands: cancel the turn WITHOUT spending an LLM call.
+_STOP_ONLY_RE = re.compile(
+    r"停|停一下|停下|暂停|闭嘴|别说了|不用说了|先别说了|别讲了|打断|等一下|等等|先等等|算了|停止|安静|安静点"
+    r"|stop|cancel|quiet|shutup"
+)
+
+# Strict anti-noise mode: only a wake word (split_wake) or one of these explicit cues may barge in.
+_STRICT_BARGE_KEYWORD_RE = re.compile(
+    r"停一下|停下|暂停|闭嘴|别说了|不用说了|打断|等一下|等等|停止|换一个|算了|stop|cancel"
+)
+
+
+def _barge_clean(text: str) -> str:
+    return re.sub(r"[\s\W_]+", "", text or "", flags=re.UNICODE).lower()
+
+
+def _is_barge_noise_or_filler(text: str) -> bool:
+    """Empty / punctuation-only / ASR hallucination / meaningless filler -> not a real interruption."""
+    if _is_continuous_noise(text):
+        return True
+    stripped = _barge_clean(text)
+    return not stripped or stripped in _BARGE_FILLERS
+
+
 _STRONG_STOP_RE = re.compile(r"[。！？!?；;\n]")
 _CLAUSE_STOP_RE = re.compile(r"[，,：:、]")
 
@@ -1179,7 +1210,13 @@ class HudBridge:
                 await ws.send_text(json.dumps({"type": "state", "state": "idle"}, ensure_ascii=False))
             return
 
-        # 2. Sleep Standby Mode: ONLY wake on '贾维斯' / 'Jarvis' (+ owner voiceprint verify if enrolled!)
+        # 2. Provisional Smart Barge-In: verify voiceprint + transcript + mode BEFORE touching the
+        #    running turn — a cough / door slam / bystander must never cancel the active response.
+        if bool(msg.get("provisional_barge")) and not is_sleeping:
+            await self._handle_provisional_barge(ws, pcm, sample_rate, msg)
+            return
+
+        # 3. Sleep Standby Mode: ONLY wake on '贾维斯' / 'Jarvis' (+ owner voiceprint verify if enrolled!)
         if is_sleeping:
             try:
                 wake_txt = (await asyncio.to_thread(self._transcribe_sleep_wake, pcm, sample_rate)).strip()
@@ -1226,7 +1263,7 @@ class HudBridge:
             await self.handle_user_text(eff_cmd, speak_audio=True, target_ws=ws, voice_gen=gen)
             return
 
-        # 3. Awake Mode (inside 10-second active conversation window)
+        # 4. Awake Mode (inside 10-second active conversation window)
         self._voice_gen += 1
         gen = self._voice_gen
         await self.handle_brain_cancel("default")
@@ -1265,6 +1302,78 @@ class HudBridge:
                 return
             transcript = stripped_cmd
         await self.handle_user_text(transcript, speak_audio=True, target_ws=ws, voice_gen=gen)
+
+    async def _handle_provisional_barge(
+        self, ws: HudClient, pcm: bytes, sample_rate: int, msg: dict[str, Any]
+    ) -> None:
+        """Noise-resilient barge-in verification: `_voice_gen` / brain cancel happen ONLY after all checks pass."""
+        barge_mode = str(msg.get("barge_mode") or "smart").strip().lower()
+
+        async def _reject(reason: str, heard: str = "") -> None:
+            payload: dict[str, Any] = {"type": "barge_verdict", "accepted": False, "reason": reason}
+            if heard:
+                payload["heard"] = heard
+            await ws.send_text(json.dumps(payload, ensure_ascii=False))
+
+        # Check 1 — owner voiceprint: a stranger's voice must never interrupt the owner's turn.
+        if self.voiceprint.is_enrolled and len(pcm) >= int(sample_rate * 2 * 0.75):
+            ok_spk, _sim = await asyncio.to_thread(self.voiceprint.verify, pcm, sample_rate, relax=0.06)
+            if not ok_spk:
+                await _reject("not_owner")
+                return
+
+        # Check 2 — fast SenseVoiceSmall transcription; ASR noise hallucinations & fillers are dropped.
+        try:
+            transcript = (await asyncio.to_thread(self._transcribe_audio, pcm, sample_rate)).strip()
+        except Exception:
+            transcript = ""
+        if _is_barge_noise_or_filler(transcript):
+            await _reject("noise", transcript)
+            return
+
+        clean_txt = _barge_clean(transcript)
+        woke_in, stripped = split_wake(transcript)
+
+        # Check 3 — strict anti-noise mode demands a wake word or an explicit stop/interrupt cue.
+        if barge_mode == "strict" and not woke_in and not _STRICT_BARGE_KEYWORD_RE.search(clean_txt):
+            await _reject("need_keyword", transcript)
+            return
+
+        # Check 4 — pure stop command (both modes): cancel now, answer locally, zero wasted LLM call.
+        clean_cmd = _barge_clean(stripped) if woke_in else ""
+        if _STOP_ONLY_RE.fullmatch(clean_txt) or (woke_in and _STOP_ONLY_RE.fullmatch(clean_cmd)):
+            self._voice_gen += 1
+            await self.handle_brain_cancel("default")
+            await ws.send_text(json.dumps(
+                {"type": "barge_verdict", "accepted": True, "stop_only": True, "heard": transcript},
+                ensure_ascii=False,
+            ))
+            await self.broadcast({"type": "stop"})
+            await self.broadcast({"type": "you", "text": transcript})
+            await self.broadcast({"type": "jarvis", "text": "好的，已暂停播报。"})
+            await self.broadcast({"type": "state", "state": "idle"})
+            return
+
+        # Check 5 — real spoken interruption: cancel the old turn (partial context preserved by
+        # SlimAgentCore) and dispatch the new one under the SAME fresh generation.
+        self._voice_gen += 1
+        gen = self._voice_gen
+        await self.handle_brain_cancel("default")
+        await ws.send_text(json.dumps(
+            {"type": "barge_verdict", "accepted": True, "stop_only": False, "heard": transcript},
+            ensure_ascii=False,
+        ))
+        await self.broadcast({"type": "stop"})
+        await self.broadcast({"type": "you", "text": transcript})
+        eff_cmd = transcript
+        if woke_in:
+            if not clean_cmd or clean_cmd in {"在吗", "在不在", "你好", "您好", "嗨"}:
+                await self._emit_reply_and_optional_tts(
+                    "我在，请讲。", speak_audio=True, target_ws=ws, voice_gen=gen
+                )
+                return
+            eff_cmd = stripped
+        await self.handle_user_text(eff_cmd, speak_audio=True, target_ws=ws, voice_gen=gen)
 
     async def handle_brain_answer(self, approval_id: str, allow: bool) -> None:
         apr = (approval_id or "").strip()

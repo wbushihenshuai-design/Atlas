@@ -126,6 +126,7 @@ function handleLiveMessage(m) {
     else if (m.type === 'agents') agentsUpdate(m);
     else if (m.type === 'tts_audio') { if (window.hudPlayTts) window.hudPlayTts(m); }
     else if (m.type === 'wake_ack') { if (window.hudOnWakeAck) window.hudOnWakeAck(m); }
+    else if (m.type === 'barge_verdict') { if (window.hudOnBargeVerdict) window.hudOnBargeVerdict(m); }
     else if (m.type === 'voiceprint_status') { if (window.VOICEPRINT) window.VOICEPRINT.status(m); }
     else if (m.type === 'hud_ui') {
       const act = m.action || '';

@@ -1,15 +1,18 @@
 'use strict';
-/* ---- Full-Duplex Hands-Free Continuous Voice + Real-Time Spoken Barge-In + Gapless Streaming TTS ----
+/* ---- Full-Duplex Hands-Free Continuous Voice + Noise-Resilient Smart Barge-In + Gapless Streaming TTS ----
    - Tap mic once to turn ON continuous listening (local adaptive VAD + 360ms pre-roll, zero cost while silent);
    - Server streams sentence-by-sentence `tts_audio` chunks while LLM is still writing; each chunk is pre-decoded
      into WebAudio RAM immediately upon arrival and played back-to-back with zero gap;
-   - Real-Time Spoken Barge-In: WebRTC AEC (`echoCancellation: true`) + live `AnalyserNode` speaker reference
-     lets you interrupt Jarvis at ANY moment while it is thinking or speaking simply by talking! */
+   - 3-Layer Smart Barge-In: (1) speech-band + ZCR acoustic gate filters coughs / slams / hiss locally,
+     (2) suspected speech only SOFT-PAUSES playback (provisional ducking, queue & turn intact) while the
+     server verifies voiceprint + SenseVoice transcript + anti-noise mode, (3) `barge_verdict` either seamlessly
+     resumes the exact playback position (false alarm) or commits the interruption. Mic click / Escape stay hard. */
 (() => {
   let audioCtx = null;
   let ttsAnalyser = null;
   let ttsAnalyserBuf = null;
   let ttsFreqBuf = null;
+  let ttsGain = null;
   let liveMicRms = 0;
   let unlocked = false;
   let activeSrc = null;
@@ -20,10 +23,24 @@
   let ttsStreamEnded = true;
   let activeTtsGen = 0;
 
+  /* Provisional soft-pause (ducking): playback position survives while the server verifies a barge-in. */
+  let ttsPaused = false;
+  let activeBuf = null;
+  let activeBufStartTime = 0;
+  let activeBufOffset = 0;
+  let provisionalBarge = false;
+  let provisionalTargetGen = 0;
+  let provisionalPrevState = '';
+  let provisionalPrevSubHtml = '';
+  let provisionalTimer = null;
+  let pauseStopTimer = null;
+
   let continuous = false;
   let recStream = null;
   let recNode = null;
   let recSource = null;
+  let recAnalyser = null;
+  let recFreqBuf = null;
   let recRate = 48000;
 
   let preRoll = [];
@@ -44,12 +61,13 @@
 
   const PRE_ROLL_MS = 360;
   const ONSET_CONFIRM_MS = 140;
-  const BARGE_IN_SPEAKING_MS = 210;
-  const BARGE_IN_THINKING_MS = 160;
+  const BARGE_IN_SPEAKING_MS = 230;
+  const BARGE_IN_THINKING_MS = 180;
   const MIN_SPEECH_MS = 260;
   const SILENCE_CUTOFF_MS = 840;
   const MAX_UTTERANCE_MS = 18000;
   const AUTO_SLEEP_MS = 10000; /* 10s without voice input -> enter Sleep wake-word standby */
+  const PROVISIONAL_VERDICT_MS = 4500; /* server lost before barge_verdict -> seamless recovery */
 
   let voiceSleeping = false;
   let sleepDeadline = performance.now() + AUTO_SLEEP_MS;
@@ -57,6 +75,14 @@
   let userMuted = false;
   let startingMic = false;
   let wakeLockSentinel = null;
+
+  /* Anti-noise barge-in level: "smart" (default, any verified owner speech) | "strict" (wake word / stop cue). */
+  let bargeMode = 'smart';
+  try {
+    const savedBarge = localStorage.getItem('atlas_barge_mode');
+    if (savedBarge === 'strict' || savedBarge === 'smart') bargeMode = savedBarge;
+  } catch (_) {}
+  function getBargeMode() { return bargeMode; }
 
   try {
     localStorage.removeItem('jarvis_mic_muted');
@@ -93,6 +119,14 @@
         } catch (_) {
           ttsAnalyser = null;
         }
+        try {
+          /* Dedicated TTS gain: provisional barge-in fades to 0 in ~20ms without touching the mic graph. */
+          ttsGain = audioCtx.createGain();
+          ttsGain.gain.value = 1.0;
+          ttsGain.connect(ttsAnalyser || audioCtx.destination);
+        } catch (_) {
+          ttsGain = null;
+        }
         audioCtx.onstatechange = () => {
           if (continuous && audioCtx && audioCtx.state === 'suspended') {
             audioCtx.resume().catch(() => {});
@@ -116,6 +150,46 @@
       } catch (_) {}
     }
     return activeHtmlAudio ? 0.06 : 0;
+  }
+
+  /* Layer-1 acoustic pre-filter: human speech lives at 300–3400Hz (fundamentals + formants) with a
+     moderate zero-crossing rate; door thuds / fan rumble are <180Hz, clicks / hiss cross zero constantly.
+     Used ONLY to gate barge-in while Jarvis is busy — normal VAD onset stays untouched. */
+  function isSpeechLikeFrame(pcmFrame, analyser, sampleRate) {
+    let crossings = 0;
+    for (let i = 1; i < pcmFrame.length; i++) {
+      if ((pcmFrame[i] >= 0) !== (pcmFrame[i - 1] >= 0)) crossings++;
+    }
+    const zcr = pcmFrame.length > 1 ? crossings / (pcmFrame.length - 1) : 0;
+    if (!analyser) return zcr <= 0.32;
+    let freqBuf = recFreqBuf;
+    try {
+      if (!freqBuf || freqBuf.length !== analyser.frequencyBinCount) {
+        freqBuf = new Uint8Array(analyser.frequencyBinCount);
+        recFreqBuf = freqBuf;
+      }
+      analyser.getByteFrequencyData(freqBuf);
+    } catch (_) {
+      return zcr <= 0.32;
+    }
+    let totalBand = 0;
+    for (let i = 0; i < freqBuf.length; i++) totalBand += freqBuf[i] * freqBuf[i];
+    /* Headless / mock streams report all zeros: fall back to the ZCR heuristic so tests still work. */
+    if (totalBand <= 0) return zcr <= 0.32;
+    const binHz = sampleRate / analyser.fftSize;
+    let lowBand = 0, speechBand = 0;
+    for (let i = 0; i < freqBuf.length; i++) {
+      const hz = i * binHz;
+      const sq = freqBuf[i] * freqBuf[i];
+      if (hz < 180) lowBand += sq;
+      if (hz >= 300 && hz <= 3400) speechBand += sq;
+    }
+    const lowRatio = lowBand / totalBand;
+    const speechRatio = speechBand / totalBand;
+    if (lowRatio > 0.60 && speechRatio < 0.36) return false;  /* pure low-frequency rumble */
+    if (zcr > 0.30 && speechRatio < 0.32) return false;       /* impulsive click / broadband hiss */
+    if (speechRatio < 0.36) return false;                     /* weak vocal band */
+    return true;
   }
 
   function unlockAudio() {
@@ -233,6 +307,7 @@
   }
 
   function finishServerTurn(tailMs = 200) {
+    if (provisionalBarge) return;   /* a provisional pause must never wipe turnBusy / the captured utterance */
     if (utteranceActive) {
       // User already barged in with a new live utterance — do NOT wipe their active speech buffer!
       clearTimeout(turnBusyTimer);
@@ -258,10 +333,19 @@
   }
 
   function stopTtsPlayback() {
+    /* Bump the generation only when audio actually existed: a redundant `stop` broadcast arriving
+       right after commitBargeIn() must not push activeTtsGen past the server's next generation. */
+    const hadAudio = ttsPlaying || ttsQueue.length > 0 || !!activeSrc || !!activeHtmlAudio || !!activeBuf;
     ttsQueue = [];
     ttsPlaying = false;
     ttsStreamEnded = true;
-    activeTtsGen += 1;
+    ttsPaused = false;
+    activeBuf = null;
+    activeBufOffset = 0;
+    activeBufStartTime = 0;
+    clearTimeout(pauseStopTimer);
+    pauseStopTimer = null;
+    if (hadAudio) activeTtsGen += 1;
     if (activeSrc) {
       try { activeSrc.onended = null; activeSrc.stop(); } catch (_) {}
       activeSrc = null;
@@ -270,6 +354,118 @@
       try { activeHtmlAudio.onended = null; activeHtmlAudio.pause(); activeHtmlAudio.src = ''; } catch (_) {}
       activeHtmlAudio = null;
     }
+  }
+
+  function clearProvisional() {
+    clearTimeout(provisionalTimer);
+    provisionalTimer = null;
+    provisionalBarge = false;
+    provisionalTargetGen = 0;
+    provisionalPrevState = '';
+    provisionalPrevSubHtml = '';
+  }
+
+  function rampTtsGain(target) {
+    if (!ttsGain || !audioCtx) return;
+    try {
+      const t = audioCtx.currentTime;
+      ttsGain.gain.cancelScheduledValues(t);
+      ttsGain.gain.setValueAtTime(ttsGain.gain.value, t);
+      ttsGain.gain.linearRampToValueAtTime(target, t + (target === 0 ? 0.02 : 0.03));
+    } catch (_) {}
+  }
+
+  /* One shared starter for pump & seamless resume: tracks the exact buffer offset for glitch-free pause. */
+  function startBufSource(ctx, audioBuf, offset) {
+    const src = ctx.createBufferSource();
+    src.buffer = audioBuf;
+    src.connect(ttsGain || ttsAnalyser || ctx.destination);
+    activeSrc = src;
+    activeBuf = audioBuf;
+    activeBufOffset = offset;
+    activeBufStartTime = ctx.currentTime;
+    src.onended = () => {
+      if (activeSrc === src) activeSrc = null;
+      if (activeBuf === audioBuf) activeBuf = null;
+      ttsPlaying = false;
+      if (!ttsPaused) pumpTtsQueue();   /* paused: resume/commit owns the queue, never auto-drain */
+    };
+    src.start(0, offset);
+  }
+
+  /* Provisional ducking: silence within ~25ms while KEEPING ttsQueue, activeTtsGen and turnBusy intact. */
+  function pauseTtsForBargeIn() {
+    if (ttsPaused) return;
+    ttsPaused = true;
+    if (activeSrc && audioCtx && activeBuf) {
+      activeBufOffset += Math.max(0, audioCtx.currentTime - activeBufStartTime);
+      const src = activeSrc;
+      rampTtsGain(0);
+      clearTimeout(pauseStopTimer);
+      pauseStopTimer = setTimeout(() => {
+        pauseStopTimer = null;
+        try { src.onended = null; src.stop(); } catch (_) {}
+        if (activeSrc === src) activeSrc = null;
+      }, 28);
+    } else if (activeHtmlAudio) {
+      try { activeHtmlAudio.pause(); } catch (_) {}   /* currentTime preserved */
+    }
+  }
+
+  /* False alarm (short cough locally, or server verdict accepted=false): resume the EXACT position. */
+  function resumeTtsAfterFalseBargeIn(statusText) {
+    const wasProvisional = provisionalBarge;
+    const prevState = provisionalPrevState;
+    clearProvisional();
+    clearTimeout(pauseStopTimer);
+    pauseStopTimer = null;
+    if (typeof meterHeard !== 'undefined' && meterHeard && statusText) meterHeard.textContent = statusText;
+    if (!wasProvisional && !ttsPaused) return;
+    ttsPaused = false;
+    if (utteranceActive) {
+      /* Safety-timer recovery mid-capture (server lost): the paused turn is unrecoverable — drop it cleanly. */
+      stopTtsPlayback();
+      return;
+    }
+    const ctx = audioCtx;
+    if (activeSrc && activeBuf && ctx) {
+      /* Resumed inside the fade window: the source never stopped — just ramp the gain back up. */
+      rampTtsGain(1.0);
+      ttsPlaying = true;
+      setState('speaking');
+      syncUiLabels();
+      return;
+    }
+    if (activeBuf && ctx && !activeSrc) {
+      try {
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        rampTtsGain(1.0);
+        const off = Math.max(0, Math.min(activeBufOffset, activeBuf.duration - 0.01));
+        startBufSource(ctx, activeBuf, off);
+        ttsPlaying = true;
+        setState('speaking');
+        syncUiLabels();
+        return;
+      } catch (_) {}
+    }
+    if (activeHtmlAudio) {
+      try { activeHtmlAudio.play().catch(() => {}); } catch (_) {}
+      ttsPlaying = true;
+      setState('speaking');
+      syncUiLabels();
+      return;
+    }
+    activeBuf = null;
+    activeBufOffset = 0;
+    if (prevState === 'speaking' || prevState === 'thinking') setState(prevState);
+    pumpTtsQueue();   /* drains any tts_audio buffered while provisional */
+    syncUiLabels();
+  }
+
+  /* Server accepted the interruption: discard the paused audio + queued chunks for good. */
+  function commitBargeIn() {
+    clearProvisional();
+    stopTtsPlayback();
   }
 
   async function decodeAudioChunk(b64) {
@@ -287,7 +483,7 @@
   }
 
   async function pumpTtsQueue() {
-    if (ttsPlaying || utteranceActive) return;
+    if (ttsPlaying || utteranceActive || ttsPaused) return;
     if (!ttsQueue.length) {
       if (ttsStreamEnded && turnBusy) {
         finishServerTurn(220);
@@ -310,9 +506,15 @@
     syncUiLabels();
 
     const audioBuf = await item.bufPromise;
-    if ((item.gen && item.gen < activeTtsGen) || utteranceActive) {
+    if (item.gen && item.gen < activeTtsGen) {
       ttsPlaying = false;
-      if (!utteranceActive) pumpTtsQueue();
+      pumpTtsQueue();
+      return;
+    }
+    if (ttsPaused || utteranceActive) {
+      ttsPlaying = false;
+      /* Provisional pause hit mid-decode: keep the chunk at the queue head for resume (or commit discard). */
+      if (ttsPaused) ttsQueue.unshift(item);
       return;
     }
 
@@ -320,16 +522,7 @@
     if (ctx && audioBuf) {
       try {
         if (ctx.state === 'suspended') await ctx.resume();
-        const src = ctx.createBufferSource();
-        src.buffer = audioBuf;
-        src.connect(ttsAnalyser || ctx.destination);
-        activeSrc = src;
-        src.onended = () => {
-          if (activeSrc === src) activeSrc = null;
-          ttsPlaying = false;
-          pumpTtsQueue();
-        };
-        src.start(0);
+        startBufSource(ctx, audioBuf, 0);
         return;
       } catch (_) {}
     }
@@ -341,12 +534,12 @@
       a.onended = () => {
         if (activeHtmlAudio === a) activeHtmlAudio = null;
         ttsPlaying = false;
-        pumpTtsQueue();
+        if (!ttsPaused) pumpTtsQueue();
       };
       a.onerror = () => {
         if (activeHtmlAudio === a) activeHtmlAudio = null;
         ttsPlaying = false;
-        pumpTtsQueue();
+        if (!ttsPaused) pumpTtsQueue();
       };
       await a.play();
     } catch (_) {
@@ -357,7 +550,7 @@
 
   function playTts(msg) {
     if (typeof voiceOn !== 'undefined' && !voiceOn) return;
-    if (utteranceActive) return;
+    if (utteranceActive && !provisionalBarge) return;
     const b64 = msg && msg.audio_b64;
     const mime = (msg && msg.mime) || 'audio/wav';
     if (!b64) return;
@@ -365,6 +558,13 @@
     const gen = Number(msg.generation || 0);
     if (gen && gen < activeTtsGen) return;
     if (gen && gen > activeTtsGen) {
+      /* A newer server generation supersedes any provisional pause on the old one. */
+      clearProvisional();
+      ttsPaused = false;
+      activeBuf = null;
+      activeBufOffset = 0;
+      clearTimeout(pauseStopTimer);
+      pauseStopTimer = null;
       ttsQueue = [];
       ttsPlaying = false;
       if (activeSrc) { try { activeSrc.onended = null; activeSrc.stop(); } catch (_) {} activeSrc = null; }
@@ -377,7 +577,8 @@
 
     markTurnBusy();
     ttsQueue.push({ gen, b64, mime, bufPromise: decodeAudioChunk(b64) });
-    pumpTtsQueue();
+    /* While provisional, chunks are buffered but NEVER played: resume drains them, commit discards them. */
+    if (!provisionalBarge) pumpTtsQueue();
   }
 
   function onTtsDone(msg) {
@@ -427,6 +628,7 @@
   }
 
   function cleanupStream() {
+    if (recAnalyser) { try { recAnalyser.disconnect(); } catch (_) {} recAnalyser = null; }
     if (recNode) { try { recNode.disconnect(); } catch (_) {} recNode = null; }
     if (recSource) { try { recSource.disconnect(); } catch (_) {} recSource = null; }
     if (recStream) {
@@ -438,19 +640,52 @@
   function flushUtterance() {
     const captured = utteranceChunks;
     const voicedMs = speechMs;
+    const wasProvisional = provisionalBarge;
     resetVadBuffers();
     if (typeof meter === 'function') meter(0, 0);
     syncUiLabels();
 
     if (!captured.length || voicedMs < MIN_SPEECH_MS) {
+      /* Brief cough / knock during a provisional pause: instant local resume, zero network traffic. */
+      if (wasProvisional) {
+        resumeTtsAfterFalseBargeIn('已忽略短暂杂音，继续播报');
+        return;
+      }
       if (state === 'listening') setState('idle');
       syncUiLabels();
       return;
     }
     const pcm16 = resampleInt16(captured, recRate, 16000);
     if (pcm16.length < 2800) {
+      if (wasProvisional) {
+        resumeTtsAfterFalseBargeIn('已忽略短暂杂音，继续播报');
+        return;
+      }
       if (state === 'listening') setState('idle');
       syncUiLabels();
+      return;
+    }
+    if (wasProvisional) {
+      /* Real suspected speech: ask the server to verify WITHOUT having cancelled anything yet. */
+      sleepDeadline = performance.now() + AUTO_SLEEP_MS;
+      const sent = liveSend({
+        type: 'voice_audio',
+        audio_b64: int16ToBase64(pcm16),
+        sample_rate: 16000,
+        continuous: true,
+        sleeping: false,
+        provisional_barge: true,
+        barge_mode: getBargeMode(),
+        target_gen: provisionalTargetGen,
+      });
+      if (!sent) {
+        resumeTtsAfterFalseBargeIn('语音服务未连接，继续播报');
+        return;
+      }
+      clearTimeout(provisionalTimer);
+      provisionalTimer = setTimeout(() => {
+        if (provisionalBarge) resumeTtsAfterFalseBargeIn('已过滤环境杂音，继续播报');
+      }, PROVISIONAL_VERDICT_MS);
       return;
     }
     const sleepingNow = voiceSleeping && !enrollingVoice;
@@ -503,7 +738,8 @@
     const isAuto = !!opts.auto;
     const keepSleep = !!opts.keepSleep;
     unlockAudio();
-    if (!isAuto && (ttsPlaying || ttsQueue.length || activeSrc || activeHtmlAudio || state === 'speaking')) {
+    if (!isAuto && (ttsPlaying || ttsQueue.length || activeSrc || activeHtmlAudio || provisionalBarge || state === 'speaking')) {
+      clearProvisional();
       stopTtsPlayback();
       liveSend({ type: 'voice_barge_in' });
     }
@@ -600,7 +836,13 @@
         turnBusy || ttsPlaying || ttsQueue.length > 0 || activeSrc || activeHtmlAudio || state === 'speaking' || state === 'thinking'
       );
 
-      // Full-duplex Real-Time Spoken Barge-In while Jarvis is speaking or thinking!
+      /* Awaiting the server's barge_verdict: keep pre-roll rolling, never start a second capture. */
+      if (!utteranceActive && provisionalBarge) {
+        if (typeof meter === 'function') meter(Math.min(0.3, rms * 2), 0.05);
+        return;
+      }
+
+      // Full-duplex Smart Barge-In while Jarvis is speaking or thinking: acoustic gate + provisional ducking!
       if (!utteranceActive && jarvisBusyOrSpeaking) {
         const speakerPlaying = !!(ttsPlaying || activeSrc || activeHtmlAudio || state === 'speaking');
         const playRms = speakerPlaying ? currentPlaybackRms() : 0;
@@ -609,15 +851,21 @@
           : Math.max(0.014, noiseFloor * 2.9);
         const needMs = speakerPlaying ? BARGE_IN_SPEAKING_MS : BARGE_IN_THINKING_MS;
 
-        if (rms >= bargeTh) {
+        if (rms >= bargeTh && isSpeechLikeFrame(copy, recAnalyser, recRate)) {
           bargeOnsetMs += frameMs;
           if (typeof meter === 'function') meter(Math.min(1, rms * 5), 0.55);
           if (bargeOnsetMs >= needMs) {
-            // Instant Barge-In: stop TTS immediately, cancel server run, and capture this new utterance seamlessly!
-            stopTtsPlayback();
-            clearTimeout(turnBusyTimer);
-            turnBusy = false;
-            liveSend({ type: 'voice_barge_in' });
+            // Provisional Soft-Pause: duck playback instantly but KEEP ttsQueue / activeTtsGen / turnBusy.
+            // The server verifies voiceprint + transcript + mode; only barge_verdict(accepted) commits.
+            pauseTtsForBargeIn();
+            provisionalBarge = true;
+            provisionalTargetGen = activeTtsGen;
+            provisionalPrevState = state;
+            provisionalPrevSubHtml = sub.innerHTML;
+            clearTimeout(provisionalTimer);
+            provisionalTimer = setTimeout(() => {
+              if (provisionalBarge) resumeTtsAfterFalseBargeIn('已过滤环境杂音，继续播报');
+            }, PROVISIONAL_VERDICT_MS);
 
             utteranceActive = true;
             utteranceChunks = preRoll.slice();
@@ -628,9 +876,8 @@
             onsetMs = 0;
             silenceMs = 0;
             utteranceMs = speechMs;
-            openTalk();
-            sub.innerHTML = '<span class="who you">YOU</span><span style="color:var(--ink-2)">已打断播报，正在听你说…</span>';
-            setState('listening');
+            /* Subtle non-destructive status: the visible JARVIS caption stays untouched. */
+            if (typeof meterHeard !== 'undefined' && meterHeard) meterHeard.textContent = '检测到声音，正在确认…';
             syncUiLabels();
           }
         } else {
@@ -698,11 +945,23 @@
     };
     recSource.connect(recNode);
     recNode.connect(ctx.destination);
+    /* Speech-band analyser branches off the same source; recSource -> recNode stays identical. */
+    try {
+      recAnalyser = ctx.createAnalyser();
+      recAnalyser.fftSize = 512;
+      recAnalyser.smoothingTimeConstant = 0.2;
+      recFreqBuf = new Uint8Array(recAnalyser.frequencyBinCount);
+      recSource.connect(recAnalyser);
+    } catch (_) {
+      recAnalyser = null;
+    }
   }
 
   function toggleWebMic() {
     unlockAudio();
-    if (continuous && (ttsPlaying || ttsQueue.length > 0 || activeSrc || activeHtmlAudio || state === 'speaking')) {
+    if (continuous && (ttsPlaying || ttsQueue.length > 0 || activeSrc || activeHtmlAudio || provisionalBarge || state === 'speaking')) {
+      /* Manual mic click = 100% intentional HARD barge-in, even mid-provisional verification. */
+      clearProvisional();
       stopTtsPlayback();
       liveSend({ type: 'voice_barge_in' });
       finishServerTurn(150);
@@ -734,7 +993,8 @@
 
   function wakeOrArmMic() {
     unlockAudio();
-    if (ttsPlaying || ttsQueue.length > 0 || activeSrc || activeHtmlAudio || state === 'speaking') {
+    if (ttsPlaying || ttsQueue.length > 0 || activeSrc || activeHtmlAudio || provisionalBarge || state === 'speaking') {
+      clearProvisional();
       stopTtsPlayback();
       liveSend({ type: 'voice_barge_in' });
       finishServerTurn(150);
@@ -756,8 +1016,9 @@
   });
   addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      /* Escape interrupts active TTS/generation ONLY — never kills hands-free wake standby! */
-      if (ttsPlaying || ttsQueue.length > 0 || activeSrc || activeHtmlAudio) stopTtsPlayback();
+      /* Escape = 100% intentional hard interrupt (live.js also sends `interrupt`); never provisional. */
+      if (provisionalBarge) clearProvisional();
+      if (ttsPlaying || ttsQueue.length > 0 || activeSrc || activeHtmlAudio || ttsPaused) stopTtsPlayback();
     }
   }, true);
 
@@ -792,12 +1053,56 @@
     stg.addEventListener('click', () => { if (voiceSleeping) wakeFromSleep(); });
   }
 
+  /* Layer-3: compact anti-noise barge-in level toggle inside the + popover (persisted per browser). */
+  function syncBargeLabel() {
+    const lbl = document.getElementById('barBargeLabel');
+    if (lbl) lbl.textContent = bargeMode === 'strict' ? '强抗噪' : '智能防杂音';
+    const pill = document.getElementById('barBargeMode');
+    if (pill) pill.classList.toggle('strict', bargeMode === 'strict');
+  }
+  const barBarge = document.getElementById('barBargeMode');
+  if (barBarge) barBarge.addEventListener('click', () => {
+    bargeMode = bargeMode === 'strict' ? 'smart' : 'strict';
+    try { localStorage.setItem('atlas_barge_mode', bargeMode); } catch (_) {}
+    syncBargeLabel();
+    if (typeof meterHeard !== 'undefined' && meterHeard) {
+      meterHeard.textContent = bargeMode === 'strict'
+        ? '强抗噪：喊「贾维斯」或说「停一下」才能打断'
+        : '智能防杂音：咳嗽、关门等杂音不会打断播报';
+    }
+  });
+  syncBargeLabel();
+
   syncUiLabels();
 
   window.hudUnlockAudio = unlockAudio;
   window.hudPlayTts = playTts;
   window.hudOnTtsDone = onTtsDone;
   window.hudStopTts = stopTtsPlayback;
+  window.hudGetBargeMode = getBargeMode;
+  window.hudOnBargeVerdict = (m) => {
+    if (!provisionalBarge) return;   /* stale verdict after safety-timer / manual recovery */
+    if (m && m.accepted === false) {
+      const reason = String(m.reason || '');
+      resumeTtsAfterFalseBargeIn(
+        reason === 'not_owner' ? '非主人声音，已忽略并继续播报'
+          : reason === 'need_keyword' ? '抗噪模式：喊「贾维斯」或说「停一下」可打断'
+            : '已过滤环境杂音，继续播报'
+      );
+      return;
+    }
+    if (m && m.accepted === true) {
+      commitBargeIn();
+      if (m.stop_only) {
+        /* Pure stop command: the server already cancelled; settle the UI without a new turn. */
+        clearTimeout(turnBusyTimer);
+        turnBusy = false;
+        ttsStreamEnded = true;
+        setState('idle');
+        syncUiLabels();
+      }
+    }
+  };
   window.hudToggleWebMic = toggleWebMic;
   window.hudWakeOrArmMic = wakeOrArmMic;
   window.hudStopWebMic = stopContinuousListen;
