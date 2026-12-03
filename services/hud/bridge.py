@@ -32,6 +32,7 @@ from services.gateway.sse import SseParser
 from services.hud import hologram, schedule_weather, sysmon, setup_store
 from services.hud.slim_core import SlimAgentCore
 from services.hud.slim_tools import HOST_LABEL
+from services.hud.wechat_companion import WeChatCompanionHub
 from services.voice.bt_wake_loop import split_wake
 from services.voice.speaker import VoiceprintStore
 
@@ -266,6 +267,10 @@ class HudBridge:
         if self.slim_mode and self.slim_core is not None:
             self.slim_core.tools.hud_emit = self._handle_hud_ui_from_tool
             self.slim_core.tools.voice_changed_cb = self.refresh_voice_selection
+        # Zero-SSH reverse-connected desktop companion (paired from HUD Step 5).
+        self.wechat_companion = WeChatCompanionHub()
+        if self.slim_mode and self.slim_core is not None and hasattr(self.slim_core.tools, "plugins"):
+            self.slim_core.tools.plugins.companion_hub = self.wechat_companion
         self._lazy_asr: Any = None
         self._lazy_wake_asr: Any = None
         self._lazy_tts: Any = None

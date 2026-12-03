@@ -1176,6 +1176,66 @@
   font-size:12.5px
 }
 
+/* 云端桌面伴侣：长标题可换行，状态元信息一行小字 */
+#atlasSetup .wx-head-wrap b {
+  white-space:normal;
+  line-height:1.4
+}
+
+#atlasSetup .wx-meta {
+  margin:8px 0 0;
+  font-size:11.5px;
+  letter-spacing:.02em;
+  color:rgba(255,255,255,.48);
+  overflow-wrap:anywhere
+}
+
+/* 一次性配对码 + 可复制命令框（等宽、全宽可换行、零溢出） */
+#atlasSetup .wx-pair {
+  min-width:0;
+  margin-top:10px;
+  padding-top:10px;
+  border-top:1px solid rgba(255,255,255,.08)
+}
+
+#atlasSetup .wx-code-kicker {
+  margin:0 0 6px;
+  font-size:11.5px;
+  color:rgba(255,255,255,.52);
+  overflow-wrap:anywhere
+}
+
+#atlasSetup .wx-code {
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:22px;
+  font-weight:600;
+  letter-spacing:.14em;
+  color:#FFFFFF;
+  margin:0 0 8px;
+  overflow-wrap:anywhere
+}
+
+#atlasSetup .wx-cmd {
+  min-width:0;
+  padding:10px 12px;
+  border-radius:12px;
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(0,0,0,.35);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:12px;
+  line-height:1.55;
+  color:rgba(255,255,255,.82);
+  overflow-wrap:anywhere;
+  word-break:break-all;
+  user-select:all;
+  cursor:text
+}
+
+#atlasSetup .wx-cmd:focus-visible {
+  outline:2px solid rgba(216,224,116,.55);
+  outline-offset:2px
+}
+
 /* 权限矩阵：宽屏 2 列紧凑勾选，窄屏回落单列 */
 #atlasSetup .wx-grants {
   display:grid;
@@ -1349,5 +1409,13 @@
   #atlasSetup .wx-acts button {
     flex:1;
     min-width:120px
+  }
+  #atlasSetup .wx-code {
+    font-size:18px;
+    letter-spacing:.1em
+  }
+  #atlasSetup .wx-cmd {
+    font-size:11.5px;
+    padding:9px 10px
   }
 }

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import os
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
@@ -152,8 +154,8 @@ def create_router(bridge):
     async def wechat_connection(request: Request):
         data = await payload(request)
         mode = data.get('mode')
-        if mode not in ('local', 'bridge'):
-            raise HTTPException(422, '请选择本机或桥接设备')
+        if mode not in ('local', 'companion', 'bridge'):
+            raise HTTPException(422, '请选择本机、桌面伴侣或桥接设备')
         connection = {'mode': mode, 'url': '', 'token': ''}
         if mode == 'bridge':
             url = str(data.get('url') or '').strip().rstrip('/')
@@ -184,12 +186,62 @@ def create_router(bridge):
     @router.get('/wechat/detect')
     async def wechat_detect():
         from services.hud import wechat_driver
-        return await asyncio.to_thread(wechat_driver.detect_wechat_environment)
+        env = await asyncio.to_thread(wechat_driver.detect_wechat_environment)
+        hub = getattr(bridge, 'wechat_companion', None)
+        env['companion'] = hub.status_dict() if hub is not None else {'paired': False, 'connected': False}
+        return env
 
     @router.post('/wechat/launch')
     async def wechat_launch():
         from services.hud import wechat_driver
         return await asyncio.to_thread(wechat_driver.launch_local_wechat)
+
+    def companion_hub():
+        hub = getattr(bridge, 'wechat_companion', None)
+        if hub is None:
+            raise HTTPException(503, '桌面伴侣服务未就绪')
+        return hub
+
+    @router.post('/wechat/pair-code')
+    async def wechat_pair_code(request: Request):
+        """Mint a 10-minute one-time pairing code for the zero-SSH desktop companion."""
+        result = companion_hub().create_pair_code()
+        proto = request.headers.get('x-forwarded-proto') or request.url.scheme
+        host = request.headers.get('x-forwarded-host') or request.headers.get('host') or request.url.netloc
+        server_url = f'{proto}://{host}'
+        return {**result, 'server_url': server_url,
+                'command': f'python atlas_wechat_companion.py --server {server_url} --code {result["code"]}',
+                'download_url': '/api/atlas/setup/wechat/companion.py',
+                'insecure_hint': '自签名证书（局域网预览）请在命令末尾追加 --insecure'}
+
+    @router.post('/wechat/companion/revoke')
+    async def wechat_companion_revoke():
+        await companion_hub().revoke()
+        return {'ok': True, 'paired': False, 'connected': False}
+
+    @router.post('/wechat/companion/launch')
+    async def wechat_companion_launch():
+        """Ask the paired companion to bring up the official WeChat window for QR scan."""
+        hub = companion_hub()
+        if not hub.is_connected:
+            return {'ok': False, 'code': 'COMPANION_DISCONNECTED',
+                    'message': '桌面伴侣未连接，请先在你的 Win11/Mac 电脑运行伴侣脚本。'}
+        out = await hub.execute('launch', {}, timeout=30.0)
+        try:
+            result = json.loads(out)
+        except ValueError:
+            return {'ok': False, 'message': out[:300]}
+        return result if isinstance(result, dict) else {'ok': False, 'message': '伴侣返回了非结构化结果'}
+
+    @router.get('/wechat/companion.py')
+    async def wechat_companion_script():
+        """Serve the standalone companion script as a single downloadable .py file."""
+        path = Path(__file__).resolve().parents[2] / 'scripts' / 'atlas_wechat_companion.py'
+        if not path.is_file():
+            raise HTTPException(404, '伴侣脚本不存在')
+        return Response(content=path.read_bytes(), media_type='text/x-python; charset=utf-8',
+                        headers={'Content-Disposition': 'attachment; filename="atlas_wechat_companion.py"',
+                                 'Cache-Control': 'no-store'})
 
     @router.get('/voices')
     async def voices():
@@ -233,6 +285,35 @@ def create_router(bridge):
             return JSONResponse(status_code=502, content={'ok': False, 'message': '试听服务返回了空音频，请稍后重试'},
                                 headers={'Cache-Control': 'no-store'})
         return Response(content=audio, media_type=mime, headers={'Cache-Control': 'no-store'})
+
+    return router
+
+
+def create_companion_router(bridge):
+    """Public pairing exchange — authenticated by the one-time pair code itself.
+
+    Mounted BEFORE the catch-all proxy; BasicAuthGate exempts exactly this path.
+    Rate-limited and fail-closed (401 invalid/expired code, 429 brute-force cap).
+    """
+    router = APIRouter(prefix='/api/atlas/wechat-companion')
+
+    @router.post('/pair')
+    async def pair(request: Request):
+        hub = getattr(bridge, 'wechat_companion', None)
+        if hub is None:
+            return JSONResponse(status_code=503, content={
+                'ok': False, 'code': 'COMPANION_UNAVAILABLE', 'message': '桌面伴侣服务未就绪'})
+        try:
+            data = await request.json()
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        result = hub.exchange_pair_code(str(data.get('code') or ''), data)
+        if result.get('ok'):
+            return JSONResponse(content=result, headers={'Cache-Control': 'no-store'})
+        status = 429 if result.get('code') == 'RATE_LIMITED' else 401
+        return JSONResponse(status_code=status, content=result, headers={'Cache-Control': 'no-store'})
 
     return router
 

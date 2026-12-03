@@ -548,6 +548,7 @@ def test_auto_conversation_memory_barge_in_and_male_tts(tmp_path: Path, monkeypa
         assert cancelled_reply  # Returned cleanly without waiting 30*0.03s
 
         # 3. Male TTS defaults & `dumate` -> `dashscope` automatic failover
+        monkeypatch.setenv("ATLAS_SETUP_FILE", str(tmp_path / "setup.json"))
         monkeypatch.setenv("ATLAS_TTS_ENGINE", "dumate")
         monkeypatch.delenv("ATLAS_DUMATE_TTS_VOICE", raising=False)
         monkeypatch.delenv("ATLAS_DASHSCOPE_VOICE", raising=False)

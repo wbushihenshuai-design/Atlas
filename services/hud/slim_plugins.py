@@ -22,9 +22,12 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
+
+if TYPE_CHECKING:
+    from services.hud.wechat_companion import WeChatCompanionHub
 
 _FORBIDDEN_WX_RECIPIENTS = frozenset({
     "weixin", "newsapp", "fmessage", "medianote", "floatbottle", "notifymessage",
@@ -67,6 +70,7 @@ class SlimPluginHub:
         wechat_remote_url: str | None = None,
         wechat_remote_token: str | None = None,
         homeprinter_bin: str | None = None,
+        companion_hub: "WeChatCompanionHub | None" = None,
     ) -> None:
         home = Path.home()
         self.wxread_bin = Path(wxread_bin or os.environ.get("ATLAS_WXREAD_BIN") or (home / "bin" / "wxread"))
@@ -80,6 +84,7 @@ class SlimPluginHub:
             wechat_remote_token if wechat_remote_token is not None else os.environ.get("ATLAS_WECHAT_REMOTE_TOKEN", "")
         ).strip()
         self.homeprinter_bin = Path(homeprinter_bin or os.environ.get("ATLAS_HOMEPRINTER_BIN") or (home / "bin" / "homeprinter"))
+        self.companion_hub = companion_hub
 
     def refresh_setup_connection(self) -> None:
         from services.hud.setup_store import read
@@ -91,6 +96,14 @@ class SlimPluginHub:
     def local_wechat_available(self) -> bool:
         return self.wxread_bin.is_file() and (self.wxsend_script.is_file() or self.wxsend_to_bin.is_file())
 
+    def native_local_available(self) -> bool:
+        """Desktop host (Win11/macOS/Linux desktop) with the official client installed."""
+        try:
+            from services.hud.wechat_native import native_local_available
+            return native_local_available()
+        except Exception:
+            return False
+
     def wechat_available(self) -> bool:
         self.refresh_setup_connection()
         flag = os.environ.get("ATLAS_WECHAT_ENABLED", "auto").strip().lower()
@@ -98,7 +111,9 @@ class SlimPluginHub:
             return False
         if flag in ("1", "true", "yes", "on"):
             return True
-        return self.local_wechat_available() or bool(self.wechat_remote_url)
+        if self.companion_hub is not None and self.companion_hub.is_connected:
+            return True
+        return self.local_wechat_available() or bool(self.wechat_remote_url) or self.native_local_available()
 
     def printer_available(self) -> bool:
         flag = os.environ.get("ATLAS_PRINTER_ENABLED", "auto").strip().lower()
@@ -249,10 +264,28 @@ class SlimPluginHub:
         self.refresh_setup_connection()
         if tool_name == "wechat_ops":
             from services.hud.setup_store import read
-            bridge_selected = read().get('wechat_connection', {}).get('mode') == 'bridge'
-            if self.wechat_remote_url and (bridge_selected or not self.local_wechat_available()):
+            mode = read().get('wechat_connection', {}).get('mode', 'local')
+            act = str(args.get("action") or "").strip()
+            hub = self.companion_hub
+            # Routing priority: explicit companion mode > connected companion (no local
+            # adapters) > explicit/configured remote bridge > legacy Linux helpers > native.
+            if mode == "companion":
+                if hub is None:
+                    return json.dumps({
+                        "ok": False, "code": "COMPANION_DISCONNECTED",
+                        "message": "桌面伴侣未连接：请在你的 Win11/Mac 电脑运行伴侣脚本，或在 HUD 第 5 步重新配对。",
+                    }, ensure_ascii=False)
+                return await hub.execute(act, args)
+            if (hub is not None and hub.is_connected and not self.local_wechat_available()
+                    and not (mode == "bridge" and self.wechat_remote_url)):
+                return await hub.execute(act, args)
+            if self.wechat_remote_url and (mode == "bridge" or not self.local_wechat_available()):
                 return await self._exec_remote_wechat(args)
-            return await asyncio.to_thread(self._exec_wechat, args)
+            if self.local_wechat_available():
+                return await asyncio.to_thread(self._exec_wechat, args)
+            from services.hud.wechat_native import NativeWeChatDriver
+            result = await asyncio.to_thread(NativeWeChatDriver().execute, act, args)
+            return json.dumps(result, ensure_ascii=False)
         if tool_name == "home_printer":
             return await asyncio.to_thread(self._exec_printer, args)
         return f"ERROR: 未知插件 {tool_name}"

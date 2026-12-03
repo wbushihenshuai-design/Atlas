@@ -165,6 +165,9 @@ def detect_wechat_environment() -> dict:
     installed = bool(install_path)
     helpers = _local_helpers() if os_name == "linux" else False
     automation = _ui_automation_ready(os_name)
+    # Consistent with NativeWeChatDriver.status(): a desktop host with the official
+    # client installed can be taken over natively (UIA/AX/AT-SPI2, or legacy Linux helpers).
+    native_driver_ready = bool(desktop and installed and (automation or helpers))
 
     if os_name == "linux" and not desktop:
         login_state = "headless_server"
@@ -206,6 +209,7 @@ def detect_wechat_environment() -> dict:
 
     return {"ok": True, "os": os_name, "desktop": desktop, "installed": installed,
             "install_path": install_path, "running": running, "ui_automation_ready": automation,
+            "native_driver_ready": native_driver_ready,
             "local_helpers": helpers, "login_state": login_state, "message": message, "guidance": guidance}
 
 

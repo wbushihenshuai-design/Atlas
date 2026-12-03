@@ -265,6 +265,11 @@ class BasicAuthGate:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         stype = scope["type"]
         if stype == "websocket":
+            # Zero-SSH desktop companion: self-authenticating via its own 256-bit Bearer
+            # token; handle_ws fail-closes with 4401 before any data is exchanged.
+            if scope.get("path") == "/ws/wechat-companion":
+                await self.app(scope, receive, send)
+                return
             # Allow VM202 local Bluetooth wake daemon (`bt_wake_loop.py`) on direct loopback `/ws/voice-media`
             if scope.get("path") == "/ws/voice-media":
                 client = scope.get("client")
@@ -281,6 +286,11 @@ class BasicAuthGate:
             await send({"type": "websocket.close", "code": 4401})
             return
         if stype != "http" or scope.get("path", "") in _EXEMPT:
+            await self.app(scope, receive, send)
+            return
+        # Companion pairing exchange: authenticated by the one-time pairing code
+        # (rate-limited, fail-closed 401/429 inside the route) — no Basic session needed.
+        if scope.get("path") == "/api/atlas/wechat-companion/pair" and scope.get("method") == "POST":
             await self.app(scope, receive, send)
             return
         # Allow local loopback daemons (`wechat-bridge` / `homevoice` shim) on `/api/v1/slim/bridge-chat`
@@ -471,6 +481,10 @@ def create_app() -> FastAPI:
     async def bt_voice_ws(websocket: WebSocket) -> None:
         await hud_bridge.handle_bt_voice_ws(websocket)
 
+    @app.websocket("/ws/wechat-companion")
+    async def wechat_companion_ws(websocket: WebSocket) -> None:
+        await hud_bridge.wechat_companion.handle_ws(websocket)
+
     @app.post("/api/v1/slim/bridge-chat")
     async def slim_bridge_chat(request: Request) -> Response:
         if not hud_bridge.slim_mode or hud_bridge.slim_core is None:
@@ -534,10 +548,12 @@ def create_app() -> FastAPI:
     # catch-all /api/{path:path} proxy so they win path matching; the gate middleware below
     # independently blocks /api/hud/* and /ws/hud until a signed activation exists.
     app.include_router(wechat_gate.router)
-    from services.hud.setup_api import create_router, create_trial_router
+    from services.hud.setup_api import create_companion_router, create_router, create_trial_router
     app.include_router(create_router(hud_bridge))
     # $1 trial-key redemption (server-verified WeChat activation + mini-program click).
     app.include_router(create_trial_router(hud_bridge))
+    # Zero-SSH companion pairing exchange (one-time code auth; registered before the catch-all proxy).
+    app.include_router(create_companion_router(hud_bridge))
 
     @app.get("/api/atlas/tls/cert")
     def tls_cert_download() -> Response:
@@ -630,8 +646,9 @@ def create_app() -> FastAPI:
     trust_subnets = _parse_trust_subnets(os.environ.get("ATLAS_WORKBENCH_TRUST_SUBNETS", ""))
     app.add_middleware(BasicAuthGate, trust_subnets=trust_subnets)
     # Added last => outermost: the WeChat activation gate answers /api/hud/* and /ws/hud
-    # before any other middleware, while /hud/, /health/*, /login, /logout and
-    # /api/atlas/wechat/* pass through to the normal auth flow.
+    # before any other middleware, while /hud/, /health/*, /login, /logout,
+    # /api/atlas/wechat/*, /api/atlas/wechat-companion/pair and /ws/wechat-companion
+    # pass through untouched (the companion paths authenticate via their own tokens).
     app.add_middleware(wechat_gate.WechatGateMiddleware)
     return app
 

@@ -10,7 +10,7 @@
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
   const titles = ['你好，我是 Atlas。', '选择你的大脑', '收到第一条真实回复', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
-  const leads = ['几步设置，让这台设备上的 Atlas 为你工作。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '语音可稍后配置。选一个喜欢的音色，先试音，再试喊“贾维斯”。', '检测本机微信，开启写权限前请先确认封号风险。', '完成的项目可以使用，其余项目随时继续配置。'];
+  const leads = ['几步设置，让这台设备上的 Atlas 为你工作。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '语音可稍后配置。选一个喜欢的音色，先试音，再试喊“贾维斯”。', '本机直接接管官方微信，或云端配对本机桌面伴侣；开启写权限前请先确认封号风险。', '完成的项目可以使用，其余项目随时继续配置。'];
   let state = null, step = 0, busy = false, lastFocus = null, openToken = 0;
   const draft = {provider: 'deepseek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: ''};
   function message(text, bad = false) {
@@ -119,46 +119,151 @@
     }
     syncSel();
   }
-  /* ---- 第 5 步：跨平台本机微信状态卡片 ---- */
+  /* ---- 第 5 步：跨平台本机微信直接接管 + 云端桌面伴侣（免 SSH）配对 ---- */
   const OS_ICONS = {
     windows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5l7-1v7H4zM13 4.2l7-1v8.3h-7zM4 12.5h7v7l-7-1zM13 12.5h7v8.3l-7-1z"/></svg>',
     macos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9V6.5a3 3 0 1 0-3 3H9zm0 0v6m0-6h6m-6 6v2.5a3 3 0 1 0 3-3H9zm6-6h2.5a3 3 0 1 0-3-3V9zm0 6v2.5a3 3 0 1 0 3-3H15z"/></svg>',
     linux: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/></svg>',
+    cloud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18.2 10 3.8 3.8 0 0 1 17.5 18z"/><path d="M12 13.5v5M9.8 15.7l2.2-2.2 2.2 2.2"/></svg>',
   };
-  const WX_STATE_TEXT = {logged_in: '已登录', needs_qr_login: '待扫码登录', running_unverified: '已运行 · 登录待确认', not_installed: '未安装客户端', headless_server: '无桌面服务器', unknown: '检测服务未就绪'};
+  const OS_LABELS = {windows: 'Windows 11', macos: 'macOS', linux: 'Linux', Windows: 'Windows 11', Darwin: 'macOS', Linux: 'Linux'};
+  const WX_STATE_TEXT = {logged_in: '已登录', needs_qr_login: '待扫码登录', running_unverified: '已运行 · 登录待确认', not_installed: '未安装客户端', not_running: '未启动', headless_server: '无桌面服务器', unknown: '检测服务未就绪'};
   const WX_DOT_CLASS = {logged_in: 'ok', needs_qr_login: 'warn', running_unverified: 'warn'};
+  let compWatch = null;
+  function stopCompWatch() { if (compWatch) { clearInterval(compWatch); compWatch = null; } }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (_) {
+      const ta = document.createElement('textarea'); ta.value = text;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+      ta.remove(); return ok;
+    }
+  }
+  function wxHead(card, osKey, title, dotClass, stateText) {
+    const head = document.createElement('div'); head.className = 'wx-head wx-head-wrap';
+    const icon = document.createElement('span'); icon.className = 'wx-os'; icon.innerHTML = OS_ICONS[osKey] || OS_ICONS.linux;
+    const b = document.createElement('b'); b.textContent = title;
+    const dot = document.createElement('i'); dot.className = 'wx-dot ' + dotClass; dot.setAttribute('aria-hidden', 'true');
+    const st = document.createElement('span'); st.className = 'wx-state'; st.textContent = stateText;
+    head.append(icon, b, dot, st);
+    card.appendChild(head);
+    return head;
+  }
+  function wxActs(card) { const acts = document.createElement('div'); acts.className = 'wx-acts'; card.appendChild(acts); return acts; }
+  function wxButton(acts, label, handler, primary = false) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    if (primary) b.className = 'trial-cta';
+    b.onclick = () => action(handler);
+    acts.appendChild(b);
+    return b;
+  }
+  function renderNativeCard(card, d) {
+    const os = d && d.os ? d.os : 'linux';
+    const st = d && d.login_state ? d.login_state : 'unknown';
+    wxHead(card, os, '本机微信直接接管 · ' + ({windows: 'Windows', macos: 'macOS', linux: 'Linux'}[os] || os), WX_DOT_CLASS[st] || 'off', WX_STATE_TEXT[st] || st);
+    const meta = document.createElement('p'); meta.className = 'wx-meta';
+    meta.textContent = '官方客户端：' + (d && d.installed ? '已安装' : '未检测到')
+      + ' · 进程：' + (d && d.running ? '运行中' : '未运行')
+      + ' · ' + ({windows: 'UI Automation', macos: '辅助功能', linux: 'AT-SPI2'}[os] || '辅助功能') + '：'
+      + (d && d.ui_automation_ready ? '就绪' : '未就绪');
+    card.appendChild(meta);
+    const msg = document.createElement('p'); msg.className = 'wx-msg';
+    msg.textContent = d && d.message ? d.message : '无法读取本机微信检测状态，请点击刷新检测。';
+    card.appendChild(msg);
+    if (d && d.guidance) { const g = document.createElement('p'); g.className = 'wx-guide'; g.textContent = d.guidance; card.appendChild(g); }
+    const acts = wxActs(card);
+    wxButton(acts, '刷新检测', () => renderWechatStatus(card));
+    const launch = wxButton(acts, '启动官方微信扫码', async () => {
+      const r = await api('/wechat/launch', {});
+      message(r.message || (r.ok ? '已拉起本机微信' : '无法拉起本机微信'), !r.ok);
+      await renderWechatStatus(card);
+    }, true);
+    const launchable = d && d.installed && st !== 'logged_in';
+    if (!launchable) { launch.disabled = true; launch.dataset.unavailable = 'true'; launch.title = st === 'headless_server' ? '无桌面服务器无法拉起个人微信，请配对桌面伴侣或使用远程桥接' : '检测到已登录或未安装客户端时不可用'; }
+  }
+  function renderPairCode(card, r) {
+    const box = document.createElement('div'); box.className = 'wx-pair';
+    const kicker = document.createElement('p'); kicker.className = 'wx-code-kicker';
+    kicker.textContent = '一次性配对码 · ' + Math.round((r.expires_in || 600) / 60) + ' 分钟内有效 · 在你的 Win11/Mac 电脑运行下方命令';
+    const code = document.createElement('div'); code.className = 'wx-code'; code.textContent = r.code;
+    const cmd = document.createElement('div'); cmd.className = 'wx-cmd'; cmd.textContent = r.command;
+    cmd.setAttribute('role', 'textbox'); cmd.setAttribute('aria-readonly', 'true'); cmd.setAttribute('aria-label', '伴侣配对命令'); cmd.tabIndex = 0;
+    box.append(kicker, code, cmd);
+    const acts = wxActs(box);
+    wxButton(acts, '复制命令', async () => {
+      const ok = await copyText(r.command);
+      message(ok ? '命令已复制，到你的电脑终端粘贴运行即可。' + (r.insecure_hint || '') : '复制失败，请长按命令框手动选择复制。', !ok);
+    }, true);
+    const dl = document.createElement('button'); dl.type = 'button'; dl.textContent = '下载伴侣脚本';
+    dl.onclick = () => {
+      const a = document.createElement('a');
+      a.href = r.download_url || '/api/atlas/setup/wechat/companion.py';
+      a.download = 'atlas_wechat_companion.py';
+      document.body.appendChild(a); a.click(); a.remove();
+      message('已下载单文件伴侣脚本，无需克隆整个仓库。');
+    };
+    acts.appendChild(dl);
+    if (r.insecure_hint) { const hint = document.createElement('p'); hint.className = 'wx-guide'; hint.textContent = r.insecure_hint; box.appendChild(hint); }
+    card.appendChild(box);
+    /* 轮询伴侣上线：配对成功后自动切换为已连接面板 */
+    stopCompWatch();
+    compWatch = setInterval(async () => {
+      if (root.hidden || !card.isConnected || step !== 4) { stopCompWatch(); return; }
+      let fresh = null;
+      try { fresh = await api('/wechat/detect'); } catch (_) { return; }
+      if (fresh && fresh.companion && fresh.companion.connected) {
+        stopCompWatch();
+        message('桌面伴侣已连接，现在可以远程接管你电脑上的官方微信。');
+        renderWechatStatus(card);
+      }
+    }, 4000);
+  }
+  function renderCompanionPanel(card, d, comp) {
+    const connected = !!comp.connected, paired = !!comp.paired;
+    const osKey = connected && comp.os ? ({Windows: 'windows', Darwin: 'macos', Linux: 'linux'}[comp.os] || 'cloud') : 'cloud';
+    const stateText = connected
+      ? '已配对在线 · ' + (OS_LABELS[comp.os] || comp.os || '桌面') + ' · ' + (WX_STATE_TEXT[comp.login_state] || '登录待确认')
+      : paired ? '已配对 · 伴侣离线' : '未连接';
+    wxHead(card, osKey, '云端/无桌面模式 · 配对本机桌面伴侣（免 SSH）', connected ? (WX_DOT_CLASS[comp.login_state] || 'ok') : paired ? 'warn' : 'off', stateText);
+    const msg = document.createElement('p'); msg.className = 'wx-msg';
+    msg.textContent = connected
+      ? (comp.message || '伴侣已接管你电脑上的官方微信，操作与本机直接接管完全一致。')
+      : paired ? '伴侣已配对但当前离线：在你的电脑重新运行伴侣脚本即可自动重连，或重新生成配对码。'
+      : '未连接 · 在你的 Win11/Mac 电脑运行伴侣脚本即可接管：伴侣主动向外连接本服务器，无需 SSH、无需在电脑上开放任何端口。';
+    card.appendChild(msg);
+    const acts = wxActs(card);
+    if (connected) {
+      wxButton(acts, '拉起对方微信扫码', async () => {
+        const r = await api('/wechat/companion/launch', {});
+        message(r.message || (r.ok ? '已请求伴侣拉起官方微信，请在你的电脑屏幕上扫码。' : '伴侣未连接'), !r.ok);
+        await renderWechatStatus(card);
+      }, true);
+      wxButton(acts, '断开并吊销', async () => {
+        await api('/wechat/companion/revoke', {});
+        message('已断开并吊销伴侣令牌，旧令牌立即失效。');
+        await renderWechatStatus(card);
+      });
+    } else {
+      wxButton(acts, '生成配对码', async () => {
+        const r = await api('/wechat/pair-code', {});
+        await renderWechatStatus(card);
+        renderPairCode(card, r);
+        message('配对码已生成（10 分钟有效、一次性），在你的电脑运行命令即可配对。');
+      }, true);
+    }
+    wxButton(acts, '刷新检测', () => renderWechatStatus(card));
+  }
   async function renderWechatStatus(card) {
+    stopCompWatch();
     let d = null;
     try { d = await api('/wechat/detect'); } catch (_) {}
     if (root.hidden || !card.isConnected) return;
     card.replaceChildren();
-    const os = d && d.os ? d.os : 'linux';
-    const st = d && d.login_state ? d.login_state : 'unknown';
-    const head = document.createElement('div'); head.className = 'wx-head';
-    const icon = document.createElement('span'); icon.className = 'wx-os'; icon.innerHTML = OS_ICONS[os] || OS_ICONS.linux;
-    const title = document.createElement('b'); title.textContent = '本机微信 · ' + ({windows: 'Windows', macos: 'macOS', linux: 'Linux'}[os] || os);
-    const dot = document.createElement('i'); dot.className = 'wx-dot ' + (WX_DOT_CLASS[st] || 'off'); dot.setAttribute('aria-hidden', 'true');
-    const stText = document.createElement('span'); stText.className = 'wx-state'; stText.textContent = WX_STATE_TEXT[st] || st;
-    head.append(icon, title, dot, stText);
-    card.appendChild(head);
-    const msg = document.createElement('p'); msg.className = 'wx-msg';
-    msg.textContent = d && d.message ? d.message : '无法读取本机微信检测状态，请点击重新检测。';
-    card.appendChild(msg);
-    if (d && d.guidance) { const g = document.createElement('p'); g.className = 'wx-guide'; g.textContent = d.guidance; card.appendChild(g); }
-    const acts = document.createElement('div'); acts.className = 'wx-acts';
-    const re = document.createElement('button'); re.type = 'button'; re.textContent = '重新检测';
-    re.onclick = () => action(() => renderWechatStatus(card));
-    acts.appendChild(re);
-    const launch = document.createElement('button'); launch.type = 'button'; launch.className = 'trial-cta'; launch.textContent = '拉起本机微信扫码登录';
-    const launchable = d && d.installed && st !== 'logged_in';
-    if (!launchable) { launch.disabled = true; launch.dataset.unavailable = 'true'; launch.title = st === 'headless_server' ? '无桌面服务器无法拉起个人微信，请使用带桌面的本机或远程桥接' : '检测到已登录或未安装客户端时不可用'; }
-    launch.onclick = () => action(async () => {
-      const r = await api('/wechat/launch', {});
-      message(r.message || (r.ok ? '已拉起本机微信' : '无法拉起本机微信'), !r.ok);
-      await renderWechatStatus(card);
-    });
-    acts.appendChild(launch);
-    card.appendChild(acts);
+    const comp = (d && d.companion) || {};
+    if (d && (d.desktop === false || comp.paired || comp.connected)) renderCompanionPanel(card, d, comp);
+    else renderNativeCard(card, d);
   }
   let trialTimer = null, trialWatch = null;
   async function trialApi(path, data) {
@@ -370,7 +475,7 @@
     if (!state.managed) button('保存并重新验证', async () => { await api('/model/save', {...draft}); draft.api_key = ''; state = await api(); message('已保存到部署主机，重启后继续生效。'); });
   }
   function render() {
-    stopPreview(); riskSync = null;
+    stopPreview(); stopCompWatch(); riskSync = null;
     $('setupTitle').textContent = titles[step]; $('setupLead').textContent = leads[step]; $('setupProgress').textContent = (step + 1) + ' / 6';
     const dots = $('setupDots');
     if (!dots.children.length) dots.innerHTML = '<i></i><i></i><i></i><i></i><i></i><i></i>';
@@ -427,17 +532,17 @@
       button('撤销全部微信权限', async () => { await api('/wechat',{}); state = await api(); render(); message('个人微信权限已全部撤销。'); });
       /* 远程桥接收进折叠高级面板；连接方式用分段按钮，不再使用原生 <select> */
       const adv = document.createElement('details'); adv.className = 'setup-advanced';
-      const summary = document.createElement('summary'); summary.textContent = '远程桥接（仅无桌面云服务器高级选项）';
+      const summary = document.createElement('summary'); summary.textContent = '高级：连接远程 Linux 桥接节点';
       adv.appendChild(summary);
       const advBody = document.createElement('div'); advBody.className = 'setup-advanced-body';
-      let mode = state.wechat.mode === 'bridge' ? 'bridge' : 'local';
+      let mode = state.wechat.mode === 'bridge' ? 'bridge' : state.wechat.mode === 'companion' ? 'companion' : 'local';
       const seg = document.createElement('div'); seg.className = 'setup-choices'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', '微信连接方式');
       const url = document.createElement('input'); url.placeholder = 'https://微信桥接设备地址'; url.setAttribute('aria-label','桥接地址'); url.value = state.wechat.url || '';
       const token = document.createElement('input'); token.type = 'password'; token.placeholder = '桥接访问令牌（同地址留空保留）'; token.setAttribute('aria-label','桥接访问令牌'); token.autocomplete = 'off';
       const bridgeNote = document.createElement('p'); bridgeNote.textContent = '目标设备也会检查授权。桥接调用需要人工确认时会拒绝，请在目标设备 HUD 中执行。';
       const modeBtns = [];
       const syncMode = () => { modeBtns.forEach(([b, v]) => b.setAttribute('aria-pressed', String(mode === v))); url.hidden = token.hidden = bridgeNote.hidden = mode !== 'bridge'; };
-      for (const [value, label] of [['local', '本机微信助手'], ['bridge', '远程桥接设备']]) {
+      for (const [value, label] of [['local', '本机微信助手'], ['companion', '桌面伴侣（免 SSH）'], ['bridge', '远程桥接设备']]) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
         b.onclick = () => { mode = value; syncMode(); };
         modeBtns.push([b, value]); seg.appendChild(b);
@@ -486,7 +591,7 @@
     catch (_) { if (token === openToken && !root.hidden) { $('setupTitle').textContent = '设置服务未连接'; $('setupLead').textContent = '请检查部署服务是否已启动。'; message('当前页面无法读取真实配置。请稍后重试。',true); } }
     finally { if (token === openToken) { root.removeAttribute('aria-busy'); $('setupBack').disabled = !state || step === 0; $('setupNext').disabled = !state; } }
   }
-  function close() { openToken++; clearTimeout(trialTimer); clearInterval(trialWatch); stopPreview(); root.hidden = true; root.removeAttribute('aria-busy'); draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
+  function close() { openToken++; clearTimeout(trialTimer); clearInterval(trialWatch); stopCompWatch(); stopPreview(); root.hidden = true; root.removeAttribute('aria-busy'); draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
   $('setupClose').onclick = close;
   $('setupBack').onclick = () => action(async () => { step = Math.max(0,step-1); await api('/state',{step}); render(); });
   $('setupNext').onclick = () => action(async () => {
