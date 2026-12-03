@@ -378,7 +378,7 @@ class SlimStore:
                         self._conn.execute(f"DELETE FROM memories_fts WHERE mem_id IN ({placeholders})", old_ids)
                     self._conn.commit()
 
-    def append_turn(self, session_id: str, user_text: str, assistant_text: str) -> None:
+    def append_turn(self, session_id: str, user_text: str, assistant_text: str, *, extract_memory: bool = True) -> None:
         u = (user_text or "").strip()
         a = (assistant_text or "").strip()
         if not session_id or not u or not a:
@@ -405,13 +405,14 @@ class SlimStore:
                 (session_id, session_id),
             )
             self._conn.commit()
-        try:
-            self._auto_extract_from_turn(u, a)
-        except Exception:
-            pass
+        if extract_memory:
+            try:
+                self._auto_extract_from_turn(u, a)
+            except Exception:
+                pass
 
     def recent_messages(self, session_id: str, max_turns: int = 10) -> list[dict[str, str]]:
-        lim = max(2, min(40, max_turns * 2))
+        lim = max(2, min(64, max_turns * 2))
         with self._lock:
             rows = self._conn.execute(
                 """

@@ -82,14 +82,25 @@ _CONTINUOUS_NOISE_HALLUCINATIONS = {
     "amaraorg",
     "thankyou",
     "thankyouforwatching",
+    "请用简体中文转写",
+    "以下是简体中文的普通话对话",
+    "以下是简体中文",
+    "普通话对话",
+    "以下是简体中文普通话唤醒对话",
+    "请用简体中文",
 }
+
+# Whisper prompt-echo leaks: imperative transcription phrases that never occur in real voice commands.
+_PROMPT_ECHO_LEAKS = ("请用简体中文", "以下是简体中文", "普通话对话")
 
 
 def _is_continuous_noise(text: str) -> bool:
     stripped = re.sub(r"[\s\W_]+", "", text or "", flags=re.UNICODE).lower()
     if not stripped:
         return True
-    return stripped in _CONTINUOUS_NOISE_HALLUCINATIONS
+    if stripped in _CONTINUOUS_NOISE_HALLUCINATIONS:
+        return True
+    return any(leak in stripped for leak in _PROMPT_ECHO_LEAKS)
 
 
 _STRONG_STOP_RE = re.compile(r"[。！？!?；;\n]")
@@ -254,6 +265,7 @@ class HudBridge:
         self._enrolling: bool = False
         if self.slim_mode and self.slim_core is not None:
             self.slim_core.tools.hud_emit = self._handle_hud_ui_from_tool
+            self.slim_core.tools.voice_changed_cb = self.refresh_voice_selection
         self._lazy_asr: Any = None
         self._lazy_wake_asr: Any = None
         self._lazy_tts: Any = None
@@ -1009,6 +1021,11 @@ class HudBridge:
             await asyncio.sleep(0.35)
             await self.broadcast({"type": "state", "state": "idle"})
 
+    def _record_quick_turn(self, user_text: str, reply: str) -> None:
+        """Quick commands bypass the LLM but must stay in session history so follow-ups ("刚才那个模型放大一点") have context."""
+        if self.slim_mode and self.slim_core is not None:
+            self.slim_core.store.append_turn(self._tab("default").session_id, user_text, reply)
+
     async def handle_user_text(
         self,
         text: str,
@@ -1024,14 +1041,17 @@ class HudBridge:
 
         # 0. Quick voiceprint / sleep natural commands
         if re.search(r"(?:录入|采集|绑定|记录|记住).{0,4}(?:声线|声纹|声音)|^(?:声线录入|声纹录入)$", q):
-            return await self.start_voiceprint_enrollment(
+            intro = await self.start_voiceprint_enrollment(
                 speak_intro=speak_audio, target_ws=target_ws, voice_gen=voice_gen
             )
+            self._record_quick_turn(q, intro)
+            return intro
         if re.search(r"(?:清除|删除|重置|取消).{0,4}(?:声线|声纹)", q):
             self._enrolling = False
             st = self.voiceprint.clear()
             await self.broadcast({"type": "voiceprint_status", **st})
             reply_clr = "已清除主人声纹记录，现在说贾维斯即可直接唤醒。"
+            self._record_quick_turn(q, reply_clr)
             await self._emit_reply_and_optional_tts(
                 reply_clr, speak_audio=speak_audio, target_ws=target_ws, voice_gen=voice_gen
             )
@@ -1039,6 +1059,7 @@ class HudBridge:
         if re.search(r"^(?:进入沉睡|去沉睡|沉睡吧|休息吧|退下吧|去休息吧|待命吧)[。！!~～]*$", q):
             await self.broadcast({"type": "hud_ui", "action": "sleep"})
             reply_slp = "好的，我先进入沉睡待命，需要时叫一声贾维斯即可。"
+            self._record_quick_turn(q, reply_slp)
             await self._emit_reply_and_optional_tts(
                 reply_slp, speak_audio=speak_audio, target_ws=target_ws, voice_gen=voice_gen
             )
@@ -1047,6 +1068,7 @@ class HudBridge:
         # 1. Quick schedule / todo natural command
         handled_sched, sched_reply = schedule_weather.try_handle_schedule_command(q, self.schedule_store)
         if handled_sched:
+            self._record_quick_turn(q, sched_reply)
             await self.push_schedule_and_weather()
             await self._emit_reply_and_optional_tts(
                 sched_reply, speak_audio=speak_audio, target_ws=target_ws, voice_gen=voice_gen,
@@ -1057,6 +1079,7 @@ class HudBridge:
         loop = asyncio.get_running_loop()
         scene_reply = hologram.match_spoken_command(q, lambda m: self.broadcast_sync(m, loop))
         if scene_reply is not None:
+            self._record_quick_turn(q, scene_reply)
             await self._emit_reply_and_optional_tts(
                 scene_reply, speak_audio=speak_audio, target_ws=target_ws, voice_gen=voice_gen,
             )

@@ -587,6 +587,33 @@ def build_openai_tools(plugins: SlimPluginHub | None = None) -> list[dict[str, A
         {
             "type": "function",
             "function": {
+                "name": "voice_settings",
+                "description": (
+                    "查看或真实切换贾维斯的播报音色（切换后本轮回复立即使用新音色）。"
+                    "当主人说“换个声音/换男声/换女声/切换语音/用晓晓的声音/有哪些声音”时必须调用本工具，"
+                    "绝不允许不调用工具就口头声称已切换。action='list' 返回当前音色与全部可选音色；"
+                    "action='set' 按 voice_id/gender/query 确定性挑选并即时生效。"
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "action": {
+                            "type": "string",
+                            "enum": ["list", "set"],
+                            "description": "list=查看当前音色与可选列表，set=真实切换音色",
+                        },
+                        "voice_id": {"type": "string", "description": "精确音色 ID 或中文名（如 'zh-CN-XiaoxiaoNeural' 或 '晓晓'）"},
+                        "gender": {"type": "string", "enum": ["female", "male"], "description": "按性别挑选音色"},
+                        "query": {"type": "string", "description": "自然语言提示（如 '女声'、'沉稳男声'、'下一个'）"},
+                        "engine": {"type": "string", "enum": ["edge", "dashscope", "openai"], "description": "限定音色引擎，默认免费 edge"},
+                    },
+                    "required": ["action"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "memory_sources",
                 "description": (
                     "查看、扫描或管理本机检测到的其它 AI Agent 记忆源（如 OpenViking、DSH/Pi、Claude Code、Codex、HomeHub 等）。"
@@ -636,6 +663,7 @@ class SlimToolExecutor:
         self.chromium_bin = chromium_bin or _discover_chromium()
         self.tool_defs = build_openai_tools(self.plugins)
         self.hud_emit: Any = None
+        self.voice_changed_cb: Any = None
         self._last_browser_activity: float = 0.0
         self._browser_open: bool = False
         self._browser_lock = asyncio.Lock()
@@ -741,6 +769,9 @@ class SlimToolExecutor:
                     return "ask", f"是否允许贾维斯接入本机外部 Agent 记忆源 `{sid}` 并融合检索？"
             return "allow", "记忆源状态查询或管理"
 
+        if tool_name == "voice_settings":
+            return "allow", "本地播报音色偏好切换（免审批）"
+
         return "allow", "常规工具调用"
 
     async def execute(self, tool_name: str, args: dict[str, Any]) -> str:
@@ -774,6 +805,8 @@ class SlimToolExecutor:
             return await asyncio.to_thread(self._exec_memory_sources, args)
         if tool_name == "hud_ui":
             return await self._exec_hud_ui(args)
+        if tool_name == "voice_settings":
+            return await self._exec_voice_settings(args)
         return f"ERROR: 未知工具 {tool_name}"
 
     async def _exec_hud_ui(self, args: dict[str, Any]) -> str:
@@ -797,6 +830,37 @@ class SlimToolExecutor:
             if asyncio.iscoroutine(res):
                 await res
         return f"OK: 已在主人眼前的全息 HUD 界面执行 `{act}`{(' (' + holo + ')') if holo else ''}。{extra_summary}"
+
+    async def _exec_voice_settings(self, args: dict[str, Any]) -> str:
+        from services.hud import setup_store
+        from services.voice.tts import catalog_entries, resolve_voice_request, saved_selection
+
+        act = str(args.get("action") or "").strip().lower()
+        selection = saved_selection()
+        if act == "list":
+            entries = catalog_entries()
+            current = next((v for v in entries if v["engine"] == selection["engine"] and v["id"] == selection["voice_id"]), selection)
+            return json.dumps({"current": current, "voices": entries}, ensure_ascii=False)
+        if act != "set":
+            return "ERROR: voice_settings 仅支持 action='list' 或 'set'"
+        chosen = resolve_voice_request(
+            query=str(args.get("query") or ""),
+            voice_id=str(args.get("voice_id") or ""),
+            engine=str(args.get("engine") or ""),
+            gender=str(args.get("gender") or ""),
+            current_voice_id=selection["voice_id"],
+        )
+        # Same persistence path as the setup UI voice picker (setup_api /voice/save).
+        setup_store.update({"voice_id": chosen["id"], "voice_engine": chosen["engine"]})
+        # Hot-swap the live TTS BEFORE returning so this turn's remaining clauses use the new voice.
+        if self.voice_changed_cb is not None:
+            self.voice_changed_cb()
+        if self.hud_emit is not None:
+            res = self.hud_emit({"type": "voice_changed", "engine": chosen["engine"], "voice_id": chosen["id"],
+                                 "name": chosen["name"], "style": chosen["style"]})
+            if asyncio.iscoroutine(res):
+                await res
+        return f"VOICE_SWITCHED: 已切换为「{chosen['name']}」（{chosen['style']}，引擎 {chosen['engine']}，ID {chosen['id']}），本轮回复将立即使用新音色播报。"
 
     def _exec_memory_sources(self, args: dict[str, Any]) -> str:
         act = str(args.get("action") or "list").strip().lower()

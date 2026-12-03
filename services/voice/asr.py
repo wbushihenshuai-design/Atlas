@@ -12,9 +12,21 @@ matching the exe's cloud ASR; local whisper remains the offline fallback.
 from __future__ import annotations
 
 import os
+import re
 import threading
 
 import numpy as np
+
+# Imperative phrases Whisper parrots back from its own initial_prompt on ambient noise / echo tails.
+_PROMPT_LEAK_PHRASES = (
+    "请用简体中文转写",
+    "以下是简体中文的普通话对话",
+    "以下是简体中文普通话唤醒对话",
+)
+
+
+def _norm_text(text: str) -> str:
+    return re.sub(r"[\s\W_]+", "", text or "", flags=re.UNICODE).lower()
 
 
 def _read_key() -> str:
@@ -96,17 +108,34 @@ class Asr:
             return ""
         with self._lock:
             model = self._ensure()
-            # initial_prompt is the product-level fix for two real defects seen on
-            # VM202 with the small model: a Simplified utterance came back in
-            # Traditional characters (既是、查記憶…) and short words were misheard
-            # (记事 -> 既是). A Simplified-Chinese prompt biases both script and
-            # vocabulary; ATLAS_ASR_INITIAL_PROMPT="" disables the hint.
+            # initial_prompt biases script & vocabulary (Simplified Chinese + product terms like
+            # 贾维斯/云扬/晓晓). It must stay a NEUTRAL vocabulary list, never an imperative
+            # sentence: Whisper parrots imperative prompts back as hallucinated transcripts on
+            # noise/echo tails. ATLAS_ASR_INITIAL_PROMPT="" disables the hint.
             prompt = os.environ.get(
                 "ATLAS_ASR_INITIAL_PROMPT",
-                "以下是简体中文的普通话对话，请用简体中文转写。",
+                "简体中文普通话：贾维斯，Atlas，切换声音，云扬，晓晓，云希，打开记忆卡片。",
             )
-            kwargs = {"language": language, "beam_size": 1, "vad_filter": False}
+            kwargs = {"language": language, "beam_size": 1, "vad_filter": False,
+                      "condition_on_previous_text": False}
             if prompt:
                 kwargs["initial_prompt"] = prompt
             segments, _info = model.transcribe(audio, **kwargs)
-            return "".join(s.text for s in segments).strip()
+            parts: list[str] = []
+            for s in segments:
+                no_speech = getattr(s, "no_speech_prob", 0.0)
+                if no_speech > 0.72 or (no_speech > 0.55 and getattr(s, "avg_logprob", 0.0) < -1.1):
+                    continue
+                parts.append(s.text)
+            text = "".join(parts).strip()
+            if not text:
+                return ""
+            norm = _norm_text(text)
+            if any(phrase in norm for phrase in _PROMPT_LEAK_PHRASES):
+                return ""
+            norm_prompt = _norm_text(prompt)
+            # Pure prompt parrot: only reject substantial echoes so short real commands that
+            # happen to be vocabulary inside the bias prompt (e.g. "切换声音") still pass.
+            if norm_prompt and len(norm) >= 8 and norm in norm_prompt:
+                return ""
+            return text

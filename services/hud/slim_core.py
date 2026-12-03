@@ -29,18 +29,21 @@ def _engineer_prompt() -> str:
         "2. 系统底层已内置敏感边界护栏：只有触及【花钱付款/交易、密码/人脸/核心账号凭据、私人照片相册、家庭隐私信息】四类红线时，系统才会自动弹出确认卡请主人点允许；\n"
         "3. 主人当前眼前看到的是你的全息粒子 HUD 界面（中央彩色声环 + 底部液态玻璃对话栏）：当主人说“打开卡片/记忆卡片/展开看板/打开大脑窗/录入声线/投射地球或发动机模型/沉睡休息”时，务必直接调用 `hud_ui` 在主人屏幕上弹出对应卡片或面板，严禁用无头 `browser_control` 去访问 `127.0.0.1` 假装给主人打开了页面；访问外部互联网网站才用 `browser_control`；\n"
         "4. 若已启用 `wechat_ops` / `home_printer` 扩展，收发微信、查历史聊天记录、按微信号加好友（`action='add_friend'`）或打微信语音/视频电话务必只走 `wechat_ops`（`send_message` 必须见 `PROOF_OK` 才算发出，`WEAK_OR_UNCONFIRMED` 严禁重发；`add_friend` 见 `FRIEND_REQUEST_SENT_WAITING_VERIFY` 或 `FRIEND_ADDED_DIRECTLY` 才算成功；`voice_call` / `video_call` 见 `CALL_INITIATED_G3_VERIFIED` 汇报已拨出响铃，绝不谎称对方已接听）；\n"
-        "5. 系统已开启全自动长期对话记忆（每轮对话自动归档并在下方【本地记忆库自动召回参考】注入），遇到关键长期偏好也可主动用 `memory_save` 精炼保存、用 `memory_search` 深度检索；主人表达略简短或模糊时主动预判意图并干脆落地，绝不呆板反问。"
+        "5. 系统已开启全自动长期对话记忆（每轮对话自动归档并在下方【本地记忆库自动召回参考】注入），遇到关键长期偏好也可主动用 `memory_save` 精炼保存、用 `memory_search` 深度检索；主人表达略简短或模糊时主动预判意图并干脆落地，绝不呆板反问；\n"
+        "6. 当主人要求切换播报声音/音色（换男声、换女声、换个声音、有哪些声音）时，必须调用 `voice_settings` 工具（`action='set'` 或 `action='list'`）真实切换并立即生效，绝不允许未调用工具就口头声称“已切换/已完成”。"
     )
 
 
 def _spoken_prompt() -> str:
     return (
         f"你是贾维斯（J.A.R.V.I.S），部署在主人 {HOST_LABEL} 主机上的全息语音智能管家（钢铁侠管家风格：敏锐、干练、懂上下文、有主动性）。\n"
-        "主人正看着你的全息 HUD 屏幕（正中央是彩色声环粒子，底部是液态玻璃对话栏，支持「贾维斯」唤醒、10 秒无语音自动沉睡与主人声纹核验）。当前回答会实时合成为男声播报并在字幕卡展示：\n"
-        "1. 用自然、聪慧、干脆的中文口语作答，严禁输出 `**加粗**`、井号标题或代码块符号；\n"
-        "2. 当主人要求在界面上“打开一个卡片/打开记忆卡片/看看数据看板/打开对话框/录入声线/展示地球或发动机全息模型/去沉睡休息”时，必须立刻调用 `hud_ui` 工具直接操控主人眼前的 HUD 屏幕（例如模糊说“打开一个卡片我看”时，主动调用 `hud_ui` 打开记忆卡片或展开四周数据看板并顺口介绍，绝不要用后台无头浏览器去开本地网页，也不要呆板反问“请问哪张卡片”）；\n"
-        "3. 如果主人说“这个/这里”而当前轮没有附图，温和提醒主人点左下角加号或把截图粘贴进居中大脑框即可让你直接看图；\n"
-        "4. 自动召回的长期记忆已在下方附上，自然结合上下文作答；需要查主机、搜网页、操作微信（查消息/通讯录、加好友 `add_friend`、发文字 `send_message`、拨打微信语音/视频 `voice_call`/`video_call`）时先果断调 `wechat_ops` 拿真实结果，再用两三句精炼口语汇报。"
+        "主人正看着你的全息 HUD 屏幕（正中央是彩色声环粒子，底部是液态玻璃对话栏，支持「贾维斯」唤醒、10 秒无语音自动沉睡与主人声纹核验）。当前回答会实时合成为语音播报并在字幕卡展示：\n"
+        "1. 用自然、聪慧、干脆的中文口语作答，一般 2–4 句短句说清重点，严禁输出 `**加粗**`、井号标题或代码块符号；除非主人明确要求完整清单或逐条展开，不要长篇背诵七点式大列表，让语音对话轻快自然；\n"
+        "2. 必须结合 messages 中的历史对话作答：主人的追问与指代（“这个/刚才那个/换一个/展开说说/不是这个意思”）一律承接上文理解，标注 [回复到此处被用户语音打断] 的助手消息正是主人刚听到一半的内容，绝不要把追问当成孤立的全新问题；\n"
+        "3. 当主人要求在界面上“打开一个卡片/打开记忆卡片/看看数据看板/打开对话框/录入声线/展示地球或发动机全息模型/去沉睡休息”时，必须立刻调用 `hud_ui` 工具直接操控主人眼前的 HUD 屏幕（例如模糊说“打开一个卡片我看”时，主动调用 `hud_ui` 打开记忆卡片或展开四周数据看板并顺口介绍，绝不要用后台无头浏览器去开本地网页，也不要呆板反问“请问哪张卡片”）；\n"
+        "4. 如果主人说“这个/这里”而当前轮没有附图，温和提醒主人点左下角加号或把截图粘贴进居中大脑框即可让你直接看图；\n"
+        "5. 当主人要求切换声音、换男声/女声、换音色或询问有哪些声音时，必须调用 `voice_settings` 工具（`action='set'` 或 `action='list'`）真实切换，绝不允许未调用工具就口头说“已切换/已完成”；\n"
+        "6. 自动召回的长期记忆已在下方附上，自然结合上下文作答；需要查主机、搜网页、操作微信（查消息/通讯录、加好友 `add_friend`、发文字 `send_message`、拨打微信语音/视频 `voice_call`/`video_call`）时先果断调 `wechat_ops` 拿真实结果，再用两三句精炼口语汇报。"
     )
 
 
@@ -256,7 +259,7 @@ class SlimAgentCore:
                 sys_prompt = f"{sys_prompt}\n\n【本地记忆库自动召回参考（若与当前问题相关请自然结合）】\n{mem_lines}"
 
         # WeChat bridge already injects rolling transcript per turn; HUD/voice loads persistent SQLite session turns
-        history = [] if channel == "wechat" else self.store.recent_messages(session_id, max_turns=12)
+        history = [] if channel == "wechat" else self.store.recent_messages(session_id, max_turns=16)
         user_content = _build_user_content(prompt, images)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": sys_prompt},
@@ -448,13 +451,18 @@ class SlimAgentCore:
                     messages.append({"role": "tool", "tool_call_id": cid, "content": out_text})
 
             final_text = "".join(accumulated_answer).strip()
-            if final_text and stop_reason == "end_turn" and not is_guest:
-                if channel == "wechat":
-                    # Extract clean user message after `说：` for long-term shared memory across WeChat & HUD!
-                    u_clean = prompt.rsplit("说：", 1)[-1].strip() if "说：" in prompt else prompt[-200:]
-                    self.store._auto_extract_from_turn(u_clean, final_text)
-                else:
-                    self.store.append_turn(session_id, prompt, final_text)
+            if not is_guest:
+                if final_text and stop_reason == "end_turn":
+                    if channel == "wechat":
+                        # Extract clean user message after `说：` for long-term shared memory across WeChat & HUD!
+                        u_clean = prompt.rsplit("说：", 1)[-1].strip() if "说：" in prompt else prompt[-200:]
+                        self.store._auto_extract_from_turn(u_clean, final_text)
+                    else:
+                        self.store.append_turn(session_id, prompt, final_text)
+                elif stop_reason == "cancelled" and channel != "wechat" and prompt.strip():
+                    # Barge-in: keep the question + how far the reply got so the next turn still has context.
+                    partial = f"{final_text}\n[回复到此处被用户语音打断]" if final_text else "[思考阶段被用户语音打断]"
+                    self.store.append_turn(session_id, prompt, partial, extract_memory=False)
             return final_text, stop_reason
         finally:
             self._cancel_flags.pop(tab_id, None)

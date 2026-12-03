@@ -25,24 +25,24 @@ PREVIEW_TEXT = "你好，我是 Atlas，很高兴为你服务。"
 # Curated voice directory shown in the setup picker and HUD voice menu.
 VOICE_CATALOG: dict[str, list[dict]] = {
     "edge": [
-        {"id": "zh-CN-YunyangNeural", "name": "云扬", "style": "沉稳专业男声管家", "default": True},
-        {"id": "zh-CN-YunxiNeural", "name": "云希", "style": "阳光清朗青年男声"},
-        {"id": "zh-CN-YunjianNeural", "name": "云健", "style": "磁性播音男声"},
-        {"id": "zh-CN-XiaoxiaoNeural", "name": "晓晓", "style": "温暖自然女声"},
-        {"id": "zh-CN-XiaoyiNeural", "name": "晓伊", "style": "灵动知性女声"},
-        {"id": "zh-CN-liaoning-XiaobeiNeural", "name": "晓北", "style": "亲和轻松女声"},
+        {"id": "zh-CN-YunyangNeural", "name": "云扬", "style": "沉稳专业男声管家", "gender": "male", "default": True},
+        {"id": "zh-CN-YunxiNeural", "name": "云希", "style": "阳光清朗青年男声", "gender": "male"},
+        {"id": "zh-CN-YunjianNeural", "name": "云健", "style": "磁性播音男声", "gender": "male"},
+        {"id": "zh-CN-XiaoxiaoNeural", "name": "晓晓", "style": "温暖自然女声", "gender": "female"},
+        {"id": "zh-CN-XiaoyiNeural", "name": "晓伊", "style": "灵动知性女声", "gender": "female"},
+        {"id": "zh-CN-liaoning-XiaobeiNeural", "name": "晓北", "style": "亲和轻松女声", "gender": "female"},
     ],
     "dashscope": [
-        {"id": "Ethan", "name": "Ethan", "style": "温润男声", "default": True},
-        {"id": "Cherry", "name": "Cherry", "style": "清甜女声"},
-        {"id": "Serena", "name": "Serena", "style": "知性女声"},
-        {"id": "Chelsie", "name": "Chelsie", "style": "柔和女声"},
+        {"id": "Ethan", "name": "Ethan", "style": "温润男声", "gender": "male", "default": True},
+        {"id": "Cherry", "name": "Cherry", "style": "清甜女声", "gender": "female"},
+        {"id": "Serena", "name": "Serena", "style": "知性女声", "gender": "female"},
+        {"id": "Chelsie", "name": "Chelsie", "style": "柔和女声", "gender": "female"},
     ],
     "openai": [
-        {"id": "echo", "name": "Echo", "style": "沉稳男声", "default": True},
-        {"id": "alloy", "name": "Alloy", "style": "中性自然"},
-        {"id": "nova", "name": "Nova", "style": "明亮女声"},
-        {"id": "shimmer", "name": "Shimmer", "style": "柔和女声"},
+        {"id": "echo", "name": "Echo", "style": "沉稳男声", "gender": "male", "default": True},
+        {"id": "alloy", "name": "Alloy", "style": "中性自然", "gender": "neutral"},
+        {"id": "nova", "name": "Nova", "style": "明亮女声", "gender": "female"},
+        {"id": "shimmer", "name": "Shimmer", "style": "柔和女声", "gender": "female"},
     ],
 }
 _ENGINE_LABELS = {"edge": "Edge 免费 · 零 Key", "dashscope": "通义百炼", "openai": "OpenAI 兼容"}
@@ -71,6 +71,49 @@ def validate_voice(voice_id: str, engine: str | None = None) -> str:
         if any(v["id"] == voice_id for v in VOICE_CATALOG[eng]):
             return eng
     raise ValueError("音色不在精选目录内")
+
+
+def resolve_voice_request(query: str = "", voice_id: str = "", engine: str = "", gender: str = "", current_voice_id: str = "") -> dict:
+    """Resolve a natural-language voice request to a catalog entry: exact name > gender > deterministic cycle."""
+    q = (query or "").strip()
+    vid = (voice_id or "").strip()
+    eng = (engine or "").strip().lower()
+    engines = [eng] if eng in VOICE_CATALOG else list(VOICE_CATALOG)
+
+    def chosen(e: str, v: dict) -> dict:
+        return {"engine": e, "id": v["id"], "name": v["name"], "style": v["style"], "gender": v.get("gender", "neutral")}
+
+    def pick_different(pool: list[tuple[str, dict]]) -> dict:
+        ids = [v["id"] for _, v in pool]
+        idx = (ids.index(current_voice_id) + 1) % len(pool) if current_voice_id in ids else 0
+        return chosen(*pool[idx])
+
+    # 1. Exact id / Chinese-name match wins ("晓晓", "云希", "zh-CN-XiaoxiaoNeural", "Nova").
+    for needle in (vid, q):
+        low = needle.lower()
+        if not low:
+            continue
+        for e in engines:
+            for v in VOICE_CATALOG[e]:
+                if v["id"].lower() == low or v["name"].lower() == low:
+                    return chosen(e, v)
+
+    # 2. Gender request: free edge first (or the specified engine), cycling deterministically.
+    g = (gender or "").strip().lower()
+    if g not in ("female", "male"):
+        g = "female" if any(h in q for h in ("女声", "女生", "女的", "小姐姐")) else (
+            "male" if any(h in q for h in ("男声", "男生", "男的", "小哥哥")) else "")
+    if g:
+        pool = [(e, v) for e in ([eng] if eng in VOICE_CATALOG else ["edge"])
+                for v in VOICE_CATALOG[e] if v.get("gender") == g]
+        if pool:
+            return pick_different(pool)
+
+    # 3. Generic switch: cycle the current engine's catalog (default free edge), never a no-op.
+    cur_engine = next((e for e, vs in VOICE_CATALOG.items()
+                       if any(v["id"] == current_voice_id for v in vs)), "edge")
+    cycle_engine = eng if eng in VOICE_CATALOG else cur_engine
+    return pick_different([(cycle_engine, v) for v in VOICE_CATALOG[cycle_engine]])
 
 
 def saved_selection() -> dict:
