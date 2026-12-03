@@ -136,8 +136,11 @@ function handleLiveMessage(m) {
       else if (act === 'open_brain' && typeof brainOpen === 'function') brainOpen();
       else if (act === 'close_brain' && typeof brainClose === 'function') brainClose();
       else if (act === 'start_voiceprint' && window.VOICEPRINT) window.VOICEPRINT.start();
+      else if (act === 'open_browser_view' && window.HUD_BROWSER_PHONE) window.HUD_BROWSER_PHONE.open();
+      else if (act === 'close_browser_view' && window.HUD_BROWSER_PHONE) window.HUD_BROWSER_PHONE.close();
       else if (act === 'sleep' && window.hudEnterSleep) window.hudEnterSleep();
     }
+    else if (m.type === 'hud_browser') { if (window.HUD_BROWSER_PHONE) HUD_BROWSER_PHONE.msg(m); }
     else if (m.type === 'memory_hub') { if (window.MEMORY_HUB) MEMORY_HUB.msg(m); }
     else if (m.type === 'llm') { if (m.name) window.JV_NAME = m.name === 'sir' ? '' : m.name; if (m.model) { window.JV_MODEL = m.model; if (typeof bwUpdateHeader === 'function') bwUpdateHeader(); } if (window.ONBOARD) ONBOARD.msg(m); }
 }
@@ -178,7 +181,7 @@ window.hudReconnectLive = () => {
 };
 const demoHandle = handle;
 handle = q => { q = q.trim(); if (!q) return; if (window.hudWakeUp) window.hudWakeUp(); if (window.hudUnlockAudio) window.hudUnlockAudio(); if (window.hudStopTts) window.hudStopTts(); if (liveSend({ type: 'text', text: q, tts: typeof voiceOn !== 'undefined' ? !!voiceOn : false })) { openTalk(); typeOut('you', q, 12); } else demoHandle(q); };
-addEventListener('keydown', e => { if (e.key === 'Escape') liveSend({ type: 'interrupt' }); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (window.HUD_BROWSER_PHONE && HUD_BROWSER_PHONE.isOpen()) return; liveSend({ type: 'interrupt' }); } }, true);
 const demoStart = startListen, demoStop = stopListen;
 /* 暂停聆听: one button (and the M key) stops Jarvis hearing anything, wake word included, until it is
    pressed again. For live streams and meetings where other people talk. Typing still works. */

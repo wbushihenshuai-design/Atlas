@@ -250,7 +250,7 @@ def test_legacy_path_still_works_after_a_coordinator_turn_on_the_same_socket(mon
 
 
 def test_transcribe_pcm_keeps_the_legacy_cloud_first_fallback_policy(monkeypatch):
-    """The extracted ASR helper is the legacy policy verbatim."""
+    """Cloud-first ONLY when a DashScope key is present; otherwise straight to local."""
     asr = FakeServiceAsr("本地转写")
     cloud_calls: list[tuple[bytes, int]] = []
 
@@ -263,13 +263,21 @@ def test_transcribe_pcm_keeps_the_legacy_cloud_first_fallback_policy(monkeypatch
 
     monkeypatch.setenv(STRICT_ENV, "dashscope")
     monkeypatch.setattr(voice_service, "dashscope_transcribe", cloud_ok)
+    # No key configured: the cloud is never attempted (zero wasted round-trips).
+    monkeypatch.setattr(voice_service, "_read_key", lambda: "")
+    assert voice_service.transcribe_pcm(asr, AUDIO, 16000) == "本地转写"
+    assert cloud_calls == []
+    assert asr.calls == [(AUDIO, 16000, "zh")]
+
+    # Key present: cloud answers first, no local work.
+    monkeypatch.setattr(voice_service, "_read_key", lambda: "unit-test-key")
     assert voice_service.transcribe_pcm(asr, AUDIO, 16000) == "云端转写"
     assert cloud_calls == [(AUDIO, 16000)]
-    assert asr.calls == []                       # cloud answered: no local work
+    assert len(asr.calls) == 1                   # cloud answered: no extra local work
 
     monkeypatch.setattr(voice_service, "dashscope_transcribe", cloud_down)
     assert voice_service.transcribe_pcm(asr, AUDIO, 8000) == "本地转写"
-    assert asr.calls == [(AUDIO, 8000, "zh")]    # offline whisper fallback
+    assert asr.calls[-1] == (AUDIO, 8000, "zh")  # seamless offline local fallback
 
     monkeypatch.setenv(STRICT_ENV, "local")
     assert voice_service.transcribe_pcm(asr, AUDIO, 16000) == "本地转写"

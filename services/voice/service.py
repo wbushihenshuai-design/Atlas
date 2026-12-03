@@ -46,7 +46,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from services.voice.asr import Asr, dashscope_transcribe
+from services.voice.asr import Asr, SenseVoiceAsr, _read_key, dashscope_transcribe, default_local_asr
 from services.voice.brain import Brain, load_token
 from services.voice.pipeline import VoiceError, VoicePipeline
 from services.voice.tts import Tts
@@ -71,22 +71,28 @@ def speech_excerpt(text: str, max_sentences: int = 2) -> str:
     return "".join(parts[:max_sentences]) or text
 
 
-def transcribe_pcm(asr: Asr, pcm: bytes, sample_rate: int) -> str:
+def transcribe_pcm(asr: Asr | SenseVoiceAsr, pcm: bytes, sample_rate: int) -> str:
     """The edge's ASR policy: cloud engine first when configured, local fallback.
 
     Extracted verbatim from the legacy ``process`` handler so the additive
     coordinator path (turn_service.py) reuses exactly the same policy instead
     of duplicating it; the legacy path calls this identical function.
+
+    DashScope is only tried when ``ATLAS_ASR_ENGINE`` is the default
+    ``dashscope`` AND a key is actually present; ``ATLAS_ASR_ENGINE=sensevoice``
+    (or any other value) goes straight to the local engine (SenseVoiceSmall by
+    default) with zero wasted cloud/whisper round-trips.
     """
-    if os.environ.get("ATLAS_ASR_ENGINE", "dashscope") == "dashscope":
+    engine = os.environ.get("ATLAS_ASR_ENGINE", "dashscope").strip().lower()
+    if engine == "dashscope" and _read_key():
         try:
             return dashscope_transcribe(pcm, sample_rate)
-        except Exception:  # noqa: BLE001 - local whisper is the offline fallback
+        except Exception:  # noqa: BLE001 - local SenseVoice is the offline fallback
             return asr.transcribe_pcm16(pcm, sample_rate, "zh")
     return asr.transcribe_pcm16(pcm, sample_rate, "zh")
 
 
-def create_app(*, asr: Asr | None = None, tts: Tts | None = None,
+def create_app(*, asr: Asr | SenseVoiceAsr | None = None, tts: Tts | None = None,
                brain: Brain | None = None,
                turn_service: VoiceTurnService | None = None) -> FastAPI:
     """Build the voice edge app; every seam is injectable for tests/embedding.
@@ -99,7 +105,7 @@ def create_app(*, asr: Asr | None = None, tts: Tts | None = None,
     """
     app = FastAPI(title="atlas-voice-service", version="0.1.0")
     if asr is None:
-        asr = Asr(str(ROOT / "models" / "faster-whisper-small"))
+        asr = default_local_asr(ROOT)
     if tts is None:
         tts = Tts(str(ROOT / "models" / "piper" / "zh_CN-huayan-medium.onnx"))
     gateway_url = os.environ.get("ATLAS_GATEWAY_URL", "http://127.0.0.1:8101")

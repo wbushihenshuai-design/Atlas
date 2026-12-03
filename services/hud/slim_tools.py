@@ -20,6 +20,7 @@ import asyncio
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import platform
 import re
@@ -88,6 +89,15 @@ AGENT_BROWSER_BIN = _discover_agent_browser()
 CHROMIUM_BIN = _discover_chromium()
 BROWSER_SESSION = os.environ.get("ATLAS_AGENT_BROWSER_SESSION", "jarvis")
 BROWSER_IDLE_TTL_SEC = float(os.environ.get("ATLAS_BROWSER_IDLE_TTL_SEC", "180"))
+
+# HUD live browser window: iPhone 13 Pro Max logical viewport by default.
+BROWSER_MOBILE_VIEWPORT = (428, 926)
+BROWSER_DESKTOP_VIEWPORT = (1280, 800)
+BROWSER_MOBILE_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+)
+BROWSER_SHOT_KEEP = 15  # prune older browser_* frames so disk never fills up
 
 MAX_TEXT_OUTPUT = 16_000
 MAX_FILE_READ_BYTES = 512 * 1024
@@ -381,21 +391,27 @@ def build_openai_tools(plugins: SlimPluginHub | None = None) -> list[dict[str, A
                 "name": "browser_control",
                 "description": (
                     "通过极速 Rust agent-browser + 无头 Chromium 操控真实网页浏览器（支持动态 JS、点击、填表、按键、滚动、读正文、截图，零桌面抢占）。"
+                    "每次 open/click/scroll 等可视动作都会自动把实时网页画面弹到主人 HUD 右侧的 iPhone 13 Pro Max 手机浏览器窗口里，主人直接看得见、还能亲手点按滚动。"
                     "推荐流程：先 action='open' 打开网址（自动返回标题与带 @e1/@e2 编号的无障碍元素树），"
-                    "再用 action='click' 或 'fill' 传入 target='@e1' 精确交互。"
+                    "再用 action='click' 或 'fill' 传入 target='@e1' 精确交互；也可用 click_xy 按手机视口坐标点击、set_mode 切换 mobile/desktop 视口。"
                 ),
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "action": {
                             "type": "string",
-                            "enum": ["open", "snapshot", "click", "fill", "press", "scroll", "read", "screenshot", "back", "close"],
+                            "enum": ["open", "snapshot", "click", "click_xy", "fill", "type", "press", "scroll",
+                                     "read", "screenshot", "back", "forward", "reload", "set_mode", "close"],
                             "description": "浏览器动作类型",
                         },
                         "url": {"type": "string", "description": "open 动作的目标 http/https 网址"},
-                        "target": {"type": "string", "description": "click/fill 的目标元素引用（如 '@e1'）或选择器"},
-                        "text": {"type": "string", "description": "fill 填入的文本，或 press 的按键名（如 'Enter'）"},
+                        "target": {"type": "string", "description": "click/fill/type 的目标元素引用（如 '@e1'）或选择器"},
+                        "text": {"type": "string", "description": "fill/type 填入的文本，或 press 的按键名（如 'Enter'）"},
                         "direction": {"type": "string", "enum": ["down", "up"], "description": "scroll 滚动方向"},
+                        "x": {"type": "number", "description": "click_xy 的视口 X 坐标（mobile 模式 0–427）"},
+                        "y": {"type": "number", "description": "click_xy 的视口 Y 坐标（mobile 模式 0–925）"},
+                        "delta_y": {"type": "number", "description": "scroll 的垂直滚动像素（正=向下，负=向上）"},
+                        "mode": {"type": "string", "enum": ["mobile", "desktop"], "description": "set_mode 的视口模式：mobile=iPhone 13 Pro Max 428×926，desktop=1280×800"},
                     },
                     "required": ["action"],
                 },
@@ -552,8 +568,8 @@ def build_openai_tools(plugins: SlimPluginHub | None = None) -> list[dict[str, A
                 "name": "hud_ui",
                 "description": (
                     "直接控制主人眼前正在看的贾维斯全息 HUD 前端界面（打开/关闭记忆卡片、展开/收起四周数据看板、"
-                    "打开居中磨砂大脑对话窗、打开声线录入卡片、投射 3D 全息模型或进入沉睡待唤醒模式）。"
-                    "当主人说“打开卡片/记忆卡片/数据面板/大脑窗口/录入声线/看地球模型/休息沉睡”时，务必优先调用本工具直接操控主人屏幕上的 HUD，不要用无头浏览器去开本地网页！"
+                    "打开居中磨砂大脑对话窗、打开声线录入卡片、投射 3D 全息模型、打开/关闭右侧手机浏览器窗口或进入沉睡待唤醒模式）。"
+                    "当主人说“打开卡片/记忆卡片/数据面板/大脑窗口/录入声线/看地球模型/关闭浏览器窗口/收起手机浏览器/休息沉睡”时，务必优先调用本工具直接操控主人屏幕上的 HUD，不要用无头浏览器去开本地网页！"
                 ),
                 "parameters": {
                     "type": "object",
@@ -570,6 +586,8 @@ def build_openai_tools(plugins: SlimPluginHub | None = None) -> list[dict[str, A
                                 "start_voiceprint",
                                 "show_hologram",
                                 "hide_hologram",
+                                "open_browser_view",
+                                "close_browser_view",
                                 "sleep",
                             ],
                             "description": "要执行的 HUD 界面动作",
@@ -667,6 +685,8 @@ class SlimToolExecutor:
         self._last_browser_activity: float = 0.0
         self._browser_open: bool = False
         self._browser_lock = asyncio.Lock()
+        self._browser_mode: str = "mobile"  # "mobile" = iPhone 13 Pro Max 428×926, "desktop" = 1280×800
+        self._viewport_applied: str | None = None
 
     def _resolve_read_path(self, raw_path: str) -> Path:
         p = Path(raw_path).expanduser()
@@ -944,11 +964,87 @@ class SlimToolExecutor:
         combined = ((proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")).strip()
         return proc.returncode, combined
 
+    def _browser_viewport_size(self) -> tuple[int, int]:
+        return BROWSER_MOBILE_VIEWPORT if self._browser_mode == "mobile" else BROWSER_DESKTOP_VIEWPORT
+
+    def _ensure_browser_viewport(self) -> tuple[int, int]:
+        """Apply the iPhone 13 Pro Max (or desktop) viewport + UA; idempotent per mode.
+
+        Verified against `agent-browser set --help`: `set viewport <w> <h> [scale]`
+        (scale = deviceScaleFactor, kept across relaunches/new tabs) and
+        `set headers <json>` ({} clears). Mobile uses a real iPhone Safari UA so
+        sites like baidu.com serve their clean mobile layout at 428×926.
+        """
+        vw, vh = self._browser_viewport_size()
+        if self._viewport_applied != self._browser_mode:
+            scale = 2 if self._browser_mode == "mobile" else 1
+            self._run_ab(["set", "viewport", str(vw), str(vh), str(scale)], timeout=15.0)
+            headers = {"User-Agent": BROWSER_MOBILE_UA} if self._browser_mode == "mobile" else {}
+            self._run_ab(["set", "headers", json.dumps(headers)], timeout=15.0)
+            self._viewport_applied = self._browser_mode
+        return vw, vh
+
+    def _emit_browser_msg(self, payload: dict[str, Any], loop: asyncio.AbstractEventLoop | None) -> None:
+        """hud_emit from the worker thread: coroutine emits are scheduled back on the loop."""
+        if self.hud_emit is None:
+            return
+        try:
+            res = self.hud_emit(payload)
+            if asyncio.iscoroutine(res):
+                if loop is not None:
+                    asyncio.run_coroutine_threadsafe(res, loop)
+                else:
+                    res.close()
+        except Exception:  # noqa: BLE001 - a dead HUD socket must never break the tool
+            pass
+
+    def _prune_browser_shots(self, keep: int = BROWSER_SHOT_KEEP) -> None:
+        """Keep only the newest `keep` browser_* frames so disk never fills up."""
+        try:
+            shots = sorted(SCREENSHOT_DIR.glob("browser_*"), key=lambda p: p.stat().st_mtime, reverse=True)
+            for old in shots[keep:]:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+        except OSError:
+            pass
+
+    def _capture_and_emit_frame(self, action_label: str = "frame",
+                                loop: asyncio.AbstractEventLoop | None = None) -> None:
+        """Snapshot the live page and push it into the HUD iPhone 13 Pro Max window."""
+        vw, vh = self._browser_viewport_size()
+        stamp = int(time.time() * 1000)
+        fpath = SCREENSHOT_DIR / f"browser_{stamp}.jpg"
+        rc, _out = self._run_ab(
+            ["screenshot", "--screenshot-format", "jpeg", "--screenshot-quality", "85", str(fpath)],
+            timeout=25.0)
+        if rc != 0 or not fpath.is_file():
+            # JPEG unsupported by an older agent-browser? Fall back to plain PNG.
+            fpath = SCREENSHOT_DIR / f"browser_{stamp}.png"
+            rc, _out = self._run_ab(["screenshot", str(fpath)], timeout=25.0)
+            if rc != 0 or not fpath.is_file():
+                return
+        self._prune_browser_shots()
+        _, url_out = self._run_ab(["get", "url"], timeout=10.0)
+        _, title_out = self._run_ab(["get", "title"], timeout=10.0)
+        self._emit_browser_msg({
+            "type": "hud_browser",
+            "action": "frame",
+            "url": (url_out or "").strip(),
+            "title": (title_out or "").strip(),
+            "image_url": f"/hud-shots/{fpath.name}",
+            "mode": self._browser_mode,
+            "viewport": {"width": vw, "height": vh},
+            "loading": False,
+        }, loop)
+
     async def _exec_browser(self, args: dict[str, Any]) -> str:
         act = str(args.get("action") or "").strip().lower()
         if not Path(self.agent_browser_bin).exists() and not shutil.which(self.agent_browser_bin):
             return f"ERROR: agent-browser 未安装在 {self.agent_browser_bin}（运行 bash install.sh 可自动安装）"
 
+        loop = asyncio.get_running_loop()
         async with self._browser_lock:
             self._last_browser_activity = time.monotonic()
 
@@ -956,14 +1052,32 @@ class SlimToolExecutor:
                 if act == "close":
                     rc, out = self._run_ab(["close"], timeout=15.0)
                     self._browser_open = False
+                    self._viewport_applied = None
+                    self._emit_browser_msg({"type": "hud_browser", "action": "close"}, loop)
                     return out or "浏览器已关闭并释放内存。"
+
+                if act == "set_mode":
+                    mode = str(args.get("mode") or "").strip().lower()
+                    if mode not in ("mobile", "desktop"):
+                        return "ERROR: set_mode 仅支持 mode='mobile' 或 'desktop'"
+                    self._browser_mode = mode
+                    vw, vh = self._ensure_browser_viewport()
+                    self._browser_open = True
+                    self._capture_and_emit_frame("set_mode", loop)
+                    label = "iPhone 13 Pro Max 手机视口" if mode == "mobile" else "桌面视口"
+                    return f"OK: 浏览器已切换为{label}（{vw}×{vh}），HUD 实时窗口已同步。"
 
                 if act == "open":
                     url = check_url_safe(str(args.get("url") or ""))
+                    self._emit_browser_msg(
+                        {"type": "hud_browser", "action": "loading", "url": url, "mode": self._browser_mode}, loop)
+                    self._ensure_browser_viewport()
                     rc, open_out = self._run_ab(["open", url], timeout=35.0)
                     if rc != 0:
                         return f"ERROR 打开网页失败:\n{_clip(open_out, 4000)}"
                     self._browser_open = True
+                    self._ensure_browser_viewport()
+                    self._capture_and_emit_frame("open", loop)
                     _, snap_out = self._run_ab(["snapshot", "-i"], timeout=20.0)
                     return f"{open_out}\n\n[可交互无障碍树 Snapshot]\n{_clip(snap_out, 7500)}"
 
@@ -980,9 +1094,28 @@ class SlimToolExecutor:
                     rc, click_out = self._run_ab(["click", target], timeout=25.0)
                     if rc != 0:
                         return f"ERROR 点击失败:\n{_clip(click_out, 3000)}"
+                    self._capture_and_emit_frame("click", loop)
                     _, url_out = self._run_ab(["get", "url"], timeout=10.0)
                     _, snap_out = self._run_ab(["snapshot", "-i"], timeout=20.0)
                     return f"已点击 {target} -> 当前 URL: {url_out}\n{_clip(snap_out, 7000)}"
+
+                if act == "click_xy":
+                    vw, vh = self._ensure_browser_viewport()
+                    try:
+                        x = float(args.get("x"))  # type: ignore[arg-type]
+                        y = float(args.get("y"))  # type: ignore[arg-type]
+                    except (TypeError, ValueError):
+                        return "ERROR: click_xy 需要提供数值 x/y 坐标"
+                    if not (math.isfinite(x) and math.isfinite(y)):
+                        return "ERROR: click_xy 坐标必须是有限数值"
+                    x = max(0.0, min(float(vw - 1), x))
+                    y = max(0.0, min(float(vh - 1), y))
+                    self._run_ab(["mouse", "move", f"{x:.1f}", f"{y:.1f}"], timeout=15.0)
+                    self._run_ab(["mouse", "down"], timeout=10.0)
+                    self._run_ab(["mouse", "up"], timeout=10.0)
+                    self._capture_and_emit_frame("click_xy", loop)
+                    _, url_out = self._run_ab(["get", "url"], timeout=10.0)
+                    return f"已在手机视口坐标 ({x:.0f}, {y:.0f}) 点击 -> 当前 URL: {url_out}"
 
                 if act == "fill":
                     target = str(args.get("target") or "").strip()
@@ -992,20 +1125,47 @@ class SlimToolExecutor:
                     rc, fill_out = self._run_ab(["fill", target, text], timeout=20.0)
                     if rc != 0:
                         return f"ERROR 输入失败:\n{_clip(fill_out, 3000)}"
+                    self._capture_and_emit_frame("fill", loop)
                     return f"已在 {target} 填入文本（{len(text)} 字符）。如需提交可调用 press key='Enter' 或 click 提交按钮。"
+
+                if act == "type":
+                    target = str(args.get("target") or "").strip()
+                    text = str(args.get("text") or "")
+                    if not target:
+                        return "ERROR: type 需要提供 target（如 '@e2'）"
+                    rc, type_out = self._run_ab(["type", target, text], timeout=20.0)
+                    if rc != 0:
+                        return f"ERROR 输入失败:\n{_clip(type_out, 3000)}"
+                    self._capture_and_emit_frame("type", loop)
+                    return f"已在 {target} 键入文本（{len(text)} 字符）。"
 
                 if act == "press":
                     key = str(args.get("text") or "Enter").strip() or "Enter"
                     rc, press_out = self._run_ab(["press", "--", key], timeout=20.0)
                     if rc != 0:
                         return f"ERROR 按键失败:\n{_clip(press_out, 3000)}"
+                    self._capture_and_emit_frame("press", loop)
                     _, url_out = self._run_ab(["get", "url"], timeout=10.0)
                     _, snap_out = self._run_ab(["snapshot", "-i"], timeout=20.0)
                     return f"已按下 {key} -> 当前 URL: {url_out}\n{_clip(snap_out, 7000)}"
 
                 if act == "scroll":
-                    direction = "up" if str(args.get("direction") or "down").lower() == "up" else "down"
-                    self._run_ab(["scroll", direction, "650"], timeout=15.0)
+                    delta = args.get("delta_y")
+                    if delta is not None:
+                        try:
+                            d = float(delta)  # type: ignore[arg-type]
+                        except (TypeError, ValueError):
+                            return "ERROR: scroll 的 delta_y 必须是数值"
+                        if not math.isfinite(d):
+                            return "ERROR: scroll 的 delta_y 必须是有限数值"
+                        direction = "up" if d < 0 else "down"
+                        amount = max(40, min(2400, int(abs(d))))
+                    else:
+                        direction = "up" if str(args.get("direction") or "down").lower() == "up" else "down"
+                        amount = 650
+                    self._ensure_browser_viewport()
+                    self._run_ab(["scroll", direction, str(amount)], timeout=15.0)
+                    self._capture_and_emit_frame("scroll", loop)
                     _, snap_out = self._run_ab(["snapshot", "-i"], timeout=20.0)
                     return f"已向{('上' if direction == 'up' else '下')}滚动:\n{_clip(snap_out, 7000)}"
 
@@ -1018,8 +1178,16 @@ class SlimToolExecutor:
                         rc, txt = self._run_ab(["get", "text", "body"], timeout=20.0)
                     return _clip(txt or "(页面无正文文本)", 12000)
 
-                if act == "back":
-                    self._run_ab(["back"], timeout=20.0)
+                if act in ("back", "forward", "reload"):
+                    _, cur_url = self._run_ab(["get", "url"], timeout=10.0)
+                    self._emit_browser_msg(
+                        {"type": "hud_browser", "action": "loading",
+                         "url": (cur_url or "").strip(), "mode": self._browser_mode}, loop)
+                    self._ensure_browser_viewport()
+                    rc, nav_out = self._run_ab([act], timeout=20.0)
+                    if rc != 0:
+                        return f"ERROR {act} 失败:\n{_clip(nav_out, 2000)}"
+                    self._capture_and_emit_frame(act, loop)
                     _, snap_out = self._run_ab(["snapshot", "-i"], timeout=20.0)
                     return _clip(snap_out, 7000)
 
@@ -1029,6 +1197,7 @@ class SlimToolExecutor:
                     rc, out = self._run_ab(["screenshot", str(fpath)], timeout=25.0)
                     if rc != 0 or not fpath.is_file():
                         return f"ERROR 截图失败: {out}"
+                    self._capture_and_emit_frame("screenshot", loop)
                     _, title_out = self._run_ab(["get", "title"], timeout=10.0)
                     _, url_out = self._run_ab(["get", "url"], timeout=10.0)
                     return json.dumps({
@@ -1062,6 +1231,7 @@ class SlimToolExecutor:
             except Exception:
                 pass
             self._browser_open = False
+            self._viewport_applied = None
             return True
 
     def _exec_web_search(self, args: dict[str, Any]) -> str:

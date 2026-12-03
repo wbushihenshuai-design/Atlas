@@ -1,4 +1,4 @@
-"""Offline ASR seam: faster-whisper (local model dir), CPU int8.
+"""Offline ASR seam: SenseVoiceSmall (sherpa-onnx int8 ONNX) default, faster-whisper legacy.
 
 Interface contract (keep stable for the Go migration):
     transcribe_pcm16(pcm: bytes, sample_rate: int, language: str) -> str
@@ -6,14 +6,20 @@ The Go port can back this with a whisper.cpp / ONNX sidecar; callers only see
 PCM16 in -> final transcript out. No partial transcript is persisted (contract:
 final transcript only lands in a run).
 
+Default local engine: Alibaba's open-source SenseVoiceSmall via sherpa-onnx
+(``models/sense-voice-small/model.int8.onnx``, downloaded by
+``scripts/download_sensevoice.py``). ``default_local_asr()`` picks the engine;
+``ATLAS_ASR_ENGINE=whisper`` explicitly opts back into legacy faster-whisper.
+
 Cloud option: dashscope_transcribe() uses Bailian qwen3-asr-flash (base64 WAV),
-matching the exe's cloud ASR; local whisper remains the offline fallback.
+matching the exe's cloud ASR; the local engine remains the offline fallback.
 """
 from __future__ import annotations
 
 import os
 import re
 import threading
+from pathlib import Path
 
 import numpy as np
 
@@ -139,3 +145,93 @@ class Asr:
             if norm_prompt and len(norm) >= 8 and norm in norm_prompt:
                 return ""
             return text
+
+
+# SenseVoiceSmall prepends metadata tokens like <|zh|><|NEUTRAL|><|Speech|><|withitn|>.
+_SENSEVOICE_TAG_RE = re.compile(r"<\|[^<>|]*\|>")
+
+
+class SenseVoiceAsr:
+    """Alibaba open-source SenseVoiceSmall via sherpa-onnx (int8 ONNX, CPU).
+
+    Same PCM16-in / text-out contract as the legacy ``Asr``; lazy model load,
+    thread-safe decode, auto language detection + ITN built into the model.
+    """
+
+    def __init__(self, model_dir: str, num_threads: int | None = None):
+        self._model_dir = str(model_dir)
+        self._num_threads = num_threads
+        self._model = None
+        self._lock = threading.Lock()  # sherpa-onnx recognizer is not concurrency-safe
+
+    def _ensure(self):
+        if self._model is None:
+            import sherpa_onnx
+
+            d = Path(self._model_dir)
+            model = d / "model.int8.onnx"
+            if not model.is_file():
+                model = d / "model.onnx"
+            if not model.is_file():
+                raise FileNotFoundError(
+                    f"SenseVoiceSmall 模型缺失: {d}（运行 `python3 scripts/download_sensevoice.py` 下载）"
+                )
+            tokens = d / "tokens.txt"
+            threads = self._num_threads or int(os.environ.get("ATLAS_ASR_THREADS", "4"))
+            self._model = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+                model=str(model), tokens=str(tokens), language="auto", use_itn=True,
+                num_threads=threads, provider="cpu", debug=False,
+            )
+        return self._model
+
+    def transcribe_pcm16(self, pcm: bytes, sample_rate: int = 16000, language: str = "zh") -> str:
+        audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        if sample_rate != 16000 and len(audio) > 1:
+            n = int(len(audio) * 16000 / sample_rate)
+            x = np.linspace(0, len(audio) - 1, n)
+            audio = np.interp(x, np.arange(len(audio)), audio).astype(np.float32)
+        if len(audio) < 1600:  # <0.1s: nothing meaningful to transcribe
+            return ""
+        with self._lock:
+            rec = self._ensure()
+            stream = rec.create_stream()
+            stream.accept_waveform(16000, audio)
+            rec.decode_stream(stream)
+            text = stream.result.text
+        # `language` stays in the signature for contract parity; SenseVoice detects
+        # zh/en/ja/ko/yue itself (language="auto" at load time).
+        return _SENSEVOICE_TAG_RE.sub("", text or "").strip()
+
+
+_SENSEVOICE_HINT_SHOWN = False
+
+
+def _hint_sensevoice_once() -> None:
+    global _SENSEVOICE_HINT_SHOWN
+    if not _SENSEVOICE_HINT_SHOWN:
+        _SENSEVOICE_HINT_SHOWN = True
+        print("[atlas-asr] SenseVoiceSmall 尚未下载：运行 `python3 scripts/download_sensevoice.py` "
+              "获取阿里开源 SenseVoiceSmall（sherpa-onnx int8 ONNX，默认离线 ASR）。")
+
+
+def default_local_asr(repo_root: Path | str | None = None) -> SenseVoiceAsr | Asr:
+    """Pick the default local offline ASR engine.
+
+    SenseVoiceSmall wins unless ``ATLAS_ASR_ENGINE=whisper`` explicitly requests
+    the legacy faster-whisper, or the SenseVoice dir is missing while a
+    faster-whisper-small dir exists (one-time hint to run the downloader).
+    """
+    root = Path(repo_root).expanduser().resolve() if repo_root is not None else Path(__file__).resolve().parents[2]
+    engine = os.environ.get("ATLAS_ASR_ENGINE", "auto").strip().lower()
+    sv_env = os.environ.get("ATLAS_SENSEVOICE_DIR", "").strip()
+    sv_dir = Path(sv_env).expanduser() if sv_env else root / "models" / "sense-voice-small"
+    whisper_dir = root / "models" / "faster-whisper-small"
+    if engine == "whisper":
+        return Asr(str(whisper_dir))
+    if sv_dir.is_dir():
+        return SenseVoiceAsr(str(sv_dir))
+    if whisper_dir.is_dir():
+        _hint_sensevoice_once()
+        return Asr(str(whisper_dir))
+    _hint_sensevoice_once()
+    return SenseVoiceAsr(str(sv_dir))

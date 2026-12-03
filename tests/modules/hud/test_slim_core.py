@@ -137,7 +137,11 @@ def test_slim_tool_executor_file_and_browser_guards(tmp_path: Path, monkeypatch:
         assert executor.check_policy("browser_control", {"action": "open", "url": "https://example.com"})[0] == "allow"
         out = asyncio.run(executor.execute("browser_control", {"action": "open", "url": "https://example.com"}))
         assert "[ref=e1]" in out
-        assert ab_calls == [["open", "https://example.com"], ["snapshot", "-i"]]
+        # iPhone 13 Pro Max live window: mobile viewport first, then open, then snapshot.
+        assert ab_calls[0] == ["set", "viewport", "428", "926", "2"]
+        assert ab_calls[1][0:2] == ["set", "headers"]
+        assert ab_calls[2] == ["open", "https://example.com"]
+        assert ["snapshot", "-i"] in ab_calls
         assert executor._browser_open is True
 
         # Idle reaper closes browser cleanly when TTL elapsed

@@ -1132,3 +1132,169 @@ body.clean-hud.talk .subtitle:not(:empty){
     0 0 26px rgba(216,224,116,.06),
     0 22px 52px rgba(0,0,0,.56);
 }
+
+/* ---- iPhone 13 Pro Max live browser window · obsidian titanium glass ----
+   Docked right of the 3D halo; the center core & bottom voice bar stay clear.
+   Chassis = brushed dark titanium with a directional specular hairline rim;
+   display = real streamed frames with exact tap/scroll coordinate mapping. */
+.bp{
+  position:fixed;right:28px;top:50%;transform:translateY(-50%);
+  z-index:55;width:clamp(310px,24vw,372px);max-height:calc(100vh - 148px);
+  display:flex;flex-direction:column;
+  transition:width .5s cubic-bezier(.2,.7,.2,1);
+}
+.bp[hidden]{display:none}
+.bp.bp-desktop{width:clamp(540px,52vw,760px)}
+.bp-chassis{
+  position:relative;display:flex;flex-direction:column;flex:1;min-height:0;
+  padding:9px;border-radius:44px;border:1px solid transparent;
+  background:
+    linear-gradient(160deg,#1a1c22 0%,#12141a 46%,#0b0c10 100%) padding-box,
+    linear-gradient(135deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 28%,rgba(255,255,255,.06) 58%,rgba(255,255,255,.12) 100%) border-box;
+  box-shadow:0 28px 80px rgba(0,0,0,.72),0 6px 22px rgba(0,0,0,.5),inset 0 1px 1px rgba(255,255,255,.06);
+}
+/* physical side-button silhouettes */
+.bp-side{position:absolute;width:3px;border-radius:2px;background:linear-gradient(90deg,#31343d,#0c0d11);box-shadow:0 1px 2px rgba(0,0,0,.6)}
+.bp-side-l1{left:-2px;top:108px;height:24px}
+.bp-side-l2{left:-2px;top:146px;height:46px}
+.bp-side-l3{left:-2px;top:202px;height:46px}
+.bp-side-r1{right:-2px;top:168px;height:76px;background:linear-gradient(270deg,#31343d,#0c0d11)}
+.bp-screen{
+  position:relative;display:flex;flex-direction:column;flex:1;min-height:0;
+  border-radius:36px;overflow:hidden;background:#060608;
+}
+/* status bar + hardware notch */
+.bp-status{
+  position:relative;flex:0 0 30px;display:flex;align-items:center;justify-content:space-between;
+  padding:5px 17px 0;font-family:var(--f-latin);
+}
+.bp-clock{font-size:12px;font-weight:600;letter-spacing:.02em;color:#f5f5f7}
+.bp-notch{
+  position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:3;
+  width:118px;height:22px;background:#000;border-radius:0 0 14px 14px;
+  display:flex;align-items:center;justify-content:center;gap:9px;
+  box-shadow:0 1px 2px rgba(0,0,0,.65);
+}
+.bp-speaker{width:38px;height:4px;border-radius:99px;background:#16171b;box-shadow:inset 0 1px 2px rgba(0,0,0,.95)}
+.bp-cam{
+  width:7px;height:7px;border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,#2c3d5c 0%,#0a0f18 62%,#000 100%);
+  box-shadow:0 0 3px rgba(90,130,210,.35),inset 0 0 1px rgba(140,170,255,.5);
+}
+.bp-sig{display:flex;align-items:center;gap:5px;color:#f5f5f7}
+.bp-sig svg{width:15px;height:11px;display:block}
+.bp-live{
+  width:6px;height:6px;border-radius:50%;background:var(--ok);
+  box-shadow:0 0 7px rgba(155,224,180,.85);animation:bpPulse 2.4s ease-in-out infinite;
+}
+@keyframes bpPulse{0%,100%{opacity:1}50%{opacity:.45}}
+/* frosted Safari address & controls bar (also the drag handle) */
+.bp-bar{
+  flex:0 0 auto;display:flex;align-items:center;gap:3px;
+  margin:3px 8px 6px;padding:5px 6px;border-radius:14px;
+  background:rgba(22,24,30,.74);
+  backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);
+  border:1px solid rgba(255,255,255,.07);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  cursor:grab;touch-action:none;
+}
+.bp-bar:active{cursor:grabbing}
+.bp-ic{
+  flex:0 0 auto;width:23px;height:23px;display:grid;place-items:center;
+  border:0;padding:0;border-radius:8px;background:transparent;color:var(--ink-2);cursor:pointer;
+  transition:background .18s,color .18s;
+}
+.bp-ic:hover{background:rgba(255,255,255,.09);color:var(--ink)}
+.bp-ic svg{width:13.5px;height:13.5px;display:block}
+.bp-x:hover{background:rgba(224,108,108,.22);color:#f0b4b4}
+.bp-url{
+  flex:1;min-width:0;height:23px;border:0;border-radius:8px;
+  background:rgba(255,255,255,.065);color:var(--ink);
+  font-family:var(--f-latin);font-size:11px;padding:0 8px;outline:none;
+}
+.bp-url::placeholder{color:var(--ink-3)}
+.bp-url:focus{background:rgba(255,255,255,.11);box-shadow:0 0 0 1px rgba(255,255,255,.28)}
+/* live interactive viewport */
+.bp-view{
+  position:relative;flex:1 1 auto;min-height:100px;aspect-ratio:428/926;
+  overflow:hidden;background:#0a0b0e;cursor:pointer;touch-action:none;
+}
+.bp.bp-desktop .bp-view{aspect-ratio:1280/800}
+.bp-shot{
+  position:absolute;inset:0;width:100%;height:100%;display:block;
+  object-fit:cover;object-position:top center;
+  user-select:none;-webkit-user-drag:none;transition:opacity .3s,filter .3s;
+}
+.bp-shot[hidden]{display:none}
+.bp-view.loading .bp-shot{opacity:.5;filter:saturate(.75)}
+.bp-empty{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:9px;text-align:center;padding:22px;color:var(--ink-3);
+}
+.bp-empty[hidden]{display:none}
+.bp-empty svg{width:34px;height:34px;opacity:.55}
+.bp-empty b{font-size:13px;font-weight:500;color:var(--ink-2)}
+.bp-empty span{font-size:11px;line-height:1.7}
+/* glass loading shimmer + thin top progress bar */
+.bp-load{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s}
+.bp-load.on{opacity:1}
+.bp-shimmer{
+  position:absolute;inset:0;
+  background:linear-gradient(115deg,rgba(255,255,255,0) 32%,rgba(255,255,255,.05) 46%,rgba(255,255,255,.10) 50%,rgba(255,255,255,.05) 54%,rgba(255,255,255,0) 68%);
+  background-size:220% 100%;animation:bpShimmer 1.5s ease-in-out infinite;
+}
+.bp-prog{
+  position:absolute;top:0;left:0;height:2px;width:36%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.9),transparent);
+  animation:bpProg 1.15s linear infinite;
+}
+@keyframes bpShimmer{0%{background-position:130% 0}100%{background-position:-90% 0}}
+@keyframes bpProg{0%{left:-36%}100%{left:100%}}
+/* iOS-style touch ripple */
+.bp-ripple{
+  position:absolute;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;
+  border:2px solid rgba(255,255,255,.6);
+  background:radial-gradient(circle,rgba(255,255,255,.26) 0%,rgba(255,255,255,.07) 58%,transparent 72%);
+  opacity:0;pointer-events:none;transform:scale(.4);
+}
+.bp-ripple.on{animation:bpRipple .5s ease-out forwards}
+@keyframes bpRipple{0%{opacity:.95;transform:scale(.35)}100%{opacity:0;transform:scale(1.28)}}
+/* home indicator */
+.bp-home{flex:0 0 16px;display:flex;align-items:center;justify-content:center}
+.bp-home i{width:112px;height:4px;border-radius:99px;background:rgba(255,255,255,.34)}
+/* minimized obsidian pill */
+.bp-pill{
+  position:fixed;right:28px;top:86px;z-index:55;
+  display:flex;align-items:center;gap:9px;max-width:min(360px,calc(100vw - 40px));
+  padding:8px 9px 8px 14px;border-radius:999px;
+  background:linear-gradient(150deg,rgba(255,255,255,.09),rgba(18,18,22,.68));
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border:1px solid rgba(255,255,255,.10);
+  box-shadow:0 14px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);
+}
+.bp-pill[hidden]{display:none}
+.bp-pill .bp-live{flex:0 0 auto}
+.bp-pill-txt{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.bp-pill-txt b{font-size:11.5px;font-weight:600;font-family:var(--f-latin);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-pill-txt small{font-size:10px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-pill-expand{
+  flex:0 0 auto;border:0;border-radius:999px;padding:4px 11px;cursor:pointer;
+  background:rgba(255,255,255,.11);color:var(--ink);font-size:11px;
+}
+.bp-pill-expand:hover{background:rgba(255,255,255,.18)}
+.bp-pill-x{
+  flex:0 0 auto;width:22px;height:22px;display:grid;place-items:center;
+  border:0;border-radius:50%;background:transparent;color:var(--ink-3);cursor:pointer;padding:0;
+}
+.bp-pill-x:hover{background:rgba(224,108,108,.22);color:#f0b4b4}
+.bp-pill-x svg{width:11px;height:11px;display:block}
+/* narrow screens: center the phone, keep it fully usable */
+@media (max-width:760px){
+  .bp{right:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(350px,calc(100vw - 24px));max-height:calc(100vh - 130px)}
+  .bp.bp-desktop{width:min(540px,calc(100vw - 24px))}
+  .bp-pill{right:12px;top:70px;max-width:calc(100vw - 24px)}
+}
+@media (prefers-reduced-motion:reduce){
+  .bp,.bp-shot{transition:none}
+  .bp-live,.bp-shimmer,.bp-prog,.bp-ripple.on{animation:none}
+}

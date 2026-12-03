@@ -898,6 +898,46 @@ class HudBridge:
             await self.broadcast({"type": "earth", "action": "hide"})
         await self.broadcast(payload)
 
+    async def _handle_browser_interact(self, msg: dict[str, Any]) -> None:
+        """Execute one interactive gesture from the HUD phone window (WS or SSE+POST).
+
+        Safety: every action reuses SlimToolExecutor._exec_browser, which runs
+        check_url_safe on `open` (http/https only, no loopback/metadata SSRF).
+        """
+        act = str(msg.get("action") or "").strip().lower()
+        if act not in {"open", "click_xy", "scroll", "back", "forward", "reload", "set_mode", "close"}:
+            return
+        if not (self.slim_mode and self.slim_core is not None):
+            return
+        args: dict[str, Any] = {"action": act}
+        if act == "open":
+            url = str(msg.get("url") or "").strip()
+            if not url:
+                return
+            if not urllib.parse.urlsplit(url).scheme:
+                url = "https://" + url  # "baidu.com" typed in the phone URL bar
+            args["url"] = url
+        elif act == "click_xy":
+            try:
+                args["x"] = float(msg.get("x"))  # type: ignore[arg-type]
+                args["y"] = float(msg.get("y"))  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                return
+        elif act == "scroll":
+            try:
+                args["delta_y"] = float(msg.get("delta_y", 300))  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                return
+        elif act == "set_mode":
+            mode = str(msg.get("mode") or "").strip().lower()
+            if mode not in ("mobile", "desktop"):
+                return
+            args["mode"] = mode
+        try:
+            await self.slim_core.tools.execute("browser_control", args)
+        except Exception:  # noqa: BLE001 - a failed gesture must never kill the bridge
+            pass
+
     async def start_voiceprint_enrollment(
         self,
         *,
@@ -916,16 +956,16 @@ class HudBridge:
         return intro
 
     def _transcribe_sleep_wake(self, pcm: bytes, sample_rate: int) -> str:
-        """Zero-cost offline wake-word transcription when local faster-whisper is present."""
+        """Zero-cost offline wake-word transcription (SenseVoiceSmall by default)."""
         if self._asr_fn is not None:
             return self._asr_fn(pcm, sample_rate)
-        whisper_dir = REPO_ROOT / "models" / "faster-whisper-small"
-        if whisper_dir.is_dir():
-            try:
-                from services.voice.asr import Asr
+        from services.voice.asr import Asr, default_local_asr
 
-                if self._lazy_wake_asr is None:
-                    self._lazy_wake_asr = Asr(str(whisper_dir))
+        if self._lazy_wake_asr is None:
+            self._lazy_wake_asr = default_local_asr(REPO_ROOT)
+        try:
+            if isinstance(self._lazy_wake_asr, Asr):
+                # Legacy faster-whisper only when explicitly opted in: bias its prompt.
                 old_prompt = os.environ.get("ATLAS_ASR_INITIAL_PROMPT")
                 os.environ["ATLAS_ASR_INITIAL_PROMPT"] = "以下是简体中文普通话唤醒对话：贾维斯，你好贾维斯，嗨贾维斯。"
                 try:
@@ -935,18 +975,18 @@ class HudBridge:
                         os.environ.pop("ATLAS_ASR_INITIAL_PROMPT", None)
                     else:
                         os.environ["ATLAS_ASR_INITIAL_PROMPT"] = old_prompt
-            except Exception:
-                pass
-        return self._transcribe_audio(pcm, sample_rate)
+            return self._lazy_wake_asr.transcribe_pcm16(pcm, sample_rate, "zh")
+        except Exception:
+            return self._transcribe_audio(pcm, sample_rate)
 
     def _transcribe_audio(self, pcm: bytes, sample_rate: int) -> str:
         if self._asr_fn is not None:
             return self._asr_fn(pcm, sample_rate)
-        from services.voice.asr import Asr
+        from services.voice.asr import default_local_asr
         from services.voice.service import transcribe_pcm
 
         if self._lazy_asr is None:
-            self._lazy_asr = Asr(str(REPO_ROOT / "models" / "faster-whisper-small"))
+            self._lazy_asr = default_local_asr(REPO_ROOT)
         return transcribe_pcm(self._lazy_asr, pcm, sample_rate)
 
     def refresh_voice_selection(self) -> None:
@@ -1628,6 +1668,10 @@ class HudBridge:
             allow = bool(msg.get("allow"))
             res = await asyncio.to_thread(self.slim_core.store.hub.set_bulk_consent, sids, allow)
             await self.broadcast({"type": "memory_hub", "status": res["status"]})
+        elif mtype == "browser_interact":
+            # Live iPhone 13 Pro Max HUD browser window: taps / wheel / URL bar / nav.
+            # Spawned as a task so the dispatch loop never stalls on headless Chromium.
+            asyncio.create_task(self._handle_browser_interact(msg))
         elif mtype == "interrupt":
             self._voice_gen += 1
             await self.handle_brain_cancel("default")
