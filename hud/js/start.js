@@ -2,7 +2,7 @@
 /* boot */
 setState('boot');
 setTimeout(() => {
-  setState('idle');
+  if (state === 'boot') setState('idle');
   if (document.body.classList.contains('clean-hud')) return;
   const h = new Date().getHours(); const g = h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 13 ? '中午好' : h < 18 ? '下午好' : '晚上好';
   const { cur, next } = schedInfo();
@@ -13,4 +13,4 @@ setTimeout(() => {
   } else {
     openTalk(); typeOut('jarvis', `${g}${window.JV_NAME ? '，' + window.JV_NAME : ''}。${body}说 “Hey Jarvis” 就可以跟我说话，也可以在下面打字。`, 40, () => scheduleClose(5000));
   }
-}, 1800);
+}, typeof window.HUD_BOOT_MS === 'number' ? window.HUD_BOOT_MS : 1800);

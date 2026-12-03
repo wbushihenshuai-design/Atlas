@@ -3,8 +3,8 @@
 <title>ATLAS · J.A.R.V.I.S Holographic Console</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23060608'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23D8E074' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23D8E074'/%3E%3C/svg%3E">
 
-<link rel="stylesheet" href="css/hud.css?v=tactile9">
-<link rel="stylesheet" href="css/setup.css?v=tactile9">
+<link rel="stylesheet" href="css/hud.css?v=tactile10">
+<link rel="stylesheet" href="css/setup.css?v=tactile10">
 </head><body class="clean-hud">
 <canvas id="stage" aria-label="贾维斯核心，点击开始对话" role="img"></canvas>
 <section id="graphicsFallback" role="status" hidden>
@@ -138,6 +138,7 @@
             <button class="bar-pop-item" type="button" id="barMem" role="menuitem" title="打开长期记忆卡片"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.2h5.8l3.5 3.5v9.6a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 16.3V4.7a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M11.2 3.2v3.2c0 .4.3.7.7.7h3.1"/><path d="M7 10.4h6M7 13.2h4"/></svg><span class="bar-pop-name">长期记忆</span></button>
             <button class="bar-pop-item bar-mode-pill" type="button" id="barMode" role="menuitem" title="切换语音自动播报 / 显示 10 秒唤醒倒计时"><span class="bar-pop-name">播报模式</span><span class="bar-pop-state"><span id="barModeLabel">Auto</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.8L10.2 8 6 12.2"></path></svg></span></button>
             <button class="bar-pop-item bar-barge-pill" type="button" id="barBargeMode" role="menuitem" title="切换打断防杂音级别：智能防杂音（默认）或强抗噪（需喊「贾维斯」或「停一下」）"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.4l6.4 2.6v4.7c0 3.7-2.6 6.6-6.4 7.9-3.8-1.3-6.4-4.2-6.4-7.9V5z"/><path d="M7.1 9v2M10 7.4v5.2M12.9 9v2"/></svg><span class="bar-pop-name">打断防护</span><span class="bar-pop-state"><span id="barBargeLabel">智能防杂音</span></span></button>
+            <button class="bar-pop-item bar-sfx-pill" type="button" id="barCosmicSfx" role="menuitem" title="切换宇宙微声效反馈（零体积实时泛音合成）"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.6l1.6 4.2 4.2 1.6-4.2 1.6-1.6 4.2-1.6-4.2-4.2-1.6 4.2-1.6z"/><path d="M15.6 13.2l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg><span class="bar-pop-name">宇宙声效</span><span class="bar-pop-state"><span id="barSfxLabel">开启</span></span></button>
             <button class="bar-pop-item bar-vp-pill" type="button" id="barVoiceprint" role="menuitem" title="录入或管理主人专属声线（唤醒词：贾维斯）"><span class="bar-pop-name">专属声线</span><span class="bar-pop-state"><span id="barVpLabel">声线</span></span></button>
           </div>
           <input id="cmd" type="text" placeholder="说「贾维斯」或输入…">
@@ -168,6 +169,6 @@
 <script type="importmap">
 {"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
-<script type="module" src="js/boot.js?v=tactile9"></script>
+<script type="module" src="js/boot.js?v=tactile10"></script>
 
 </body></html>

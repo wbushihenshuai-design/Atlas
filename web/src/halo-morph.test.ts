@@ -51,3 +51,48 @@ it('keeps a shared, continuous angular phase through repeated state changes afte
     document.getElementById('haloCenterMark')?.remove();
   }
 });
+
+
+it('runs Cosmic Genesis singularity implosion, fires ignition shockwave, and fast-forwards on skip', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  camera.position.z = 7.2;
+  const canvas = document.createElement('canvas');
+  const winObj: Record<string, unknown> = { sessionStorage: { getItem: () => null } };
+  const context = createContext({
+    THREE, scene, camera, canvas, document, window: winObj, SKCORES: {}, small: true,
+    U: {uPixel: {value: 1}, uVib: {value: 0}, uGain: {value: 1}},
+    rotV: {x: 0, y: 0}, mouse: {x: 0.25, y: -0.15}, innerWidth: 1440, innerHeight: 900,
+    renderer: {setClearColor() {}}, orbits: {}, labelBox: {style: {}}, rainM: {}, rpM: {}, bloom: {strength: 0.15},
+    state: 'boot',
+  });
+  runInContext(readFileSync('../hud/js/cores/kit.js', 'utf8'), context);
+  runInContext(readFileSync('../hud/js/cores/halo.js', 'utf8'), context);
+  const core = context.SKCORES.halo();
+  let ribMat: {uniforms: Record<string, {value: unknown}>} | null = null;
+  scene.traverse((obj: {isPoints?: boolean; renderOrder?: number; material?: typeof ribMat}) => {
+    if (obj.isPoints && obj.renderOrder === 912 && obj.material) ribMat = obj.material;
+  });
+  expect(ribMat).not.toBeNull();
+  try {
+    core.frame(0.05);
+    const gStart = ribMat!.uniforms.uGenesis.value as number;
+    expect(gStart).toBeGreaterThan(0.95);
+    expect(ribMat!.uniforms.uPulse.value).toBe(0);
+
+    // Advance past Act I singularity ignition (p >= 0.27 -> genesis <= 0.73)
+    for (let i = 0; i < 12; i++) core.frame(0.06);
+    const gMid = ribMat!.uniforms.uGenesis.value as number;
+    expect(gMid).toBeLessThan(0.73);
+    expect(ribMat!.uniforms.uPulse.value as number).toBeGreaterThan(0);
+    expect(ribMat!.uniforms.uPulseAmp.value as number).toBeGreaterThan(0.8);
+
+    // Trigger instant boot skip -> completes within ~0.25s
+    (winObj.HUD_HALO_SKIP_BOOT as () => void)();
+    for (let i = 0; i < 6; i++) core.frame(0.05);
+    expect(ribMat!.uniforms.uGenesis.value).toBe(0);
+  } finally {
+    core.dispose();
+    document.getElementById('haloCenterMark')?.remove();
+  }
+});

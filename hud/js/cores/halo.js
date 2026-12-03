@@ -40,6 +40,14 @@ SKCORES.halo = function () {
     uThink: { value: 0 },       // 0..1 thinking speed boost
     uBrainMorph: { value: 0 },  // 0..1 morph ALL core particles into centered #brainWin & dissolve behind glass!
     uBrainRect: { value: new THREE.Vector4(0, 0, 1.85, 1.72) }, // cx, cy, halfW, halfH in z=0 world space
+    uGenesis: { value: 0 },       // 1 -> 0 Cosmic Genesis singularity implosion & halo unfurl
+    uCursor: { value: new THREE.Vector2(0, 0) }, // pointer world XY on z=0 plane
+    uCursorForce: { value: 0 },   // 0..1 cursor gravitational lens strength
+    uParallax: { value: new THREE.Vector2(0, 0) }, // smoothed deep-space parallax XY
+    uPulse: { value: 0 },         // 0..1 expanding gravitational shockwave ring phase
+    uPulseAmp: { value: 0 },      // shockwave amplitude
+    uRes: { value: new THREE.Vector2(1440, 900) },
+    uMeteor: { value: new THREE.Vector4(0, 0, 1, 0) }, // x0, y0, angle, progress (0=idle)
     uPixel: U.uPixel,
     uFade: { value: 0 },
     uZoom: { value: 1 },
@@ -177,6 +185,47 @@ SKCORES.halo = function () {
         return vec3(rect.x + uv.x * (hw * 0.96), rect.y + uv.y * (hh * 0.94), 0.01);
       }
     }
+
+    /* Cosmic Genesis Boot: scattered deep-space stardust spirals inward into a white-hot
+       singularity (Act I, p=0..0.28) then blooms & unfurls into the 360-deg Aurora Halo (Act II).
+       Exact identity when gen <= 0.0005. */
+    vec3 genesisTransform(vec3 pos, float gen, float sd, out float singFlash) {
+      singFlash = 0.0;
+      if (gen <= 0.0005) return pos;
+      float p = clamp(1.0 - gen, 0.0, 1.0);
+      float minRad = 0.17 + sd * 0.24;
+      float radScale;
+      if (p < 0.28) {
+        float k = smoothstep(0.0, 0.28, p);
+        radScale = mix(1.95 + sd * 1.25, minRad, k);
+      } else {
+        float k = clamp((p - 0.28) / 0.72, 0.0, 1.0);
+        float ease = 1.0 - pow(1.0 - k, 3.1);
+        float breath = 0.036 * sin(k * 3.14159265) * (1.0 - k);
+        radScale = mix(minRad, 1.0, ease) + breath;
+      }
+      /* Spiral vortex arms: differential angular shear by sd creates graceful galaxy spiral lanes */
+      float spin = pow(gen, 1.65) * (3.8 + (sd - 0.5) * 1.65);
+      float cs = cos(spin), sn = sin(spin);
+      vec2 rotXY = vec2(pos.x * cs - pos.y * sn, pos.x * sn + pos.y * cs) * radScale;
+      float zVol = pos.z * mix(0.30, 1.0, p) + sin(p * 3.14159265) * (sd - 0.5) * 0.36 * gen;
+      singFlash = exp(-pow((p - 0.29) / 0.14, 2.0)) * smoothstep(0.01, 0.13, p);
+      return vec3(rotXY, zVol);
+    }
+
+    /* Cursor Gravitational Lens: gentle radial cushion + frame-dragging tangential swirl near pointer */
+    vec3 cursorGravityLens(vec3 pos, vec2 cur, float force, out float lensGlow) {
+      lensGlow = 0.0;
+      if (force <= 0.001) return pos;
+      vec2 delta = pos.xy - cur;
+      float d = length(delta);
+      float falloff = exp(-d * d * 3.4) * force;
+      lensGlow = falloff;
+      vec2 dir = delta / max(d, 0.04);
+      vec2 tang = vec2(-dir.y, dir.x);
+      vec2 disp = (dir * 0.052 + tang * 0.074) * falloff;
+      return vec3(pos.xy + disp, pos.z + 0.062 * falloff);
+    }
   `;
 
   const DOT_FRAG = `
@@ -192,7 +241,90 @@ SKCORES.halo = function () {
     }
   `;
 
-  /* ---- 0. Subtle Drifting Deep-Cosmos Starfield ---- */
+  /* ---- 0A. Deep-Field Nebula Veil & Rare Sub-Pixel Micro-Meteor (renderOrder -60) ---- */
+  const nebGeo = new THREE.PlaneGeometry(2, 2);
+  const nebMat = new THREE.ShaderMaterial({
+    uniforms: HU,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.9995, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime, uFade, uGenesis, uBrainMorph;
+      uniform vec2 uParallax, uRes;
+      uniform vec4 uMeteor;
+      varying vec2 vUv;
+      float nh(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
+      }
+      float n2(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(nh(i), nh(i + vec2(1.0, 0.0)), f.x),
+                   mix(nh(i + vec2(0.0, 1.0)), nh(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0, a = 0.5;
+        mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+        for (int i = 0; i < 4; i++) {
+          v += a * n2(p);
+          p = rot * p * 2.03;
+          a *= 0.5;
+        }
+        return v;
+      }
+      void main() {
+        float aspect = uRes.x / max(uRes.y, 1.0);
+        vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
+        vec2 drift = p + uParallax * 0.12 + vec2(uTime * 0.0045, -uTime * 0.0022);
+        float f1 = fbm(drift * 1.65 + 1.7);
+        float f2 = fbm(drift * 2.85 - vec2(f1 * 0.65, uTime * 0.006));
+        float lane = smoothstep(0.36, 0.84, f1 * 0.62 + f2 * 0.52);
+
+        float r = length(p);
+        float periphery = smoothstep(0.14, 0.72, r) * smoothstep(1.38, 0.42, r);
+        vec3 cSapphire = vec3(0.022, 0.052, 0.118);
+        vec3 cViolet   = vec3(0.058, 0.026, 0.082);
+        vec3 cAmber    = vec3(0.068, 0.038, 0.020);
+        vec3 neb = mix(cSapphire, cViolet, smoothstep(0.28, 0.76, f2));
+        neb = mix(neb, cAmber, pow(clamp(f1 * f2 * 1.5, 0.0, 1.0), 2.2) * 0.48);
+        float nebFade = uFade * (1.0 - 0.65 * uGenesis) * (1.0 - 0.55 * uBrainMorph);
+        vec3 col = neb * lane * periphery * 0.92 * nebFade;
+
+        float mp = uMeteor.w;
+        if (mp > 0.001 && mp < 0.999) {
+          vec2 dir = vec2(cos(uMeteor.z), sin(uMeteor.z));
+          vec2 head = uMeteor.xy + dir * (mp * 0.62);
+          float tailLen = 0.22;
+          vec2 rel = p - (head - dir * tailLen);
+          float along = clamp(dot(rel, dir) / tailLen, 0.0, 1.0);
+          float perp = length(rel - dir * (along * tailLen));
+          float px = 1.35 / max(uRes.y, 600.0);
+          float core = exp(-pow(perp / (px * (0.75 + 0.85 * along)), 2.0));
+          float glow = exp(-pow(perp / (px * 4.5), 2.0)) * 0.24;
+          float env = sin(mp * 3.14159265) * pow(along, 2.2) * smoothstep(0.22, 0.42, r);
+          vec3 mCol = mix(vec3(0.42, 0.78, 1.00), vec3(1.00, 0.96, 0.90), pow(along, 3.0));
+          col += mCol * (core + glow) * env * 0.68 * uFade;
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const nebMesh = new THREE.Mesh(nebGeo, nebMat);
+  nebMesh.frustumCulled = false;
+  nebMesh.renderOrder = -60;
+  cosmosGrp.add(nebMesh);
+
+  /* ---- 0B. Multi-Layer Parallax Deep-Cosmos Starfield (renderOrder -50) ---- */
   const N_STARS = lite ? 750 : 1500;
   const starPos = new Float32Array(N_STARS * 3);
   const starMeta = new Float32Array(N_STARS * 3);
@@ -208,7 +340,8 @@ SKCORES.halo = function () {
   const starMat = new THREE.ShaderMaterial({
     uniforms: HU,
     vertexShader: `
-      uniform float uTime, uPixel, uFade;
+      uniform float uTime, uPixel, uFade, uGenesis;
+      uniform vec2 uParallax;
       attribute vec3 aSt;
       varying vec3 vC;
       varying float vA;
@@ -216,11 +349,13 @@ SKCORES.halo = function () {
         float layer = aSt.x;
         float sd = aSt.y;
         float temp = aSt.z;
+        float depthWeight = 1.25 - 0.82 * layer;
         float speedX = 0.026 * (1.15 - 0.65 * layer);
         float speedY = 0.006 * (1.10 - 0.55 * layer);
         vec3 p = position;
-        p.x = mod(p.x - uTime * speedX + 16.0, 32.0) - 16.0;
-        p.y = mod(p.y + uTime * speedY + 10.0, 20.0) - 10.0;
+        p.x = mod(p.x - uTime * speedX + uParallax.x * 1.45 * depthWeight + 16.0, 32.0) - 16.0;
+        p.y = mod(p.y + uTime * speedY + uParallax.y * 1.15 * depthWeight + 10.0, 20.0) - 10.0;
+        p.z += uGenesis * uGenesis * (-5.5 * depthWeight);
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -230,11 +365,12 @@ SKCORES.halo = function () {
         vec3 whiteStar = vec3(0.94, 0.96, 1.00);
         vC = temp < 0.25 ? warmStar : (temp < 0.65 ? coolStar : whiteStar);
 
-        float mag = pow(sd, 3.2);
-        float tw = 0.78 + 0.22 * sin(uTime * (0.45 + sd * 1.6) + temp * 40.0);
+        float mag = pow(sd, 3.0);
+        float tw = 0.76 + 0.24 * sin(uTime * (0.48 + sd * 1.7) + temp * 40.0);
         float centerClear = smoothstep(0.55, 1.85, length(p.xy * (-6.8 / p.z)));
-        vA = (0.045 + 0.17 * mag) * tw * (0.45 + 0.55 * centerClear) * uFade;
-        gl_PointSize = (0.85 + 1.15 * mag) * uPixel * (10.5 / -mv.z);
+        float genReveal = smoothstep(0.92, 0.18, uGenesis);
+        vA = (0.052 + 0.19 * mag) * tw * (0.45 + 0.55 * centerClear) * genReveal * uFade;
+        gl_PointSize = (0.88 + 1.22 * mag) * uPixel * (10.5 / -mv.z);
       }
     `,
     fragmentShader: DOT_FRAG,
@@ -247,6 +383,64 @@ SKCORES.halo = function () {
   cosmosPts.frustumCulled = false;
   cosmosPts.renderOrder = -50;
   cosmosGrp.add(cosmosPts);
+
+  /* ---- 0C. Singularity Star & Orbital Gravitational Shockwave Ring (renderOrder 909) ---- */
+  const shockGeo = new THREE.PlaneGeometry(9.2, 9.2);
+  const shockMat = new THREE.ShaderMaterial({
+    uniforms: HU,
+    vertexShader: `
+      uniform float uZoom;
+      varying vec2 vP;
+      void main() {
+        vP = position.xy;
+        vec4 mv = modelViewMatrix * vec4(position.xy * uZoom, -0.02, 1.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uGenesis, uPulse, uPulseAmp, uFade, uBrainMorph;
+      varying vec2 vP;
+      void main() {
+        float r = length(vP);
+        vec3 col = vec3(0.0);
+
+        if (uGenesis > 0.002) {
+          float p = 1.0 - uGenesis;
+          float env = smoothstep(0.0, 0.15, p) * smoothstep(0.58, 0.22, p);
+          float pinCore = exp(-r * r * 1100.0);
+          float halo = exp(-r * r * 42.0) * 0.24;
+          float spikeX = exp(-abs(vP.y) * 210.0) * exp(-abs(vP.x) * 5.2);
+          float spikeY = exp(-abs(vP.x) * 210.0) * exp(-abs(vP.y) * 5.2);
+          vec3 sCol = mix(vec3(0.58, 0.84, 1.00), vec3(1.00, 0.96, 0.90), clamp(pinCore + 0.40, 0.0, 1.0));
+          col += sCol * (pinCore * 0.92 + halo + (spikeX + spikeY) * 0.38) * env;
+        }
+
+        if (uPulse > 0.001 && uPulse < 0.999 && uPulseAmp > 0.001) {
+          float ease = 1.0 - pow(1.0 - uPulse, 2.35);
+          float rRing = mix(0.10, 3.65, ease);
+          float w = 0.013 + 0.034 * ease;
+          float ring = exp(-pow((r - rRing) / w, 2.0));
+          float innerGlow = exp(-pow((r - rRing * 0.97) / (w * 2.2), 2.0)) * 0.28;
+          float fade = pow(1.0 - uPulse, 1.85) * smoothstep(0.0, 0.09, uPulse) * uPulseAmp;
+          vec3 rCol = mix(vec3(0.45, 0.78, 1.00), vec3(1.00, 0.86, 0.70), smoothstep(-0.025, 0.025, r - rRing));
+          col += (rCol * ring + vec3(0.75, 0.90, 1.00) * innerGlow) * fade * 0.38;
+        }
+
+        col *= uFade * (1.0 - uBrainMorph);
+        if (max(col.r, max(col.g, col.b)) < 0.0015) discard;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const shockMesh = new THREE.Mesh(shockGeo, shockMat);
+  shockMesh.frustumCulled = false;
+  shockMesh.renderOrder = 909;
+  shockMesh.visible = false;
+  grp.add(shockMesh);
 
   /* ---- 1. Inner Woven Lattice Ribbon (Circle <-> ∞ <-> Sleek Soundwave <-> Centered Brain Card) ---- */
   const NA = lite ? 480 : 720;
@@ -272,7 +466,8 @@ SKCORES.halo = function () {
     uniforms: HU,
     vertexShader: `
       uniform float uTime, uPhase, uFlowPhase, uAudio, uBandLow, uBandMid, uBandHigh;
-      uniform float uListen, uSpeak, uThink, uBrainMorph;
+      uniform float uListen, uSpeak, uThink, uBrainMorph, uGenesis, uCursorForce;
+      uniform vec2 uCursor;
       uniform vec4 uBrainRect;
       uniform float uPixel, uFade, uZoom;
       attribute vec4 aG;
@@ -393,13 +588,22 @@ SKCORES.halo = function () {
         depthGain *= mix(1.0, mix(0.72, 1.0, depthFront), uListen * xProx);
         float depthPearl = uListen * depthFront;
 
-        /* === D. CENTERED #brainWin TRANSFORMATION AND DISSOLVE BEHIND GLASS === */
+        /* === D. COSMIC GENESIS, CURSOR GRAVITY LENS, SYNAPTIC SURGE & #brainWin === */
+        float singFlash = 0.0;
+        vec3 genPos = genesisTransform(corePos, uGenesis, sd, singFlash);
+        float lensGlow = 0.0;
+        vec3 lensedPos = cursorGravityLens(genPos, uCursor, uCursorForce * (1.0 - uGenesis) * (1.0 - uBrainMorph), lensGlow);
+
+        float ph1 = pow(0.5 + 0.5 * cos(a - uTime * 3.8), 14.0);
+        float ph2 = pow(0.5 + 0.5 * cos(a + uTime * 2.9 + 2.1), 18.0);
+        float photonSurge = uThink * uListen * (1.0 - uSpeak) * clamp(ph1 + 0.75 * ph2, 0.0, 1.25);
+
         float bmRaw = clamp((uBrainMorph / 0.76) * 1.22 - sd * 0.22, 0.0, 1.0);
         float bm = bmRaw * bmRaw * (3.0 - 2.0 * bmRaw);
         vec3 cardPos = brainCardTarget(th / 6.2831853, sd, u, uBrainRect, uTime);
         float flight = sin(bm * 3.14159265);
         vec3 swirl = vec3(cos(th + sd * 6.0) * 0.14, sin(th + sd * 6.0) * 0.14, 0.16) * flight;
-        vec3 finalPos = mix(corePos, cardPos, bm) + swirl;
+        vec3 finalPos = mix(lensedPos, cardPos, bm) + swirl;
 
         vec4 mv = modelViewMatrix * vec4(finalPos, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -408,18 +612,19 @@ SKCORES.halo = function () {
         float baseAlpha = mix(mix(alphaCirc, alphaInf * depthGain, uListen), alphaWave, uSpeak);
         float huePhase = fract((a - 2.45) / 6.2831853 + strand * 0.065 + u * 0.08 - uPhase * 0.03);
         vec3 cRing = haloColor(huePhase, u * 0.45, hi);
-        cRing = mix(cRing, vec3(1.00, 0.97, 0.94), depthPearl * 0.30);   /* pearl-kissed front crest */
+        cRing = mix(cRing, vec3(1.00, 0.97, 0.94), depthPearl * 0.30);
+        cRing = mix(cRing, vec3(0.90, 0.97, 1.00), clamp(photonSurge * 0.62 + lensGlow * 0.38 + singFlash * 0.72, 0.0, 0.84));
         vec3 cCore = mix(cRing, mix(cWave, vec3(1.0, 0.96, 0.90), razorRim * 0.28), uSpeak);
         vec3 cGlass = auroraStop(0.5 - 0.38 * (cardPos.x / max(uBrainRect.z, 0.1)));
         vC = mix(cCore, mix(cGlass, vec3(0.90, 0.95, 1.00), 0.45), bm * 0.85);
 
-        /* Dissolve completely to 0 once #brainWin frosted glass crystallizes */
         float vanishBehindGlass = smoothstep(0.98, 0.60, uBrainMorph);
-        float transitBoost = 1.0 + 0.65 * flight;
+        float coreDensityGuard = 0.20 + 0.80 * smoothstep(0.14, 0.78, length(genPos.xy));
+        float genVis = mix(1.0, coreDensityGuard * (0.38 + 0.62 * (1.0 - uGenesis)), step(0.0005, uGenesis));
+        float transitBoost = (1.0 + 0.65 * flight) * (1.0 + 0.48 * photonSurge + 0.34 * lensGlow + 0.55 * singFlash);
         float bandEnv = mix(smoothstep(0.0, 0.04, u) * smoothstep(1.0, 0.74, u), 1.0, max(max(uListen, uSpeak), bm));
-        vA = baseAlpha * bandEnv * transitBoost * vanishBehindGlass * uFade;
-        float ptRing = 1.28 + 0.62 * hi + 0.22 * sd;
-        /* Soft 2.1px silk sprites in speaking mode fuse adjacent points into smooth continuous silk veils (zero dot grain!) */
+        vA = baseAlpha * bandEnv * transitBoost * genVis * vanishBehindGlass * uFade;
+        float ptRing = 1.28 + 0.62 * hi + 0.22 * sd + 0.62 * photonSurge + 0.38 * lensGlow + 0.50 * singFlash;
         float ptWave = 2.05 - 0.65 * razorRim;
         gl_PointSize = (mix(ptRing, ptWave, uSpeak) + 0.55 * flight) * uPixel * (6.8 / -mv.z);
       }
@@ -464,7 +669,8 @@ SKCORES.halo = function () {
     uniforms: HU,
     vertexShader: `
       uniform float uTime, uPhase, uFlowPhase, uAudio, uBandLow, uBandMid, uBandHigh;
-      uniform float uListen, uSpeak, uThink, uBrainMorph;
+      uniform float uListen, uSpeak, uThink, uBrainMorph, uGenesis, uCursorForce;
+      uniform vec2 uCursor;
       uniform vec4 uBrainRect;
       uniform float uPixel, uFade, uZoom;
       attribute vec4 aM;
@@ -536,13 +742,22 @@ SKCORES.halo = function () {
         float depthGain = mix(1.0, mix(0.50, 1.12, smoothstep(-0.45, 0.45, spine.z)), uListen);
         depthGain *= mix(1.0, 0.60, uListen * (1.0 - smoothstep(0.10, 0.60, length(spine.xy))));
 
-        /* === 4. Centered #brainWin Transformation and Dissolve Behind Glass === */
+        /* === 4. Cosmic Genesis, Cursor Gravity Lens, Synaptic Surge & #brainWin === */
+        float singFlash = 0.0;
+        vec3 genPos = genesisTransform(corePos, uGenesis, sd1, singFlash);
+        float lensGlow = 0.0;
+        vec3 lensedPos = cursorGravityLens(genPos, uCursor, uCursorForce * (1.0 - uGenesis) * (1.0 - uBrainMorph), lensGlow);
+
+        float ph1 = pow(0.5 + 0.5 * cos(ang - uTime * 3.8), 12.0);
+        float ph2 = pow(0.5 + 0.5 * cos(ang + uTime * 2.9 + 2.1), 16.0);
+        float photonSurge = uThink * uListen * (1.0 - uSpeak) * (1.0 - s * 0.65) * clamp(ph1 + 0.7 * ph2, 0.0, 1.2);
+
         float bmRaw = clamp((uBrainMorph / 0.76) * 1.26 - sd1 * 0.26, 0.0, 1.0);
         float bm = bmRaw * bmRaw * (3.0 - 2.0 * bmRaw);
         vec3 cardPos = brainCardTarget(ang0 / 6.2831853, sd1, sd2, uBrainRect, uTime);
         float flight = sin(bm * 3.14159265);
         vec3 swirl = vec3(sin(sd1 * 14.0 + uTime * 2.0) * 0.18, cos(sd2 * 14.0 - uTime * 1.8) * 0.15, 0.14) * flight;
-        vec3 finalPos = mix(corePos, cardPos, bm) + swirl;
+        vec3 finalPos = mix(lensedPos, cardPos, bm) + swirl;
 
         vec4 mv = modelViewMatrix * vec4(finalPos, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -551,6 +766,7 @@ SKCORES.halo = function () {
         float huePhase = fract((ang - 2.45) / 6.2831853 + s * 0.07 - uPhase * 0.03);
         float highlight = waveRing * 0.30 + glint;
         vec3 cRing = haloColor(huePhase, 0.25 + s * 0.75, highlight);
+        cRing = mix(cRing, vec3(0.88, 0.96, 1.00), clamp(photonSurge * 0.55 + lensGlow * 0.48 + singFlash * 0.70, 0.0, 0.85));
         vec3 cWave = haloColor(0.5 - xNorm * 0.36, 0.25 + s * 0.75, highlight);
         /* Blend colors, not wrapped hue coordinates, so the palette seam stays closed. */
         vec3 cCore = mix(cRing, cWave, uSpeak);
@@ -562,10 +778,14 @@ SKCORES.halo = function () {
         float visMorph = mix(visCirc, smoothstep(0.98, 0.10, s), max(uListen, uSpeak));
         float speakSlenderDim = mix(1.0, 0.12 * smoothstep(0.0, 0.18, 1.0 - abs(xNorm)), uSpeak);
         float vanishBehindGlass = smoothstep(0.98, 0.60, uBrainMorph);
+        float coreDensityGuard = 0.22 + 0.78 * smoothstep(0.14, 0.78, length(genPos.xy));
+        float genVis = mix(1.0, coreDensityGuard * (0.36 + 0.64 * (1.0 - uGenesis)), step(0.0005, uGenesis));
 
         vA = (visMorph * (0.14 + 0.48 * baseFalloff + 0.22 * waveRing * (1.0 - max(uListen, uSpeak))) + glint * 0.75)
-             * shimmer * (0.88 + 0.30 * uAudio) * speakSlenderDim * (1.0 + 0.75 * flight) * vanishBehindGlass * uFade * depthGain;
-        gl_PointSize = (1.24 + 0.86 * (1.0 - s * 0.5) * (1.0 - 0.35 * uSpeak) + 0.70 * glint + 0.60 * flight) * uPixel * (6.8 / -mv.z);
+             * shimmer * (0.88 + 0.30 * uAudio) * speakSlenderDim
+             * (1.0 + 0.75 * flight) * (1.0 + 0.55 * lensGlow + 0.45 * photonSurge + 0.55 * singFlash)
+             * genVis * vanishBehindGlass * uFade * depthGain;
+        gl_PointSize = (1.24 + 0.86 * (1.0 - s * 0.5) * (1.0 - 0.35 * uSpeak) + 0.70 * glint + 0.60 * flight + 0.55 * lensGlow + 0.45 * photonSurge) * uPixel * (6.8 / -mv.z);
       }
     `,
     fragmentShader: DOT_FRAG,
@@ -599,7 +819,7 @@ SKCORES.halo = function () {
   const horMat = new THREE.ShaderMaterial({
     uniforms: HU,
     vertexShader: `
-      uniform float uTime, uAudio, uBrainMorph, uPixel, uFade, uZoom;
+      uniform float uTime, uAudio, uBrainMorph, uGenesis, uPixel, uFade, uZoom;
       uniform vec4 uBrainRect;
       attribute vec2 aH;
       varying vec3 vC;
@@ -615,7 +835,7 @@ SKCORES.halo = function () {
         vec3 warm = vec3(0.98, 0.74, 0.42);
         vec3 cool = vec3(0.76, 0.90, 1.00);
         vC = mix(cool, warm, aH.y * 0.85);
-        float vanish = smoothstep(0.98, 0.60, uBrainMorph);
+        float vanish = smoothstep(0.98, 0.60, uBrainMorph) * smoothstep(0.55, 0.08, uGenesis);
         vA = (0.30 + 0.44 * pulse) * smoothstep(5.1, 1.9, dist) * (0.9 + 0.35 * uAudio) * vanish * uFade;
         gl_PointSize = (2.0 + aH.x * 1.3) * uPixel * (6.8 / -mv.z) * uZoom;
       }
@@ -668,6 +888,55 @@ SKCORES.halo = function () {
     const e = skEvent(m);
     if (e && e.k === 'level') micLevel = Math.max(micLevel, e.v);
   };
+
+  let ptrNorm = { x: 0, y: 0 }, ptrActive = 0, tiltNorm = { x: 0, y: 0 };
+  let curWorld = { x: 0, y: 0 }, curForce = 0, parSmoothed = { x: 0, y: 0 };
+  const onPtrMove = (e) => {
+    const vw = Math.max(1, typeof innerWidth !== 'undefined' ? innerWidth : 1000);
+    const vh = Math.max(1, typeof innerHeight !== 'undefined' ? innerHeight : 800);
+    ptrNorm.x = (e.clientX / vw) * 2 - 1;
+    ptrNorm.y = 1 - (e.clientY / vh) * 2;
+    ptrActive = 1;
+  };
+  const onPtrLeave = () => { ptrActive = 0; };
+  const onDeviceOrient = (e) => {
+    if (e && typeof e.gamma === 'number' && typeof e.beta === 'number') {
+      tiltNorm.x = Math.max(-1, Math.min(1, e.gamma / 28));
+      tiltNorm.y = Math.max(-1, Math.min(1, (e.beta - 42) / 28));
+    }
+  };
+  document.addEventListener('pointermove', onPtrMove, { passive: true });
+  document.addEventListener('pointerleave', onPtrLeave, { passive: true });
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('deviceorientation', onDeviceOrient, { passive: true });
+  }
+
+  const prefersReduced = typeof reduced !== 'undefined' && reduced;
+  let bootSeen = false;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      bootSeen = window.sessionStorage.getItem('atlas_boot_seen') === '1';
+    }
+  } catch (_) {}
+  let genesis = prefersReduced ? 0 : 1;
+  let genesisDur = bootSeen ? 0.90 : 2.15;
+  let genesisShockFired = prefersReduced;
+  let pulsePhase = 1, pulseAmp = 0;
+  let meteorCooldown = 7.5 + rng() * 9.0, meteorProg = 0;
+  let prevState = typeof state === 'string' ? state : 'boot';
+
+  const triggerHaloPulse = (amp = 0.58) => {
+    if (prefersReduced) return;
+    pulsePhase = 0.002;
+    pulseAmp = Math.max(pulseAmp * (1 - pulsePhase), amp);
+  };
+  const skipHaloBoot = () => {
+    genesisDur = Math.min(genesisDur, 0.22);
+  };
+  if (typeof window !== 'undefined') {
+    window.HUD_HALO_PULSE = triggerHaloPulse;
+    window.HUD_HALO_SKIP_BOOT = skipHaloBoot;
+  }
 
   let t = 0, phase = 0, flowPhase = 0, fade = 0, audioEnv = 0;
   let listenM = 0, speakM = 0, thinkM = 0, brainM = 0, sleepM = 0;
@@ -748,7 +1017,62 @@ SKCORES.halo = function () {
       labelBox.style.opacity = '0';
       rainM.opacity = 0;
       rpM.opacity = 0;
-      bloom.strength = (0.15 + audioEnv * 0.10) * (1 - brainM * 0.5);
+      if (genesis > 0) {
+        genesis = Math.max(0, genesis - dt / Math.max(0.18, genesisDur));
+        if (!genesisShockFired && (1 - genesis) >= 0.27) {
+          genesisShockFired = true;
+          triggerHaloPulse(0.95);
+        }
+      }
+      if (st !== prevState) {
+        if ((prevState === 'idle' || prevState === 'boot') && (st === 'listening' || st === 'thinking') && genesis < 0.2) {
+          triggerHaloPulse(0.56);
+        }
+        prevState = st;
+      }
+      if (pulsePhase < 1) {
+        pulsePhase = Math.min(1, pulsePhase + dt / 1.08);
+      }
+
+      if (!prefersReduced) {
+        if (meteorProg > 0) {
+          meteorProg += dt / 0.52;
+          if (meteorProg >= 1) {
+            meteorProg = 0;
+            HU.uMeteor.value.w = 0;
+            meteorCooldown = 16.0 + rng() * 16.0;
+          } else {
+            HU.uMeteor.value.w = meteorProg;
+          }
+        } else {
+          meteorCooldown -= dt;
+          if (meteorCooldown <= 0 && genesis <= 0.05) {
+            const side = rng() < 0.5 ? -1 : 1;
+            const mx = side * (0.28 + rng() * 0.46) * (vw / Math.max(1, vh));
+            const my = 0.16 + rng() * 0.28;
+            const mAng = side > 0 ? (-2.35 - rng() * 0.35) : (-0.78 + rng() * 0.35);
+            meteorProg = 0.002;
+            HU.uMeteor.value.set(mx, my, mAng, meteorProg);
+          }
+        }
+      }
+
+      const targetWorldX = ptrNorm.x * halfWWorld + camera.position.x;
+      const targetWorldY = ptrNorm.y * halfHWorld + camera.position.y;
+      curWorld.x = skEase(curWorld.x, targetWorldX, 0.02, dt);
+      curWorld.y = skEase(curWorld.y, targetWorldY, 0.02, dt);
+      const distFromCore = Math.hypot(curWorld.x, curWorld.y);
+      const nearRing = ptrActive > 0.05 && distFromCore < 2.25 && distFromCore > 0.18 && !brainOpenNow && !prefersReduced;
+      ptrActive = Math.max(0, ptrActive - dt * 0.65);
+      curForce = skEase(curForce, nearRing ? 1 : 0, nearRing ? 0.04 : 0.08, dt);
+
+      const parTargetX = (mouse.x * 2.0) * 0.65 + tiltNorm.x * 0.55;
+      const parTargetY = (-mouse.y * 2.0) * 0.65 + tiltNorm.y * 0.55;
+      parSmoothed.x = skEase(parSmoothed.x, parTargetX * (1 - brainM), 0.05, dt);
+      parSmoothed.y = skEase(parSmoothed.y, parTargetY * (1 - brainM), 0.05, dt);
+
+      const genFlare = genesis > 0 ? Math.exp(-Math.pow(((1 - genesis) - 0.29) / 0.14, 2)) * 0.06 : 0;
+      bloom.strength = (0.15 + audioEnv * 0.10 + genFlare) * (1 - brainM * 0.5);
 
       camera.position.x = skEase(camera.position.x, mouse.x * 0.06 * (1 - brainM), 0.08, dt);
       camera.position.y = skEase(camera.position.y, -mouse.y * 0.05 * (1 - brainM), 0.08, dt);
@@ -766,6 +1090,14 @@ SKCORES.halo = function () {
       HU.uBandLow.value = bLow;
       HU.uBandMid.value = bMid;
       HU.uBandHigh.value = bHigh;
+      HU.uGenesis.value = genesis;
+      HU.uCursor.value.set(curWorld.x, curWorld.y);
+      HU.uCursorForce.value = curForce;
+      HU.uParallax.value.set(parSmoothed.x, parSmoothed.y);
+      HU.uPulse.value = pulsePhase < 1 ? pulsePhase : 0;
+      HU.uPulseAmp.value = pulsePhase < 1 ? pulseAmp : 0;
+      HU.uRes.value.set(vw, vh);
+
       const sleepDim = 1 - sleepM * (0.56 - 0.07 * Math.sin(t * 1.35));
       HU.uListen.value = listenM;
       HU.uSpeak.value = speakM;
@@ -774,14 +1106,19 @@ SKCORES.halo = function () {
       HU.uFade.value = fade * gain * sleepDim;
       HU.uZoom.value = zoom * (1 - 0.055 * sleepM);
 
+      shockMesh.visible = gain > 0.02 && brainM < 0.98 && (genesis > 0.002 || pulsePhase < 0.999);
       cosmosGrp.visible = gain > 0.02;
       grp.visible = gain > 0.02 && brainM < 0.995;
 
       if (centerEl) {
         const hideCenter = gain < 0.5 || document.body.classList.contains('dormant') || document.body.classList.contains('demo');
         const shiftPx = Math.round(listenM * 96);
-        centerEl.style.transform = `translate(-50%, calc(-50% + ${shiftPx}px))`;
-        const visAlpha = Math.max(0, (0.88 - listenM * 0.16 - sleepM * 0.28) * (1 - speakM * 1.3) * (1 - brainM * 2.2)) * fade;
+        const genTextReveal = genesis > 0 ? Math.max(0, Math.min(1, ((1 - genesis) - 0.42) / 0.36)) : 1;
+        const genScale = 0.94 + 0.06 * genTextReveal;
+        centerEl.style.transform = `translate(-50%, calc(-50% + ${shiftPx}px)) scale(${genScale.toFixed(3)})`;
+        centerEl.style.letterSpacing = `${(0.56 - 0.28 * genTextReveal).toFixed(3)}em`;
+        centerEl.style.filter = genTextReveal < 0.99 ? `blur(${((1 - genTextReveal) * 5.0).toFixed(2)}px)` : 'none';
+        const visAlpha = Math.max(0, (0.88 - listenM * 0.16 - sleepM * 0.28) * (1 - speakM * 1.3) * (1 - brainM * 2.2)) * fade * genTextReveal;
         centerEl.style.opacity = hideCenter ? '0' : String(visAlpha);
         if (wordEl && speakM < 0.5 && brainM < 0.4) {
           wordEl.innerHTML = isThinking
@@ -798,6 +1135,15 @@ SKCORES.halo = function () {
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('dblclick', onDbl);
       document.removeEventListener('pointerdown', onStageDown);
+      document.removeEventListener('pointermove', onPtrMove);
+      document.removeEventListener('pointerleave', onPtrLeave);
+      if (typeof window !== 'undefined' && window.removeEventListener) {
+        window.removeEventListener('deviceorientation', onDeviceOrient);
+      }
+      if (typeof window !== 'undefined') {
+        delete window.HUD_HALO_PULSE;
+        delete window.HUD_HALO_SKIP_BOOT;
+      }
       renderer.setClearColor(0x000000, 1);
       if (window.HUD_AMBIENT) {
         window.HUD_AMBIENT.forEach(o => { if (o) o.visible = true; });
@@ -805,11 +1151,12 @@ SKCORES.halo = function () {
       if (centerEl) {
         centerEl.hidden = true;
         centerEl.style.transform = 'translate(-50%, -50%)';
+        centerEl.style.filter = 'none';
       }
       scene.remove(cosmosGrp);
       scene.remove(grp);
-      [starGeo, ribGeo, haloGeo, horGeo].forEach(g => g.dispose());
-      [starMat, ribMat, haloMat, horMat].forEach(m => m.dispose());
+      [nebGeo, starGeo, shockGeo, ribGeo, haloGeo, horGeo].forEach(g => g.dispose());
+      [nebMat, starMat, shockMat, ribMat, haloMat, horMat].forEach(m => m.dispose());
     },
   };
 };
