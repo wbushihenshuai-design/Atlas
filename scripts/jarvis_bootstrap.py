@@ -129,11 +129,21 @@ def find_chromium_binary() -> str | None:
         Path("/usr/bin/chromium-browser"),
         Path("/usr/bin/google-chrome"),
         Path("/usr/bin/google-chrome-stable"),
+        # macOS app bundles
+        Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+        Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+        Path("/Applications/Chromium.app/Contents/MacOS/Chromium"),
     ]
+    # Windows per-machine / per-user installs
+    for env_key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        base = os.environ.get(env_key, "").strip()
+        if base:
+            candidates.append(Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe")
+            candidates.append(Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
     for c in candidates:
         if c.is_file() and os.access(c, os.X_OK):
             return str(c)
-    for name in ("chromium", "chromium-browser", "google-chrome", "chrome-headless-shell"):
+    for name in ("chromium", "chromium-browser", "google-chrome", "chrome-headless-shell", "chrome", "msedge"):
         found = shutil.which(name)
         if found:
             return found
@@ -196,6 +206,8 @@ def ensure_venv(venv_dir: Path, *, include_voice: bool = True) -> Path:
     check_expr = "import fastapi, uvicorn, httpx, pydantic, yaml, websockets, cryptography, PIL"
     if include_voice:
         check_expr += ", edge_tts, numpy, sherpa_onnx"
+    if os.name == "nt":
+        check_expr += ", uiautomation"
     chk = subprocess.run([str(py_bin), "-c", check_expr], capture_output=True)
     if chk.returncode == 0:
         print("[bootstrap] Python runtime dependencies already satisfied.")
@@ -203,6 +215,9 @@ def ensure_venv(venv_dir: Path, *, include_voice: bool = True) -> Path:
 
     mirrors = select_pypi_indexes()
     pkgs = list(SLIM_PIP_PACKAGES) + (list(VOICE_PIP_PACKAGES) if include_voice else [])
+    if os.name == "nt":
+        # Win11 personal-WeChat UIA takeover works out of the box.
+        pkgs.append("uiautomation>=2.0.18")
     print("[bootstrap] Installing Atlas Slim Core Python dependencies ...")
     last_err: Exception | None = None
     for name, idx in mirrors:
@@ -255,7 +270,10 @@ def ensure_agent_browser() -> str:
         return existing
 
     if platform.system().lower() != "linux":
-        raise RuntimeError("Auto-install of native agent-browser currently targets Linux hosts.")
+        detected = find_chromium_binary()
+        print(f"[bootstrap] Skipping Linux-specific binary bundle on {platform.system()}; "
+              f"detected browser: {detected or 'none'}")
+        return ""
 
     mach = platform.machine().lower()
     arch = "arm64" if mach in ("aarch64", "arm64") else "x64"
@@ -311,6 +329,11 @@ def ensure_headless_browser() -> str:
     if existing and existing != str(bin_path) and not Path(existing).is_symlink():
         print(f"[bootstrap] Headless browser already installed: {existing}")
         return existing
+
+    if platform.system().lower() != "linux":
+        print(f"[bootstrap] Skipping Linux-specific binary bundle on {platform.system()}; "
+              f"detected browser: {existing or 'none'}")
+        return existing or ""
 
     if not bin_path.is_file():
         dl_url = ""
@@ -518,6 +541,44 @@ def collect_doctor_report() -> dict[str, Any]:
         db.close()
     except Exception:
         vec_ver = ""
+    sherpa_ok = False
+    try:
+        import sherpa_onnx  # type: ignore[import-untyped]  # noqa: F401
+        sherpa_ok = True
+    except Exception:
+        sherpa_ok = False
+    if not vec_ver or not sherpa_ok:
+        # Fall back to the project .venv interpreter so `install.sh --doctor` reports the
+        # actually-installed voice/vector stack even when run under a bare system python3.
+        venv_py = REPO_ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if venv_py.is_file():
+            probe = (
+                "import json\n"
+                "out = {'sqlite_vec_version': '', 'sherpa_onnx': False}\n"
+                "try:\n"
+                "    import sqlite3, sqlite_vec\n"
+                "    db = sqlite3.connect(':memory:')\n"
+                "    db.enable_load_extension(True)\n"
+                "    sqlite_vec.load(db)\n"
+                "    out['sqlite_vec_version'] = str(db.execute('SELECT vec_version()').fetchone()[0])\n"
+                "    db.close()\n"
+                "except Exception:\n"
+                "    pass\n"
+                "try:\n"
+                "    import sherpa_onnx\n"
+                "    out['sherpa_onnx'] = True\n"
+                "except Exception:\n"
+                "    pass\n"
+                "print(json.dumps(out))\n"
+            )
+            try:
+                r = subprocess.run([str(venv_py), "-c", probe], capture_output=True, text=True, timeout=60)
+                if r.returncode == 0 and r.stdout.strip():
+                    data = json.loads(r.stdout.strip().splitlines()[-1])
+                    vec_ver = vec_ver or str(data.get("sqlite_vec_version") or "")
+                    sherpa_ok = sherpa_ok or bool(data.get("sherpa_onnx"))
+            except Exception:
+                pass
 
     return {
         "hostname": platform.node(),
@@ -544,6 +605,7 @@ def collect_doctor_report() -> dict[str, Any]:
         "voice": {
             "sensevoice_model": (REPO_ROOT / "models" / "sense-voice-small" / "model.int8.onnx").is_file(),
             "sensevoice_dir": str(REPO_ROOT / "models" / "sense-voice-small"),
+            "sherpa_onnx": sherpa_ok,
             "default_tts": "edge",
         },
         "extensions": {
@@ -578,7 +640,7 @@ def main(argv: list[str] | None = None) -> int:
     venv_py = ensure_venv(Path(args.venv), include_voice=not args.skip_voice)
     if not args.skip_voice:
         ensure_sensevoice_model(venv_py)
-    if not args.skip_browser and os.name != "nt":
+    if not args.skip_browser:
         ensure_agent_browser()
         ensure_headless_browser()
     env_file = ensure_env_file()

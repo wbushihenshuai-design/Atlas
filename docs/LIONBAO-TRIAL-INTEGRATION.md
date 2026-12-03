@@ -58,7 +58,7 @@
 成功 `200`：
 
 ```json
-{"ok": true, "base_url": "https://relay.example.com/v1", "api_key": "sk-...", "model": "relay-model", "quota_usd": 1.0}
+{"ok": true, "base_url": "https://relay.example.com/v1", "api_key": "<trial-key>", "model": "relay-model", "quota_usd": 1.0}
 ```
 
 业务拒绝（Atlas 会透传清晰中文提示）：

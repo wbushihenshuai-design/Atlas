@@ -1,28 +1,28 @@
 [
   {
     "path": "app.py",
-    "bytes": 11110,
-    "sha256": "abeb60397898e0cb71fde76881ec99a509c60755a821d529795968ce300eddc5"
+    "bytes": 15938,
+    "sha256": "ffd068ae1cee335133f691187b1be5ceaa742da0b82ac47fbb0683e1039d0cfc"
   },
   {
     "path": "store.py",
-    "bytes": 7139,
-    "sha256": "386944b58d81e4c1682bb977972363a9917a0ab06fe8ed4acf2b093578c7ee7a"
+    "bytes": 8799,
+    "sha256": "ca4aa2a2e9a69db340c7ec659a846bcbea299ff9990a314b9f0882c05751bfb3"
   },
   {
     "path": "tools.py",
-    "bytes": 17023,
-    "sha256": "4b75b449347212843c2777abd5178a1e7c49e0357746158408ae9877b817ab1c"
+    "bytes": 17171,
+    "sha256": "a28da49d32305b1b1d508c04cabfe92cbfff41028937bf2f947ed14eef27ca4d"
   },
   {
     "path": "ui.html",
-    "bytes": 4162,
-    "sha256": "8d5b9abbae91761520206f5a8c21819852c281a9bd9cc21982edbec158119e50"
+    "bytes": 4146,
+    "sha256": "6680d371a2758c596ad3fda63def71fa5a3f6c698484051e8b57e2c5aa6a8c38"
   },
   {
     "path": "run.sh",
-    "bytes": 789,
-    "sha256": "d364e67e2affa2b9c5e1ffe0685165aa6b675bf8b445378be7686d58f26c2c45"
+    "bytes": 785,
+    "sha256": "63aa27b921fcf04d2a7f63b11f986dd5188aacc8d2781538fb07f954676c0d8e"
   },
   {
     "path": "config.example.json",

@@ -103,7 +103,7 @@ def create_router(bridge):
                 'voice': {'asr': os.environ.get('ATLAS_ASR_ENGINE', 'dashscope'),
                           'tts': selection['engine'],
                           'voice_id': selection['voice_id'],
-                          'wake_words': ['贾维斯', 'Jarvis'],
+                          'wake_words': ['贾维斯', 'Jarvis', 'Atlas', '阿特拉斯'],
                           'voiceprint': bridge.voiceprint.status_dict()},
                 'trial': {'status': 'available', 'official_account': '狮宝网络',
                           'miniprogram': '狮子的宝', 'credit_label': '$1 体验 Key · 小程序「狮子的宝」点击后领取，每微信号限领 1 次'}}

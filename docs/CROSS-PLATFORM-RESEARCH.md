@@ -80,20 +80,20 @@ The release gate is a small Chinese-capable model with documented redistribution
 
 ## Reference implementation: GDDXX-Jarvis (GPL-3.0) — voice stack & reusable patterns
 
-Review date: 2026-11-24. Source: [github.com/shitoudaidi/GDDXX-Jarvis](https://github.com/shitoudaidi/GDDXX-Jarvis) (贾维斯 2.0, v2.0.4), its [NOTICE.md](https://github.com/shitoudaidi/GDDXX-Jarvis/blob/main/NOTICE.md) and [docs/extend.md](https://github.com/shitoudaidi/GDDXX-Jarvis/blob/main/docs/extend.md). Read-only review; no code copied. A same-category local-first desktop assistant (offline wake/ASR/voiceprint/TTS, BYO LLM, macOS+Windows), **GPL-3.0** — compatible with atlas's GPL-3.0-or-later. It validates the sherpa-onnx voice stack cross-platform and several patterns atlas already plans.
+Review date: 2026-11-24. Source: [github.com/shitoudaidi/GDDXX-Jarvis](https://github.com/shitoudaidi/GDDXX-Jarvis) (贾维斯 2.0, v2.0.4), its [NOTICE.md](https://github.com/shitoudaidi/GDDXX-Jarvis/blob/main/NOTICE.md) and [docs/extend.md](https://github.com/shitoudaidi/GDDXX-Jarvis/blob/main/docs/extend.md). Read-only review; no code copied. A same-category local-first desktop assistant (offline wake/ASR/voiceprint/TTS, BYO LLM, macOS+Windows), **GPL-3.0** — studied read-only for architectural comparison only: Atlas itself is licensed **PolyForm-Noncommercial-1.0.0**, and zero GPL code is copied into Atlas. It validates the sherpa-onnx voice stack cross-platform and several patterns atlas already plans.
 
 ### Voice model license comparison (the redistribution landmines)
 
-Jarvis downloads models at install (not bundled) and documents each license. For atlas's **open-source GPL distribution**, classify before adopting:
+Jarvis downloads models at install (not bundled) and documents each license. For Atlas's **PolyForm-Noncommercial-1.0.0 distribution**, classify before adopting:
 
-| Component | License | GPL-distribution verdict |
+| Component | License | Atlas (PolyForm-Noncommercial) distribution verdict |
 |---|---|---|
 | sherpa-onnx / onnxruntime / silero VAD | MIT | OK |
 | Kokoro multilingual TTS | Apache-2.0 | OK (attribution) |
 | Parakeet TDT 0.6B v2 ASR | CC-BY-4.0 | OK (attribution) |
 | 3D-Speaker CAM++ voiceprint | Apache-2.0 | OK |
 | piper-tts (package) | GPL-3.0 | OK |
-| **openWakeWord pretrained weights** | **CC-BY-NC-SA-4.0** | **NOT redistributable commercially / GPL-incompatible** — confirms the wake-word section above. Use a rights-clean Chinese wake model or make wake optional BYO. |
+| **openWakeWord pretrained weights** | **CC-BY-NC-SA-4.0** | **NOT redistributable commercially / license-incompatible** — confirms the wake-word section above. Use a rights-clean Chinese wake model or make wake optional BYO. |
 | **SenseVoice small ASR** | FunASR model license | **Review required** — model-card restrictions; do not assume Apache. |
 | **"jarvis-high" default voice** | community Piper trained on film audio | **Personal non-commercial only, do NOT redistribute** — character voice belongs to rights holders. Never ship in atlas. |
 | Piper "alan" fallback voice | see MODEL_CARD | Per-voice review (Piper voices vary). |
@@ -112,9 +112,9 @@ Jarvis downloads models at install (not bundled) and documents each license. For
 
 ### UI reuse assessment
 
-The HUD is **GPL-3.0 vanilla HTML/CSS/JS** (three.js holographic overlay, 8 skins, WebSocket `ws://127.0.0.1:8765` type-dispatch, `boot.js` ordered PARTS). Code is license-reusable, BUT:
+The HUD is **GPL-3.0 vanilla HTML/CSS/JS** (three.js holographic overlay, 8 skins, WebSocket `ws://127.0.0.1:8765` type-dispatch, `boot.js` ordered PARTS). Only architectural patterns are reusable (zero GPL code copied into Atlas's PolyForm-Noncommercial package), BUT:
 1. **Different paradigm** — a voice-first holographic overlay, not atlas's React/Vite/TS panel workbench. The whole HUD does not fit the workbench architecture.
 2. **Non-commercial assets** — the bundled/downloaded wake weights (CC-NC-SA) and jarvis-high film voice cannot ship in atlas's open-source package (see table).
 3. The 8 skins only borrow the *visual language* of a PolyForm-Noncommercial project; no code/assets copied (skins are own GPL code) — ideas, not expression.
 
-**Most recommended:** do NOT wholesale reuse the HUD. Borrow the **voice pipeline architecture with rights-clean models**, the **skill trial→confirm gate**, the **LLM test-connection onboarding**, the **platform isolation**, and the **model-manifest sha256 packaging**. The voice-state animation (idle/listening/thinking/speaking) can be adapted as a small GPL-reusable component for atlas's optional voice UI, separate from the React workbench.
+**Most recommended:** do NOT wholesale reuse the HUD. Borrow the **voice pipeline architecture with rights-clean models**, the **skill trial→confirm gate**, the **LLM test-connection onboarding**, the **platform isolation**, and the **model-manifest sha256 packaging**. The voice-state animation (idle/listening/thinking/speaking) can be reimplemented as a small original component for atlas's optional voice UI (architecture only, no GPL code copied), separate from the React workbench.

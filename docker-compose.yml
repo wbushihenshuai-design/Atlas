@@ -1,0 +1,26 @@
+# Atlas — single-container Slim Core (holographic HUD + zero-key voice).
+#
+#   docker compose up -d        ->  https://<IP>:8109/hud/
+#
+# ZERO .env configuration required:
+#   * the entrypoint auto-generates & persists a random gateway token (data/.gateway_token, 0600);
+#   * SenseVoiceSmall int8 ASR auto-downloads into ./models on first start;
+#   * self-signed HTTPS is ON by default so LAN / bare-IP mic recording works out of the box
+#     (first visit: accept the browser's self-signed warning, or set ATLAS_TLS_SELF_SIGNED=0).
+#
+# Volumes keep user data, service state and models across rebuilds.
+services:
+  atlas:
+    build: .
+    container_name: atlas
+    restart: unless-stopped
+    ports:
+      - "8109:8109"
+    volumes:
+      - ./data:/app/data
+      - ./data-services:/app/data-services
+      - ./models:/app/models
+    environment:
+      - ATLAS_TLS_SELF_SIGNED=${ATLAS_TLS_SELF_SIGNED:-1}
+      # Trust loopback + private LAN ranges (incl. Docker bridge networks) for direct preview.
+      - ATLAS_WORKBENCH_TRUST_SUBNETS=${ATLAS_WORKBENCH_TRUST_SUBNETS:-127.0.0.0/8,192.168.0.0/16,100.64.0.0/10,172.16.0.0/12}

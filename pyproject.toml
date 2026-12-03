@@ -40,7 +40,8 @@ atlasctl = "delivery.atlasctl:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+pythonpath = [".", "tests/baseline"]
+addopts = "-q --import-mode=importlib"
 markers = [
   "baseline: frozen M0/M1 regression tests",
   "contract: cross-service contract tests",

@@ -1,0 +1,10 @@
+.git
+.venv
+__pycache__
+.pytest_cache
+models/
+data/
+data-services/
+web/node_modules
+*.pyc
+run/

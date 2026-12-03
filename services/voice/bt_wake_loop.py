@@ -10,9 +10,10 @@ systemd-manageable daemon with three key improvements:
    spent and zero room audio uploaded while asleep. Cloud Bailian ASR is only
    used *after* a verified wake hit (or during the 10s active follow-up window).
 2. Homophone + position-aware wake matching (adapted from GDDXX-Jarvis GPL-3.0):
-   Covers 35+ Chinese/English homophones ("贾维斯/佳维斯/加维斯/小贾/jarvis...")
-   plus fuzzy CJK regex, while rejecting mid-sentence mentions (e.g. TV chatter)
-   unless preceded only by a short greeting ("嘿/嗨/你好/hey/hi").
+   Covers 35+ Chinese/English homophones ("贾维斯/佳维斯/加维斯/小贾/jarvis..."
+   plus first-class "Atlas/阿特拉斯/亚特拉斯") and fuzzy CJK regex, while rejecting
+   mid-sentence mentions (e.g. TV chatter) unless preceded only by a short greeting
+   ("嘿/嗨/你好/hey/hi").
 3. Live HUD synchronization (`run/bt-wake-state.json` + `run/bt-wake-muted`):
    Publishes non-sensitive state transitions for `/ws/hud` and honors pause/mute
    toggles from the HUD (`M` key / 暂停聆听 button).
@@ -68,6 +69,7 @@ STRONG_WAKE_TOKENS: tuple[str, ...] = (
     "扎维思", "扎维司", "炸维斯", "查维斯", "贾维士", "加微斯", "佳微斯", "嘉微斯", "贾薇斯",
     "賈維斯", "贾维诗", "贾维史", "甲维斯", "假威斯", "加威斯", "贾韦斯", "加维思", "佳维思",
     "小贾", "小佳", "小嘉",
+    "atlas", "阿特拉斯", "亚特拉斯",
 )
 GREET_PREFIXES: tuple[str, ...] = (
     "hi", "hey", "hello", "嗨", "嘿", "hai", "海", "害", "还", "喂", "哎", "你好", "请问",
