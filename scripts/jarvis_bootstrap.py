@@ -54,6 +54,7 @@ VOICE_PIP_PACKAGES = [
 
 PYPI_CANDIDATES = [
     ("aliyun", "https://mirrors.aliyun.com/pypi/simple/"),
+    ("tsinghua", "https://pypi.tuna.tsinghua.edu.cn/simple/"),
     ("tencent", "https://mirrors.cloud.tencent.com/pypi/simple/"),
     ("official", "https://pypi.org/simple/"),
 ]
@@ -152,29 +153,31 @@ def find_agent_browser_binary() -> str | None:
     return shutil.which("agent-browser")
 
 
-def select_pypi_index() -> str:
+def select_pypi_indexes() -> list[tuple[str, str]]:
+    """Return PyPI mirrors ordered by live probe latency, keeping unreachable ones as last-resort fallbacks."""
     import time as _time
 
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    best_url = PYPI_CANDIDATES[0][1]
-    best_name = PYPI_CANDIDATES[0][0]
-    best_ms = 999999.0
+    scored: list[tuple[float, str, str]] = []
+    fallback: list[tuple[str, str]] = []
     for name, url in PYPI_CANDIDATES:
         t0 = _time.perf_counter()
         try:
-            # Probe tiny `/simple/pip/` (~8 KB) and read 512 bytes instead of the 27 MB root `/simple/` index!
-            req = urllib.request.Request(url.rstrip("/") + "/pip/", headers={"User-Agent": "jarvis-bootstrap/1.0"})
-            with opener.open(req, timeout=2.5) as resp:
+            req = urllib.request.Request(url.rstrip("/") + "/fastapi/", headers={"User-Agent": "jarvis-bootstrap/1.0"})
+            with opener.open(req, timeout=3.0) as resp:
                 resp.read(512)
             ms = (_time.perf_counter() - t0) * 1000.0
-            if ms < best_ms:
-                best_ms = ms
-                best_url = url
-                best_name = name
+            scored.append((ms, name, url))
         except Exception:
-            continue
-    print(f"[bootstrap] PyPI fastest source selected: {best_name} ({best_url}, {best_ms:.0f}ms)")
-    return best_url
+            fallback.append((name, url))
+    scored.sort(key=lambda item: item[0])
+    if scored:
+        print(f"[bootstrap] PyPI fastest source selected: {scored[0][1]} ({scored[0][2]}, {scored[0][0]:.0f}ms)")
+    return [(n, u) for _, n, u in scored] + fallback
+
+
+def select_pypi_index() -> str:
+    return select_pypi_indexes()[0][1]
 
 
 def ensure_venv(venv_dir: Path, *, include_voice: bool = True) -> Path:
@@ -198,19 +201,31 @@ def ensure_venv(venv_dir: Path, *, include_voice: bool = True) -> Path:
         print("[bootstrap] Python runtime dependencies already satisfied.")
         return py_bin
 
-    idx = select_pypi_index()
+    mirrors = select_pypi_indexes()
     pkgs = list(SLIM_PIP_PACKAGES) + (list(VOICE_PIP_PACKAGES) if include_voice else [])
     print("[bootstrap] Installing Atlas Slim Core Python dependencies ...")
-    subprocess.run(
-        [
-            str(py_bin), "-m", "pip", "install",
-            "--disable-pip-version-check", "--no-input",
-            "-i", idx,
-            *pkgs,
-        ],
-        env=_clean_net_env(),
-        check=True,
-    )
+    last_err: Exception | None = None
+    for name, idx in mirrors:
+        try:
+            print(f"[bootstrap] Trying PyPI mirror: {name} ({idx}) ...")
+            subprocess.run(
+                [
+                    str(py_bin), "-m", "pip", "install",
+                    "--disable-pip-version-check", "--no-input",
+                    "--retries", "2", "--timeout", "30",
+                    "-i", idx,
+                    *pkgs,
+                ],
+                env=_clean_net_env(),
+                check=True,
+            )
+            last_err = None
+            break
+        except subprocess.CalledProcessError as exc:
+            print(f"[bootstrap] Mirror {name} failed (exit {exc.returncode}); trying next mirror ...")
+            last_err = exc
+    if last_err is not None:
+        raise last_err
     return py_bin
 
 

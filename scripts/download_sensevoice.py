@@ -60,7 +60,7 @@ def _fetch(url: str, out_path: Path) -> None:
     os.close(tmp_fd)
     tmp = Path(tmp_name)
     try:
-        with urllib.request.urlopen(req, timeout=120) as resp, open(tmp, "wb") as fh:
+        with urllib.request.urlopen(req, timeout=30) as resp, open(tmp, "wb") as fh:
             total = int(resp.headers.get("Content-Length") or 0)
             done = 0
             while True:
@@ -91,7 +91,7 @@ def _from_tarball(dest: Path) -> bool:
                                  headers={"User-Agent": "atlas-sensevoice-downloader/1.0"})
     got: set[str] = set()
     try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             with tarfile.open(fileobj=resp, mode="r|bz2") as tar:
                 for member in tar:
                     name = Path(member.name).name
@@ -150,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {name}: {(dest / name).stat().st_size / 1e6:.2f} MB")
         return 0
 
-    ok = _from_tarball(dest) or _from_mirrors(dest)
+    ok = _from_mirrors(dest) or _from_tarball(dest)
     if not ok or not _present(dest):
         print("ERROR: could not obtain model.int8.onnx + tokens.txt from any source.", file=sys.stderr)
         return 1
