@@ -46,6 +46,12 @@ SLIM_PIP_PACKAGES = [
     "sqlite-vec>=0.1.6",
 ]
 
+VOICE_PIP_PACKAGES = [
+    "edge-tts>=6.1",
+    "numpy>=1.26",
+    "sherpa-onnx>=1.10",
+]
+
 PYPI_CANDIDATES = [
     ("aliyun", "https://mirrors.aliyun.com/pypi/simple/"),
     ("tencent", "https://mirrors.cloud.tencent.com/pypi/simple/"),
@@ -171,7 +177,7 @@ def select_pypi_index() -> str:
     return best_url
 
 
-def ensure_venv(venv_dir: Path) -> Path:
+def ensure_venv(venv_dir: Path, *, include_voice: bool = True) -> Path:
     py_bin = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if not py_bin.is_file():
         print(f"[bootstrap] Creating Python virtualenv at {venv_dir} ...")
@@ -183,28 +189,48 @@ def ensure_venv(venv_dir: Path) -> Path:
         cmd.append(str(venv_dir))
         subprocess.run(cmd, check=True)
 
-    # Check if core packages are already importable
-    chk = subprocess.run(
-        [str(py_bin), "-c", "import fastapi, uvicorn, httpx, pydantic, yaml, websockets, cryptography, PIL"],
-        capture_output=True,
-    )
+    # Check if core (+ optional voice) packages are already importable
+    check_expr = "import fastapi, uvicorn, httpx, pydantic, yaml, websockets, cryptography, PIL"
+    if include_voice:
+        check_expr += ", edge_tts, numpy, sherpa_onnx"
+    chk = subprocess.run([str(py_bin), "-c", check_expr], capture_output=True)
     if chk.returncode == 0:
         print("[bootstrap] Python runtime dependencies already satisfied.")
         return py_bin
 
     idx = select_pypi_index()
-    print("[bootstrap] Installing lightweight Jarvis Slim Core Python dependencies ...")
+    pkgs = list(SLIM_PIP_PACKAGES) + (list(VOICE_PIP_PACKAGES) if include_voice else [])
+    print("[bootstrap] Installing Atlas Slim Core Python dependencies ...")
     subprocess.run(
         [
             str(py_bin), "-m", "pip", "install",
             "--disable-pip-version-check", "--no-input",
             "-i", idx,
-            *SLIM_PIP_PACKAGES,
+            *pkgs,
         ],
         env=_clean_net_env(),
         check=True,
     )
     return py_bin
+
+
+def ensure_sensevoice_model(venv_py: Path) -> bool:
+    """Download Alibaba open-source SenseVoiceSmall int8 ONNX model into models/sense-voice-small."""
+    dest = REPO_ROOT / "models" / "sense-voice-small"
+    if (dest / "model.int8.onnx").is_file() and (dest / "tokens.txt").is_file():
+        print(f"[bootstrap] SenseVoiceSmall model already ready: {dest}")
+        return True
+    dl_script = REPO_ROOT / "scripts" / "download_sensevoice.py"
+    if not dl_script.is_file():
+        return False
+    print("[bootstrap] Downloading SenseVoiceSmall int8 offline ASR model (~230 MB) ...")
+    try:
+        subprocess.run([str(venv_py), str(dl_script), "--dest", str(dest)], check=True)
+        return (dest / "model.int8.onnx").is_file() and (dest / "tokens.txt").is_file()
+    except Exception as exc:
+        print(f"[bootstrap] Warning: SenseVoiceSmall auto-download failed ({exc}); "
+              "you can retry later with: python3 scripts/download_sensevoice.py")
+        return False
 
 
 def ensure_agent_browser() -> str:
@@ -380,8 +406,10 @@ def ensure_env_file(env_path: Path | None = None) -> Path:
         "LLM_BASE_URL=https://api.openai.com/v1\n"
         "LLM_MODEL=gpt-4o\n"
         "LLM_API_KEY=\n"
-        "ATLAS_ASR_ENGINE=dashscope\n"
-        "ATLAS_TTS_ENGINE=dashscope\n"
+        "ATLAS_ASR_ENGINE=sensevoice\n"
+        "ATLAS_TTS_ENGINE=edge\n"
+        "ATLAS_TTS_VOICE=zh-CN-YunyangNeural\n"
+        "# Optional: set DASHSCOPE_API_KEY to use Bailian cloud ASR/TTS instead of free local/Edge engines\n"
         "DASHSCOPE_API_KEY=\n"
     )
     env_path.write_text(template, encoding="utf-8")
@@ -442,7 +470,8 @@ WantedBy=default.target
     print(f"[bootstrap] Wrote user systemd unit: {unit_path}")
     if start_now and shutil.which("systemctl"):
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-        subprocess.run(["systemctl", "--user", "enable", "--now", "jarvis-slim.service"], check=True)
+        subprocess.run(["systemctl", "--user", "enable", "jarvis-slim.service"], check=True)
+        subprocess.run(["systemctl", "--user", "restart", "jarvis-slim.service"], check=True)
     return unit_path
 
 
@@ -497,6 +526,11 @@ def collect_doctor_report() -> dict[str, Any]:
             "xdotool": shutil.which("xdotool"),
             "window_screenshot_import": shutil.which("import"),
         },
+        "voice": {
+            "sensevoice_model": (REPO_ROOT / "models" / "sense-voice-small" / "model.int8.onnx").is_file(),
+            "sensevoice_dir": str(REPO_ROOT / "models" / "sense-voice-small"),
+            "default_tts": "edge",
+        },
         "extensions": {
             "wechat_ops": wx_ready,
             "home_printer": printer_ready,
@@ -514,6 +548,7 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--user-service", action="store_true", help="Install & start systemd --user jarvis-slim.service")
     p_init.add_argument("--no-start", action="store_true", help="Write unit without starting immediately")
     p_init.add_argument("--skip-browser", action="store_true", help="Skip browser binary download")
+    p_init.add_argument("--skip-voice", action="store_true", help="Skip SenseVoiceSmall & Edge-TTS voice installation")
     p_init.add_argument("--https", action="store_true", help="Enable one-command self-signed HTTPS (ATLAS_TLS_SELF_SIGNED=1)")
 
     sub.add_parser("doctor", help="Print JSON capability & environment readiness report")
@@ -525,7 +560,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(collect_doctor_report(), ensure_ascii=False, indent=2))
         return 0
 
-    venv_py = ensure_venv(Path(args.venv))
+    venv_py = ensure_venv(Path(args.venv), include_voice=not args.skip_voice)
+    if not args.skip_voice:
+        ensure_sensevoice_model(venv_py)
     if not args.skip_browser and os.name != "nt":
         ensure_agent_browser()
         ensure_headless_browser()
