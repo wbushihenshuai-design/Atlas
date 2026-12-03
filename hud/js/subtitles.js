@@ -53,10 +53,26 @@ function subsRender(typed) {
   const back = !SUBS.live ? `<em class="sub-hist">${SUBS.at + 1}/${SUBS.log.length}</em>` : '';
   const pager = pages.length > 1 || SUBS.log.length > 1
     ? `<span class="sub-pager"><button type="button" data-d="-1" aria-label="上一页">▲</button><b>${pages.length > 1 ? `${SUBS.page + 1}/${pages.length}` : ''}</b><button type="button" data-d="1" aria-label="下一页">▼</button></span>` : '';
-  sub.innerHTML = `<div class="sub-box" data-subs="1"><span class="sub-en">${tag}${escapeHtml(enText)}${caret}</span>${p.zh ? `<span class="zh">${escapeHtml(p.zh)}</span>` : ''}${back}</div>${pager}`;
+  sub.innerHTML = `<div class="sub-box" data-subs="1">${back}<span class="sub-en">${tag}${escapeHtml(enText)}${caret}</span>${p.zh ? `<span class="zh">${escapeHtml(p.zh)}</span>` : ''}</div>${pager}`;
   SUBS.el = sub.firstElementChild;
+  if (SUBS.live) subsAutoScroll(); else subsFadeSync();
 }
 function subsOwned() { return SUBS.el && sub.contains(SUBS.el); }
+/* keep the spoken tail in view: glide to the bottom on every live update, and
+   refresh the vertical dissolve mask (top-only fade once the user scrolled back) */
+function subsFadeSync() {
+  const over = sub.scrollHeight > sub.clientHeight + 2;
+  sub.classList.toggle('sub-overflow', over);
+  sub.classList.toggle('sub-scrolled', over && sub.scrollTop > 4);
+}
+function subsAutoScroll() {
+  requestAnimationFrame(() => { sub.scrollTop = sub.scrollHeight; subsFadeSync(); });
+}
+sub.addEventListener('scroll', subsFadeSync, { passive: true });
+/* re-pin / re-fade whenever the caption box itself changes size (resize, expand, font swap) */
+new ResizeObserver(() => { if (SUBS.live) subsAutoScroll(); else subsFadeSync(); }).observe(sub);
+/* covers typeOut / subsStream AND every direct sub.innerHTML write (talk/live) */
+new MutationObserver(() => { if (SUBS.live) subsAutoScroll(); else subsFadeSync(); }).observe(sub, { childList: true, subtree: true, characterData: true });
 function subsPlay(speed, done) {
   /* type the current page, hold it as long as it takes to say, then turn to the next one */
   clearInterval(typeTimer); clearTimeout(SUBS.pageT);
@@ -82,6 +98,7 @@ function typeOut(who, text, speed = 45, done, zh) {
   SUBS.log.push(entry); if (SUBS.log.length > SUBS_KEEP) SUBS.log.shift();
   subsSave();
   SUBS.at = SUBS.log.length - 1; SUBS.page = 0; SUBS.live = true;
+  sub.classList.remove('sub-expanded');   /* a new turn returns to the compact rolling caption */
   subsPlay(speed, done);
 }
 function subsStream(id, delta, done) {
@@ -92,6 +109,7 @@ function subsStream(id, delta, done) {
     entry = { who: 'jarvis', en: '', zh: '', t: Date.now(), _sid: id, _streaming: true };
     SUBS.log.push(entry);
     if (SUBS.log.length > SUBS_KEEP) SUBS.log.shift();
+    sub.classList.remove('sub-expanded');   /* a new streamed turn starts compact */
   }
   if (delta) {
     entry.en += delta;
@@ -130,9 +148,18 @@ function subsStep(d) {
   SUBS.live = SUBS.at === SUBS.log.length - 1 && SUBS.page === (lastE.pages || (lastE.pages = subsPaginate(lastE))).length - 1;
   SUBS.browsedAt = Date.now();
   openTalk(); subsRender(); scheduleClose(12000);
+  if (!SUBS.live) requestAnimationFrame(() => { sub.scrollTop = 0; subsFadeSync(); });   /* read a browsed page from its first line */
 }
-sub.addEventListener('click', e => { const b = e.target.closest('.sub-pager button'); if (b) subsStep(Number(b.dataset.d)); });
-sub.addEventListener('wheel', e => { e.preventDefault(); if (Math.abs(e.deltaY) < 4) return; const now = Date.now(); if (now - (sub._w || 0) < 160) return; sub._w = now; subsStep(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+sub.addEventListener('click', e => {
+  const b = e.target.closest('.sub-pager button');
+  if (b) { subsStep(Number(b.dataset.d)); return; }
+  sub.classList.toggle('sub-expanded');   /* click = frosted read-back pill, click again = compact */
+  if (SUBS.live) subsAutoScroll(); else subsFadeSync();
+});
+sub.addEventListener('wheel', e => {
+  if (sub.classList.contains('sub-expanded')) return;   /* expanded: native scroll-back */
+  e.preventDefault(); if (Math.abs(e.deltaY) < 4) return; const now = Date.now(); if (now - (sub._w || 0) < 160) return; sub._w = now; subsStep(e.deltaY > 0 ? 1 : -1);
+}, { passive: false });
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const typing = document.activeElement === input && input.value;

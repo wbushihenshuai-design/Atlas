@@ -12,6 +12,24 @@ const barMem = document.getElementById('barMem');
 if (barMem) barMem.addEventListener('click', () => { if (window.MEMORY_HUB && typeof window.MEMORY_HUB.open === 'function') window.MEMORY_HUB.open(); else if (typeof brainOpen === 'function') { brainOpen(); if (typeof brainTab === 'function') brainTab('ab'); } });
 const barMode = document.getElementById('barMode');
 if (barMode) barMode.addEventListener('click', () => { const bv = document.getElementById('btnVoice'); if (bv) bv.click(); });
+/* slim capsule: the single + button opens a frosted popover carrying every quick
+   control (their original IDs/listeners stay untouched); outside click / Escape /
+   picking an item closes it again */
+const barMore = document.getElementById('barMore');
+const barPop = document.getElementById('barPop');
+function barPopSet(on) {
+  if (!barMore || !barPop) return;
+  barPop.hidden = !on;
+  barMore.setAttribute('aria-expanded', String(on));
+}
+if (barMore) barMore.addEventListener('click', e => { e.stopPropagation(); barPopSet(barPop.hidden); });
+if (barPop) barPop.addEventListener('click', e => { if (e.target.closest('button')) barPopSet(false); });
+document.addEventListener('click', e => { if (!e.target.closest('.bar-in')) barPopSet(false); });
+/* window-capture + stopImmediatePropagation: Escape closes the popover first,
+   without also reaching the browser pane's own window-level Escape listener */
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && barPop && !barPop.hidden) { e.stopImmediatePropagation(); barPopSet(false); barMore.focus(); }
+}, true);
 const btnMobPanels = $('#btnMobPanels');
 const btnPanelsToggle = $('#btnPanelsToggle');
 function toggleHudPanels() {

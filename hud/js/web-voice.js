@@ -168,21 +168,21 @@
       if (continuous) {
         if (!savedPlaceholder) savedPlaceholder = input.placeholder;
         if (enrollingVoice) {
-          input.placeholder = '正在录入主人声线 · 请读出卡片上的高亮句子';
+          input.placeholder = '正在录入声线 · 请读出高亮句子';
         } else if (voiceSleeping) {
-          input.placeholder = '沉睡待唤醒中 · 直接说「贾维斯」即可唤醒（无需点话筒）';
+          input.placeholder = '说「贾维斯」唤醒，或直接输入…';
         } else {
           input.placeholder = utteranceActive
-            ? '正在听你说话… 说完停顿即自动发送'
-            : (ttsPlaying ? '正在播报 · 直接开口即可随时打断' : '活跃聆听中 · 直接说话（10秒无语音自动沉睡）');
+            ? '正在听你说话… 停顿即发送'
+            : (ttsPlaying ? '正在播报 · 开口即可打断' : '聆听中 · 直接说话（10秒无语音沉睡）');
         }
       } else {
-        if (!savedPlaceholder) savedPlaceholder = '说「贾维斯」，或在这里打字';
+        if (!savedPlaceholder) savedPlaceholder = '说「贾维斯」或输入…';
         input.placeholder = userMuted
-          ? '麦克风已手动静音 · 点右侧话筒恢复免提唤醒，或直接打字'
+          ? '已静音 · 点话筒恢复，或直接输入…'
           : window.HUD_GRAPHICS_AVAILABLE === false
-            ? '点击话筒开启免提，或在这里打字'
-            : '点击话筒或核心开启免提「贾维斯」唤醒，或直接打字';
+            ? '点话筒开启免提，或直接输入…'
+            : '说「贾维斯」或输入…';
       }
     }
     if (window.hudSyncMobileState) window.hudSyncMobileState();

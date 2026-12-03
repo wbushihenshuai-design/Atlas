@@ -3,8 +3,8 @@
 <title>J.A.R.V.I.S · Soma Frosted Console</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23060608'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23D8E074' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23D8E074'/%3E%3C/svg%3E">
 
-<link rel="stylesheet" href="css/hud.css?v=tactile5">
-<link rel="stylesheet" href="css/setup.css?v=tactile5">
+<link rel="stylesheet" href="css/hud.css?v=tactile6">
+<link rel="stylesheet" href="css/setup.css?v=tactile6">
 </head><body class="clean-hud">
 <canvas id="stage" aria-label="贾维斯核心，点击开始对话" role="img"></canvas>
 <section id="graphicsFallback" role="status" hidden>
@@ -132,19 +132,15 @@
         <form class="bar-in" id="form" autocomplete="off">
           <i class="tg-grain" aria-hidden="true"></i>
           <label for="cmd" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">对贾维斯说</label>
-          <div class="bar-top">
-            <input id="cmd" type="text" placeholder="说「贾维斯」，或在这里打字">
+          <button class="bar-more" type="button" id="barMore" aria-label="更多快捷控制" aria-expanded="false" aria-haspopup="true" title="更多快捷控制"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg></button>
+          <div class="bar-pop" id="barPop" hidden role="menu" aria-label="快捷控制">
+            <button class="bar-pop-item" type="button" id="barPlus" role="menuitem" title="打开大脑工作台（可粘贴截图或执行复杂任务）"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="5" y="5" width="10" height="10" rx="2.4"/><path d="M8 2.8v2.2M12 2.8v2.2M8 15v2.2M12 15v2.2M2.8 8h2.2M2.8 12h2.2M15 8h2.2M15 12h2.2"/></svg><span class="bar-pop-name">大脑工作台</span></button>
+            <button class="bar-pop-item" type="button" id="barMem" role="menuitem" title="打开长期记忆卡片"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.2h5.8l3.5 3.5v9.6a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 16.3V4.7a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M11.2 3.2v3.2c0 .4.3.7.7.7h3.1"/><path d="M7 10.4h6M7 13.2h4"/></svg><span class="bar-pop-name">长期记忆</span></button>
+            <button class="bar-pop-item bar-mode-pill" type="button" id="barMode" role="menuitem" title="切换语音自动播报 / 显示 10 秒唤醒倒计时"><span class="bar-pop-name">播报模式</span><span class="bar-pop-state"><span id="barModeLabel">Auto</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.8L10.2 8 6 12.2"></path></svg></span></button>
+            <button class="bar-pop-item bar-vp-pill" type="button" id="barVoiceprint" role="menuitem" title="录入或管理主人专属声线（唤醒词：贾维斯）"><span class="bar-pop-name">专属声线</span><span class="bar-pop-state"><span id="barVpLabel">声线</span></span></button>
           </div>
-          <div class="bar-tools">
-            <div class="bar-left">
-              <button class="bar-tool-ic" type="button" id="barPlus" title="打开大脑工作台（可粘贴截图或执行复杂任务）" aria-label="打开大脑工作台"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg></button>
-              <button class="bar-tool-doc" type="button" id="barMem" title="打开长期记忆卡片" aria-label="长期记忆卡片"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.2h5.8l3.5 3.5v9.6a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 16.3V4.7a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M11.2 3.2v3.2c0 .4.3.7.7.7h3.1"/><path d="M7 10.4h6M7 13.2h4"/></svg></button>
-              <button class="bar-mode-pill" type="button" id="barMode" title="切换语音自动播报 / 显示 10 秒唤醒倒计时"><span id="barModeLabel">Auto</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.8L10.2 8 6 12.2"></path></svg></button>
-              <button class="bar-mode-pill bar-vp-pill" type="button" id="barVoiceprint" title="录入或管理主人专属声线（唤醒词：贾维斯）"><span id="barVpLabel">声线</span></button>
-            </div>
-            <span class="kbd">SPACE</span>
-            <button class="mic" type="button" id="mic" aria-label="开始说话"><svg viewBox="0 0 24 24" fill="none"><rect x="9.1" y="3.1" width="5.8" height="10.8" rx="2.9" fill="currentColor"></rect><path d="M5.7 10.8a6.3 6.3 0 0 0 12.6 0M12 17.1v3.4M9.3 20.5h5.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
-          </div>
+          <input id="cmd" type="text" placeholder="说「贾维斯」或输入…">
+          <button class="mic" type="button" id="mic" aria-label="开始说话"><svg viewBox="0 0 24 24" fill="none"><rect x="9.1" y="3.1" width="5.8" height="10.8" rx="2.9" fill="currentColor"></rect><path d="M5.7 10.8a6.3 6.3 0 0 0 12.6 0M12 17.1v3.4M9.3 20.5h5.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
         </form>
       </div>
     </div>
@@ -171,6 +167,6 @@
 <script type="importmap">
 {"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
-<script type="module" src="js/boot.js?v=tactile5"></script>
+<script type="module" src="js/boot.js?v=tactile6"></script>
 
 </body></html>

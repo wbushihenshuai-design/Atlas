@@ -19,7 +19,7 @@ function connectVoice() {
     opened = true; live = ws;
     if (sseActive) teardownSse();   /* WSS recovered (e.g. cert installed): upgrade back */
     document.body.dataset.live = '1'; document.body.dataset.transport = 'ws';
-    input.placeholder = '说「贾维斯」，或在这里打字'; if (state === 'idle') stateText.textContent = '待命中 · 说「贾维斯」';
+    input.placeholder = '说「贾维斯」或输入…'; if (state === 'idle') stateText.textContent = '待命中 · 说「贾维斯」';
   };
   ws.onclose = ev => {
     if (live === ws) { live = null; if (!sseActive) { delete document.body.dataset.live; delete document.body.dataset.transport; } }
@@ -72,7 +72,7 @@ function handleLiveMessage(m) {
     if (m.type === 'sse_ready') {
       sseClientId = m.client_id; sseActive = true;
       document.body.dataset.live = '1'; document.body.dataset.transport = 'sse';
-      input.placeholder = '说「贾维斯」，或在这里打字'; if (state === 'idle') stateText.textContent = '待命中 · 说「贾维斯」';
+      input.placeholder = '说「贾维斯」或输入…'; if (state === 'idle') stateText.textContent = '待命中 · 说「贾维斯」';
       return;
     }
     window.dispatchEvent(new CustomEvent('atlas-voice-event', {detail: m}));
