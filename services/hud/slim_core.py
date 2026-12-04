@@ -15,6 +15,7 @@ import os
 import uuid
 from typing import Any, Awaitable, Callable
 
+from services.hud.jev_router import AgentJevRouter
 from services.hud.slim_memory import SlimStore
 from services.hud.slim_tools import HOST_LABEL, SlimToolExecutor, action_hash
 from services.model.gateway import ConnectionProbe, ModelGateway, ProviderConfig
@@ -106,11 +107,13 @@ class SlimAgentCore:
         tools: SlimToolExecutor | None = None,
         model_gateway: ModelGateway | None = None,
         provider: ProviderConfig | None = None,
+        jev_router: AgentJevRouter | None = None,
     ) -> None:
         self.store = store or SlimStore()
         self.tools = tools or SlimToolExecutor(self.store)
         self.model_gateway = model_gateway or ModelGateway()
         self._provider = provider
+        self.jev_router = jev_router or AgentJevRouter()
         self.pending_approvals: dict[str, PendingApproval] = {}
         self._cancel_flags: dict[str, asyncio.Event] = {}
         self._tab_locks: dict[str, asyncio.Lock] = {}
@@ -262,6 +265,23 @@ class SlimAgentCore:
 
         # WeChat bridge already injects rolling transcript per turn; HUD/voice loads persistent SQLite session turns
         history = [] if channel == "wechat" else self.store.recent_messages(session_id, max_turns=16)
+
+        # System-1 Local Decision Router (AgentJev-0.6B, fail-open <1ms when offline):
+        # Prunes heavy tool schemas on casual chat & upgrades reasoning effort/model on deep tasks.
+        if not is_guest and not images and self.jev_router is not None:
+            route = await self.jev_router.route_turn(prompt=prompt, recent_turns=history, channel=channel)
+            if route.used_jev:
+                active_tools = self.jev_router.select_tools(active_tools, route)
+                if route.gear == "deep_reasoning" or route.complexity_level >= 3:
+                    deep_model = os.environ.get("ATLAS_DEEP_MODEL", "").strip()
+                    eff_cfg = replace(
+                        eff_cfg,
+                        reasoning_effort="high",
+                        model=deep_model or eff_cfg.model,
+                    )
+                    eff_max_steps = max(eff_max_steps, 12)
+                elif route.gear == "casual_chat":
+                    eff_cfg = replace(eff_cfg, reasoning_effort="low")
         user_content = _build_user_content(prompt, images)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": sys_prompt},

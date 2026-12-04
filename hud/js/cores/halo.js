@@ -350,12 +350,14 @@ SKCORES.halo = function () {
         float sd = aSt.y;
         float temp = aSt.z;
         float depthWeight = 1.25 - 0.82 * layer;
-        float speedX = 0.026 * (1.15 - 0.65 * layer);
-        float speedY = 0.006 * (1.10 - 0.55 * layer);
         vec3 p = position;
-        p.x = mod(p.x - uTime * speedX + uParallax.x * 1.45 * depthWeight + 16.0, 32.0) - 16.0;
-        p.y = mod(p.y + uTime * speedY + uParallax.y * 1.15 * depthWeight + 10.0, 20.0) - 10.0;
-        p.z += uGenesis * uGenesis * (-5.5 * depthWeight);
+        /* True 3D forward Z-flight: stars emerge from deep space (-24) and fly outward past the viewer (-4.2) */
+        float zSpan = 19.8;
+        float zProg = mod((-position.z - 4.2) - uTime * (0.62 + 0.95 * sd) - (1.0 - uGenesis) * 2.4, zSpan);
+        p.z = -4.2 - zProg;
+        float nearFade = smoothstep(-4.2, -6.2, p.z) * smoothstep(-24.0, -19.5, p.z);
+        p.x = mod(p.x + uParallax.x * 1.45 * depthWeight + 16.0, 32.0) - 16.0;
+        p.y = mod(p.y + uParallax.y * 1.15 * depthWeight + 10.0, 20.0) - 10.0;
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -369,7 +371,7 @@ SKCORES.halo = function () {
         float tw = 0.76 + 0.24 * sin(uTime * (0.48 + sd * 1.7) + temp * 40.0);
         float centerClear = smoothstep(0.55, 1.85, length(p.xy * (-6.8 / p.z)));
         float genReveal = smoothstep(0.92, 0.18, uGenesis);
-        vA = (0.052 + 0.19 * mag) * tw * (0.45 + 0.55 * centerClear) * genReveal * uFade;
+        vA = (0.058 + 0.22 * mag) * tw * nearFade * (0.42 + 0.58 * centerClear) * genReveal * uFade;
         gl_PointSize = (0.88 + 1.22 * mag) * uPixel * (10.5 / -mv.z);
       }
     `,
@@ -922,7 +924,7 @@ SKCORES.halo = function () {
   let genesisDur = bootSeen ? 0.90 : 2.15;
   let genesisShockFired = prefersReduced;
   let pulsePhase = 1, pulseAmp = 0;
-  let meteorCooldown = 7.5 + rng() * 9.0, meteorProg = 0;
+  let meteorCooldown = 2.8 + rng() * 4.5, meteorProg = 0;
   let prevState = typeof state === 'string' ? state : 'boot';
 
   const triggerHaloPulse = (amp = 0.58) => {
@@ -1036,21 +1038,22 @@ SKCORES.halo = function () {
 
       if (!prefersReduced) {
         if (meteorProg > 0) {
-          meteorProg += dt / 0.52;
+          meteorProg += dt / 0.58;
           if (meteorProg >= 1) {
             meteorProg = 0;
             HU.uMeteor.value.w = 0;
-            meteorCooldown = 16.0 + rng() * 16.0;
+            meteorCooldown = 4.5 + rng() * 6.5;
           } else {
             HU.uMeteor.value.w = meteorProg;
           }
         } else {
           meteorCooldown -= dt;
           if (meteorCooldown <= 0 && genesis <= 0.05) {
-            const side = rng() < 0.5 ? -1 : 1;
-            const mx = side * (0.28 + rng() * 0.46) * (vw / Math.max(1, vh));
-            const my = 0.16 + rng() * 0.28;
-            const mAng = side > 0 ? (-2.35 - rng() * 0.35) : (-0.78 + rng() * 0.35);
+            /* Spawn on an outer radial ray and shoot OUTWARD toward screen edge for 3D forward space-flight feel */
+            const mAng = rng() * TAU;
+            const rStart = 0.26 + rng() * 0.16;
+            const mx = Math.cos(mAng) * rStart * (vw / Math.max(1, vh));
+            const my = Math.sin(mAng) * rStart;
             meteorProg = 0.002;
             HU.uMeteor.value.set(mx, my, mAng, meteorProg);
           }

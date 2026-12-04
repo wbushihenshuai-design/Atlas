@@ -34,6 +34,7 @@ from services.hud.slim_core import SlimAgentCore
 from services.hud.slim_tools import HOST_LABEL
 from services.hud.wechat_companion import WeChatCompanionHub
 from services.voice.bt_wake_loop import split_wake
+from services.hud.jev_router import AgentJevRouter
 from services.voice.speaker import VoiceprintStore
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -294,6 +295,12 @@ class HudBridge:
             self.slim_mode = bool(slim_mode)
         self.slim_core: SlimAgentCore | None = slim_core or (SlimAgentCore() if self.slim_mode else None)
         self.voiceprint = VoiceprintStore()
+        self.jev_router = (
+            self.slim_core.jev_router
+            if (self.slim_core is not None and hasattr(self.slim_core, "jev_router"))
+            else AgentJevRouter()
+        )
+        self._active_spoken_text: str = ""
         self._enrolling: bool = False
         if self.slim_mode and self.slim_core is not None:
             self.slim_core.tools.hud_emit = self._handle_hud_ui_from_tool
@@ -1068,6 +1075,7 @@ class HudBridge:
         target_ws: HudClient | None = None,
         voice_gen: int | None = None,
     ) -> None:
+        self._active_spoken_text = reply_text
         await self.broadcast({"type": "state", "state": "speaking"})
         await self.broadcast({"type": "jarvis", "text": reply_text})
         sent_audio = False
@@ -1354,6 +1362,23 @@ class HudBridge:
             await self.broadcast({"type": "state", "state": "idle"})
             return
 
+        # Check 4.5 — System-1 Semantic Referee (AgentJev-0.6B): when no explicit wake/stop keyword
+        # was spoken in smart mode, distinguish genuine questions/commands from backchannel ("嗯嗯原来如此")
+        # or side-talk to another person in the room.
+        if (
+            barge_mode == "smart"
+            and not woke_in
+            and not _STRICT_BARGE_KEYWORD_RE.search(clean_txt)
+            and getattr(self, "jev_router", None) is not None
+        ):
+            verdict = await self.jev_router.decide_barge_in(
+                transcript=transcript,
+                assistant_speaking=getattr(self, "_active_spoken_text", ""),
+            )
+            if verdict.used_jev and not verdict.should_interrupt:
+                await _reject("backchannel", transcript)
+                return
+
         # Check 5 — real spoken interruption: cancel the old turn (partial context preserved by
         # SlimAgentCore) and dispatch the new one under the SAME fresh generation.
         self._voice_gen += 1
@@ -1579,6 +1604,7 @@ class HudBridge:
                         reply = str(bt.get("reply") or "")
                         if reply and reply != self._last_bt_reply:
                             self._last_bt_reply = reply
+                            self._active_spoken_text = reply
                             await self.broadcast({"type": "jarvis", "text": reply})
                         bstate = str(bt.get("state") or "idle")
                         if bstate in ("listening", "thinking", "speaking"):

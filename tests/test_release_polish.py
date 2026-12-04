@@ -128,9 +128,9 @@ def test_hud_brand_badge_and_cache_version():
     assert "<b>ATLAS</b>" in html
     assert "J.A.R.V.I.S · Local Agent" in html
     assert 'id="mState"' in html  # dynamic status span preserved
-    assert "tactile10" not in html and "tactile11" in html
+    assert "tactile11" not in html and "tactile12" in html
     boot = (REPO / "hud" / "js" / "boot.js").read_text(encoding="utf-8")
-    assert "?v=tactile11" in boot and "tactile10" not in boot
+    assert "?v=tactile12" in boot and "tactile11" not in boot
 
 
 def test_setup_api_wake_words_include_atlas():

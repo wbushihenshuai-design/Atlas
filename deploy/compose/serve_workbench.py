@@ -71,6 +71,7 @@ HUD_DIR = Path(os.environ.get("ATLAS_HUD_DIR", str(REPO / "hud")))
 PORT = int(os.environ.get("ATLAS_WORKBENCH_PORT", "8109"))
 BIND = os.environ.get("ATLAS_WORKBENCH_BIND_HOST", "127.0.0.1")
 
+SERVER_BOOT_ID = f"{int(time.time()):x}"
 COOKIE_NAME = "jarvis_session"
 COOKIE_TTL_SEC = 90 * 86400  # 90 days trusted owner device pass
 _EXEMPT = {
@@ -222,6 +223,7 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
         else "本机或局域网打开可直接免密进入；公网首次访问请验证激活密钥，进入后录一句声音即可完成声纹认主"
     )
     enrolled_js = "true" if enrolled else "false"
+    skip_boot_js = "true" if error_msg else "false"
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -255,6 +257,7 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
     position: relative; z-index: 2;
     min-height: 100dvh; display: grid; place-items: center;
     padding: 20px;
+    perspective: 1100px;
   }}
   /* Thick Optical Liquid Obsidian Glass Capsule + 360° Conic Border Beam */
   .gate-card {{
@@ -263,27 +266,50 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
     padding: 28px 26px 22px;
     border-radius: 36px;
     background:
-      linear-gradient(155deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.04) 38%, rgba(8,12,22,.68) 100%);
+      linear-gradient(155deg, rgba(255,255,255,.135) 0%, rgba(255,255,255,.04) 38%, rgba(8,12,22,.68) 100%);
     backdrop-filter: blur(44px) saturate(195%) brightness(1.06);
     -webkit-backdrop-filter: blur(44px) saturate(195%) brightness(1.06);
     box-shadow:
-      inset 0 1.5px 0 rgba(255,255,255,.44),
+      inset 0 1.5px 0 rgba(255,255,255,.46),
       inset 0 -1px 0 rgba(120,195,255,.22),
       inset 1px 0 0 rgba(120,200,255,.14),
       inset -1px 0 0 rgba(255,186,116,.14),
       0 34px 90px -12px rgba(0,0,0,.85),
       0 0 42px -14px rgba(106,208,255,.22);
     text-align: center;
-    transition: transform .35s cubic-bezier(.16,1,.3,1), box-shadow .35s ease;
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+    transition:
+      opacity .78s cubic-bezier(.16,1,.3,1),
+      transform .86s cubic-bezier(.16,1,.3,1),
+      filter .72s cubic-bezier(.16,1,.3,1),
+      box-shadow .35s ease;
   }}
-  /* Diagonal crystal reflection sheen across upper half of thick glass */
+  /* Hyperspace Warp-In Opening State: pure cosmos first, then glass crystallizes out of deep space */
+  body.warp-boot .gate-card {{
+    opacity: 0;
+    transform: translate3d(0, 18px, -90px) scale(0.88);
+    filter: blur(14px);
+    pointer-events: none;
+    transition: none;
+  }}
+  body.warp-boot.warp-arrive .gate-card {{
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+    pointer-events: auto;
+    transition:
+      opacity .82s cubic-bezier(.16,1,.3,1),
+      transform .92s cubic-bezier(.16,1,.3,1),
+      filter .76s cubic-bezier(.16,1,.3,1);
+  }}
   .gate-card::after {{
     content: "";
     position: absolute; inset: 1px; border-radius: 35px;
     background: linear-gradient(125deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,.03) 34%, transparent 46%);
     pointer-events: none; z-index: 0;
   }}
-  /* 1.6px 360-degree Traveling Conic Border Beam (Ice-Cerulean -> Pearl -> Warm Amber) */
   .gate-card::before {{
     content: "";
     position: absolute; inset: 0; border-radius: inherit;
@@ -329,16 +355,16 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
     font-size: 10.5px; font-weight: 500; letter-spacing: .26em;
     color: rgba(206,224,244,.76); text-transform: uppercase;
   }}
-  /* Recessed Dark Optical Lens Well housing the live 3D Möbius ∞ Voice Aurora */
+  /* Recessed Dark Optical Lens Well housing the 360° Woven Aurora Halo Circle */
   .lens-well {{
     position: relative;
     width: 176px; height: 176px; margin: 4px auto 20px;
     border-radius: 50%;
     background:
-      radial-gradient(circle at 36% 24%, rgba(255,255,255,.10), transparent 46%),
-      radial-gradient(circle at 50% 54%, rgba(16,28,48,.75) 0%, rgba(3,5,11,.94) 76%);
+      radial-gradient(circle at 36% 22%, rgba(255,255,255,.09), transparent 44%),
+      radial-gradient(circle at 50% 52%, rgba(10,18,34,.72) 0%, rgba(2,4,9,.96) 76%);
     box-shadow:
-      inset 0 3px 12px rgba(0,0,0,.85),
+      inset 0 3px 14px rgba(0,0,0,.88),
       inset 0 1px 0 rgba(255,255,255,.16),
       0 1px 0 rgba(255,255,255,.14),
       0 12px 32px rgba(0,0,0,.55);
@@ -361,7 +387,6 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
   }}
   .sub.bad {{ color: #FFB8B8; }}
   .sub.ok {{ color: #A6F4D0; }}
-  /* Pure-White Crystal Microphone Action Button + Concentric Ripples */
   .mic-zone {{
     position: relative; height: 84px;
     display: grid; place-items: center;
@@ -408,7 +433,6 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
     background: rgba(255,98,98,.14); border: 1px solid rgba(255,118,118,.38);
     color: #FFC4C4; font-size: 12.5px; line-height: 1.45;
   }}
-  /* Understated Zero-Username Emergency Passphrase Drawer */
   details.key-drawer {{
     margin-top: 6px;
   }}
@@ -463,7 +487,7 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
         </div>
 
         <div class="lens-well" aria-hidden="true">
-          <canvas id="mobius"></canvas>
+          <canvas id="haloRing"></canvas>
         </div>
 
         <h1 id="gateTitle">{headline}</h1>
@@ -498,20 +522,63 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
   (() => {{
     const NEXT_URL = {json.dumps(_safe_next(next_url))};
     const ENROLLED = {enrolled_js};
+    const BOOT_ID = {json.dumps(SERVER_BOOT_ID)};
+    const FORCE_SKIP = {skip_boot_js};
+    const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    /* ---- 1. Deep-Cosmos Starfield + Nebula + Rare Shooting Micro-Meteor ---- */
+    /* ---- 0. Hyperspace Warp-In Opening Sequence (First Visit OR Server Restart!) ---- */
+    let needFullWarp = !FORCE_SKIP && !REDUCED;
+    try {{
+      const lastBoot = localStorage.getItem('atlas_gate_boot_id');
+      const seenTab = sessionStorage.getItem('atlas_gate_tab_seen') === '1';
+      if (lastBoot === BOOT_ID && seenTab) {{
+        needFullWarp = false;
+      }}
+      localStorage.setItem('atlas_gate_boot_id', BOOT_ID);
+      sessionStorage.setItem('atlas_gate_tab_seen', '1');
+    }} catch (_) {{}}
+
+    let warpProg = needFullWarp ? 0.0 : 1.0;   // 0 -> 1 over 1.85s
+    let shockProg = needFullWarp ? -0.35 : 1.0;
+    if (needFullWarp) {{
+      document.body.classList.add('warp-boot');
+      setTimeout(() => document.body.classList.add('warp-arrive'), 820);
+      setTimeout(() => document.body.classList.remove('warp-boot', 'warp-arrive'), 1880);
+      const skipWarp = () => {{
+        warpProg = Math.max(warpProg, 0.85);
+        document.body.classList.add('warp-arrive');
+        setTimeout(() => document.body.classList.remove('warp-boot', 'warp-arrive'), 260);
+      }};
+      window.addEventListener('pointerdown', skipWarp, {{ once: true, passive: true }});
+      window.addEventListener('keydown', skipWarp, {{ once: true, passive: true }});
+    }}
+
+    /* ---- 1. True 3D Forward-Flying Cosmic Starfield & Outward Radial Meteor Lines ---- */
     const sky = document.getElementById('cosmos');
     const sctx = sky.getContext('2d');
     const DPR = Math.min(window.devicePixelRatio || 1, 2);
     let W = 1, H = 1, ptrX = 0, ptrY = 0, smX = 0, smY = 0;
-    const stars = Array.from({{ length: 260 }}, () => ({{
-      x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8,
-      r: 0.45 + Math.pow(Math.random(), 2.6) * 1.45,
-      tw: Math.random() * 6.28, sp: 0.5 + Math.random() * 1.8,
-      hue: Math.random() < 0.25 ? '255,222,184' : (Math.random() < 0.65 ? '186,220,255' : '244,248,255')
-    }}));
-    let meteor = {{ active: true, x: 0.78, y: 0.16, vx: -0.22, vy: 0.13, t: 0.18 }};
-    let meteorWait = 6;
+
+    function spawnStar(initial = false) {{
+      /* Keep stars off dead-center axis (min radius 0.065) so trajectories fly radially outward around & past the viewer */
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 0.065 + Math.pow(Math.random(), 0.78) * 1.18;
+      const isMeteor = Math.random() < 0.085; /* 8.5% are fast outward-streaking meteor lines! */
+      const palette = isMeteor
+        ? (Math.random() < 0.35 ? [255, 224, 176] : [148, 222, 255])
+        : (Math.random() < 0.24 ? [255, 220, 178] : (Math.random() < 0.65 ? [176, 216, 255] : [244, 248, 255]));
+      return {{
+        x: Math.cos(ang) * rad,
+        y: Math.sin(ang) * rad,
+        z: initial ? (0.08 + Math.random() * 1.32) : (1.12 + Math.random() * 0.32),
+        sz: isMeteor ? (1.15 + Math.random() * 0.85) : (0.55 + Math.pow(Math.random(), 2.2) * 1.25),
+        sp: isMeteor ? (0.34 + Math.random() * 0.28) : (0.065 + Math.random() * 0.095),
+        isMeteor,
+        rgb: palette,
+        tw: Math.random() * 6.28,
+      }};
+    }}
+    const stars = Array.from({{ length: 320 }}, () => spawnStar(true));
 
     function resizeSky() {{
       W = window.innerWidth; H = window.innerHeight;
@@ -524,33 +591,48 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
       ptrY = (e.clientY / Math.max(1, H) - 0.5);
     }}, {{ passive: true }});
 
-    /* ---- 2. Live 3D Twisted Möbius ∞ Aurora Ribbon inside Optical Lens Well ---- */
-    const well = document.getElementById('mobius');
+    /* ---- 2. 360° Woven Silk Aurora Circle + Stardust Halo inside Optical Lens Well ---- */
+    const well = document.getElementById('haloRing');
     const wctx = well.getContext('2d');
     well.width = Math.round(176 * DPR); well.height = Math.round(176 * DPR);
     wctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     let voiceEnergy = 0, unlockFlash = 0;
 
-    function auroraRGB(t, alpha) {{
-      const p = ((t % 1) + 1) % 1;
-      let r, g, b;
-      if (p < 0.35) {{
-        const k = p / 0.35;
-        r = 70 + 170 * (1 - k); g = 165 + 45 * k; b = 255;
-      }} else if (p < 0.7) {{
-        const k = (p - 0.35) / 0.35;
-        r = 70 + 185 * k; g = 210 - 35 * k; b = 255 - 125 * k;
-      }} else {{
-        const k = (p - 0.7) / 0.3;
-        r = 255 - 15 * k; g = 175 + 35 * k; b = 130 + 125 * k;
-      }}
-      if (unlockFlash > 0.01) {{
-        r += (255 - r) * unlockFlash * 0.7;
-        g += (248 - g) * unlockFlash * 0.7;
-        b += (220 - b) * unlockFlash * 0.7;
-      }}
-      return `rgba(${{r|0}},${{g|0}},${{b|0}},${{alpha.toFixed(3)}})`;
+    /* Rich Aurora Palette matching main HUD halo.js (Coral-Orange -> Peach-Gold -> Rose-Orchid -> Sapphire -> Cerulean) */
+    const STOPS = [
+      [255, 112, 59],
+      [255, 181, 97],
+      [237, 133, 204],
+      [51, 117, 250],
+      [97, 194, 255],
+      [245, 122, 138],
+    ];
+    function haloStopRGB(hue, pearlMix, alpha) {{
+      const u = ((hue % 1) + 1) % 1 * 6;
+      const idx = Math.floor(u) % 6;
+      const f = u - Math.floor(u);
+      const s = f * f * (3 - 2 * f);
+      const a = STOPS[idx], b = STOPS[(idx + 1) % 6];
+      let r = a[0] + (b[0] - a[0]) * s;
+      let g = a[1] + (b[1] - a[1]) * s;
+      let bl = a[2] + (b[2] - a[2]) * s;
+      const pm = Math.min(0.85, pearlMix + unlockFlash * 0.65);
+      r += (255 - r) * pm;
+      g += (248 - g) * pm;
+      bl += (238 - bl) * pm;
+      return `rgba(${{r|0}},${{g|0}},${{bl|0}},${{alpha.toFixed(3)}})`;
     }}
+
+    /* Pre-seeded outer stardust halo particles diffusing around the circular silk ring */
+    const haloDust = Array.from({{ length: 210 }}, (_, i) => {{
+      const s = Math.pow(Math.random(), 1.35);
+      return {{
+        ang: (i / 210) * Math.PI * 2 + (Math.random() - 0.5) * 0.08,
+        s,
+        rOff: 47 + s * 28,
+        sd: Math.random(),
+      }};
+    }});
 
     let lastT = performance.now() * 0.001;
     function frame(nowMs) {{
@@ -559,9 +641,24 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
       lastT = t;
       smX += (ptrX - smX) * 0.05; smY += (ptrY - smY) * 0.05;
 
-      /* Render deep space + subtle JWST sapphire/amber nebula */
+      if (warpProg < 1) {{
+        warpProg = Math.min(1, warpProg + dt / 1.80);
+      }}
+      if (shockProg < 1) {{
+        shockProg = Math.min(1, shockProg + dt / 1.15);
+      }}
+      /* Warp speed curve: 15x hyperspace surge in Act I, smoothly decelerating to 1x steady 3D cruise */
+      const warpBell = warpProg < 1 ? Math.pow(1 - warpProg, 2.2) : 0;
+      const speedMul = REDUCED ? 0.2 : (1 + 14.5 * warpBell + voiceEnergy * 2.2);
+
+      /* A. Deep-Cosmos Backdrop + Nebula + 3D Outward-Flying Starlines & Meteor Streaks */
       sctx.fillStyle = '#010206';
       sctx.fillRect(0, 0, W, H);
+
+      const cx = W * 0.5 - smX * 36;
+      const cy = H * 0.5 - smY * 26;
+      const fov = Math.max(W, H) * 0.52;
+
       const g1 = sctx.createRadialGradient(W * (0.24 - smX * 0.04), H * (0.56 - smY * 0.04), 10, W * 0.24, H * 0.56, Math.max(W, H) * 0.48);
       g1.addColorStop(0, 'rgba(22,58,118,0.16)');
       g1.addColorStop(0.55, 'rgba(38,22,68,0.08)');
@@ -574,61 +671,138 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
       g2.addColorStop(1, 'rgba(1,2,6,0)');
       sctx.fillStyle = g2; sctx.fillRect(0, 0, W, H);
 
-      for (const s of stars) {{
-        const sx = ((s.x * W - t * 3.5 * s.z - smX * 28 * s.z) % W + W) % W;
-        const sy = ((s.y * H + t * 0.8 * s.z - smY * 20 * s.z) % H + H) % H;
-        const a = (0.22 + 0.58 * (0.5 + 0.5 * Math.sin(t * s.sp + s.tw))) * s.z;
-        sctx.fillStyle = `rgba(${{s.hue}},${{a.toFixed(3)}})`;
-        sctx.beginPath(); sctx.arc(sx, sy, s.r, 0, 6.283); sctx.fill();
-      }}
+      sctx.lineCap = 'round';
+      for (let i = 0; i < stars.length; i++) {{
+        const s = stars[i];
+        const stepZ = s.sp * speedMul * dt;
+        const prevZ = s.z + stepZ * (s.isMeteor ? 3.8 : (1.35 + warpBell * 3.4));
+        s.z -= stepZ;
 
-      /* Rare micro-meteor in upper deep sky */
-      if (meteor.active) {{
-        meteor.t += dt / 0.65;
-        if (meteor.t >= 1) {{
-          meteor.active = false; meteorWait = 9 + Math.random() * 14;
+        if (s.z <= 0.045) {{
+          stars[i] = spawnStar(false);
+          continue;
+        }}
+        const sx = cx + (s.x / s.z) * fov;
+        const sy = cy + (s.y / s.z) * fov;
+        if (sx < -80 || sx > W + 80 || sy < -80 || sy > H + 80) {{
+          stars[i] = spawnStar(false);
+          continue;
+        }}
+        const tx = cx + (s.x / prevZ) * fov;
+        const ty = cy + (s.y / prevZ) * fov;
+
+        const depthFade = Math.min(1, (1.42 - s.z) * 1.15);
+        const tw = 0.72 + 0.28 * Math.sin(t * 2.1 + s.tw);
+        /* Gently dim stars directly behind the glass card once arrived, keeping full brilliance around periphery */
+        const distCenter = Math.hypot(sx - W * 0.5, sy - H * 0.5);
+        const cardClear = warpProg > 0.55 ? (0.25 + 0.75 * Math.min(1, Math.max(0, (distCenter - 110) / 160))) : 1.0;
+        const alpha = (s.isMeteor ? 0.78 : 0.56) * depthFade * tw * cardClear;
+        if (alpha <= 0.015) continue;
+
+        const segLen = Math.hypot(sx - tx, sy - ty);
+        const [r, g, b] = s.rgb;
+        if (segLen > 1.3 || s.isMeteor || warpBell > 0.05) {{
+          /* Outward perspective meteor/star streak ("往屏幕外走的流星线") */
+          const grad = sctx.createLinearGradient(tx, ty, sx, sy);
+          grad.addColorStop(0, `rgba(${{r}},${{g}},${{b}},0)`);
+          grad.addColorStop(1, `rgba(${{r}},${{g}},${{b}},${{alpha.toFixed(3)}})`);
+          sctx.strokeStyle = grad;
+          sctx.lineWidth = Math.min(2.6, s.sz * (0.75 + 0.55 / Math.max(0.18, s.z)) * 0.55);
+          sctx.beginPath();
+          sctx.moveTo(tx, ty);
+          sctx.lineTo(sx, sy);
+          sctx.stroke();
+          /* Bright leading head dot ("流星点") */
+          sctx.fillStyle = `rgba(255,252,246,${{Math.min(0.95, alpha * 1.18).toFixed(3)}})`;
+          sctx.beginPath();
+          sctx.arc(sx, sy, Math.min(2.1, s.sz * 0.68), 0, 6.283);
+          sctx.fill();
         }} else {{
-          const hx = (meteor.x + meteor.vx * meteor.t) * W;
-          const hy = (meteor.y + meteor.vy * meteor.t) * H;
-          const tx = hx - meteor.vx * W * 0.36;
-          const ty = hy - meteor.vy * H * 0.36;
-          const env = Math.sin(meteor.t * Math.PI) * 0.85;
-          const mg = sctx.createLinearGradient(tx, ty, hx, hy);
-          mg.addColorStop(0, 'rgba(110,195,255,0)');
-          mg.addColorStop(0.7, `rgba(145,215,255,${{(env * 0.45).toFixed(3)}})`);
-          mg.addColorStop(1, `rgba(255,250,240,${{env.toFixed(3)}})`);
-          sctx.strokeStyle = mg; sctx.lineWidth = 1.3;
-          sctx.beginPath(); sctx.moveTo(tx, ty); sctx.lineTo(hx, hy); sctx.stroke();
-        }}
-      }} else {{
-        meteorWait -= dt;
-        if (meteorWait <= 0) {{
-          meteor = {{ active: true, x: 0.62 + Math.random() * 0.28, y: 0.08 + Math.random() * 0.22, vx: -0.20, vy: 0.12, t: 0 }};
+          sctx.fillStyle = `rgba(${{r}},${{g}},${{b}},${{alpha.toFixed(3)}})`;
+          sctx.beginPath();
+          sctx.arc(sx, sy, s.sz * (0.6 + 0.4 * depthFade), 0, 6.283);
+          sctx.fill();
         }}
       }}
 
-      /* Render 3D Twisted Möbius ∞ Aurora inside Optical Lens Well */
+      /* B. Warp-Boot Singularity Star & Radial Shockwave Ring in Act I */
+      if (warpBell > 0.01 || (shockProg > 0 && shockProg < 1)) {{
+        sctx.save();
+        sctx.globalCompositeOperation = 'lighter';
+        if (warpBell > 0.02) {{
+          const sr = 90 * warpBell;
+          const sg = sctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, Math.max(8, sr));
+          sg.addColorStop(0, `rgba(255,252,244,${{(0.85 * warpBell).toFixed(3)}})`);
+          sg.addColorStop(0.3, `rgba(135,212,255,${{(0.38 * warpBell).toFixed(3)}})`);
+          sg.addColorStop(1, 'rgba(106,208,255,0)');
+          sctx.fillStyle = sg;
+          sctx.beginPath(); sctx.arc(W * 0.5, H * 0.5, sr, 0, 6.283); sctx.fill();
+        }}
+        if (shockProg > 0 && shockProg < 1) {{
+          const ease = 1 - Math.pow(1 - shockProg, 2.3);
+          const rr = 18 + Math.max(W, H) * 0.56 * ease;
+          const fade = Math.pow(1 - shockProg, 1.75) * 0.45;
+          sctx.strokeStyle = `rgba(148,218,255,${{fade.toFixed(3)}})`;
+          sctx.lineWidth = 2.2 + 8 * ease;
+          sctx.beginPath(); sctx.arc(W * 0.5, H * 0.5, rr, 0, 6.283); sctx.stroke();
+        }}
+        sctx.restore();
+      }}
+
+      /* C. Render 360° Woven Silk Aurora Circle + Stardust Halo inside Optical Lens Well */
       wctx.clearRect(0, 0, 176, 176);
       wctx.globalCompositeOperation = 'lighter';
-      const cx = 88, cy = 88;
-      const amp = 1 + voiceEnergy * 0.26;
-      const strands = 7, segs = 136;
-      for (let s = 0; s < strands; s++) {{
-        const v = (s / (strands - 1)) - 0.5;
-        for (let i = 0; i < segs; i++) {{
-          const a = (i / segs) * Math.PI * 2 + t * (0.65 + voiceEnergy * 1.4);
-          const ct = Math.cos(a), st = Math.sin(a);
-          const twist = (Math.PI * 0.5) * (1 - ct);
-          const den = 1 + 0.20 * st * st;
-          const wave = voiceEnergy * 4.5 * Math.sin(a * 8 - t * 14 + s);
-          const bw = (9.5 + 3.2 * Math.sin(a * 2 - t * 2)) * v;
-          const x = (54 * amp * ct) / den + (-st * 0.35) * bw;
-          const y = (33 * amp * st * Math.cos(twist)) + Math.cos(twist) * bw + wave * 0.45;
-          const z = 22 * st * Math.sin(twist);
-          const depth = 0.42 + 0.58 * ((z + 22) / 44);
-          const sz = (1.05 + 0.65 * depth + voiceEnergy * 0.5);
-          wctx.fillStyle = auroraRGB(i / segs + s * 0.04 - t * 0.08, (0.16 + 0.24 * depth) * (0.9 + voiceEnergy * 0.5));
-          wctx.beginPath(); wctx.arc(cx + x, cy + y, sz, 0, 6.283); wctx.fill();
+      const lx = 88, ly = 88;
+      const ringUnfurl = warpProg < 1 ? Math.min(1, Math.max(0.15, (warpProg - 0.32) / 0.58)) : 1;
+      const unfurlEase = 1 - Math.pow(1 - ringUnfurl, 3);
+      const scaleR = (0.25 + 0.75 * unfurlEase) * (1 + voiceEnergy * 0.08);
+      const phase = t * (0.42 + voiceEnergy * 1.35);
+
+      /* 1) Outer diffusing dot-matrix stardust cloud */
+      for (let i = 0; i < haloDust.length; i++) {{
+        const d = haloDust[i];
+        const a = d.ang + phase * 0.22;
+        const rip = voiceEnergy * 5.5 * Math.sin(a * 6 - t * 14 + d.sd * 6);
+        const r = (d.rOff + 2.2 * Math.sin(a * 2 - phase) + rip) * scaleR;
+        const px = lx + Math.cos(a) * r;
+        const py = ly + Math.sin(a) * r;
+        const falloff = Math.pow(1 - d.s, 1.55);
+        const shimmer = 0.68 + 0.32 * Math.sin(t * (1.8 + d.sd * 2.6) + d.sd * 30);
+        const hue = (a - 2.45) / (Math.PI * 2) + d.s * 0.06 - phase * 0.03;
+        wctx.fillStyle = haloStopRGB(hue, 0.12, (0.08 + 0.28 * falloff) * shimmer * unfurlEase);
+        wctx.beginPath();
+        wctx.arc(px, py, 0.75 + 0.65 * falloff, 0, 6.283);
+        wctx.fill();
+      }}
+
+      /* 2) Inner woven multi-strand circular aurora silk ribbon (seamless 360° circle!) */
+      const nRings = 9, nAng = 156;
+      for (let ir = 0; ir < nRings; ir++) {{
+        const u = ir / (nRings - 1); /* 0 = crisp inner rim, 1 = soft outer silk edge */
+        for (let ia = 0; ia < nAng; ia++) {{
+          const a = (ia / nAng) * Math.PI * 2 + phase * 0.28;
+          const leftSwell = 0.5 + 0.5 * Math.cos(a - 2.55);
+          const audioRip = voiceEnergy * (3.6 * Math.sin(8 * a - t * 15) + 2.2 * Math.cos(13 * a + t * 19));
+          const rIn = 38.5 - 1.4 * leftSwell + 0.8 * Math.sin(2 * a - phase * 1.1) + audioRip;
+          const rOut = 53.5 + 1.5 * leftSwell + 0.7 * Math.cos(2 * a + phase * 0.8) + voiceEnergy * 3.5;
+          const sp1 = Math.sin(u * Math.PI + 2 * a - phase * 1.25);
+          const sp2 = Math.cos(u * 4.712 - 3 * a + phase * 0.9 + (ir % 3) * 0.7);
+          const uWarp = Math.max(0, Math.min(1, u + 0.13 * sp1 * Math.sin(u * Math.PI)));
+          const r = (rIn + (rOut - rIn) * uWarp) * scaleR;
+          const px = lx + Math.cos(a) * r;
+          const py = ly + Math.sin(a) * r;
+
+          const ridge = Math.pow(Math.max(0, 1 - Math.abs(sp1)), 3.0);
+          const innerRim = Math.pow(1 - u, 4.0);
+          const pearl = Math.min(0.62, innerRim * 0.52 + ridge * 0.22);
+          const alpha = (0.095 + 0.19 * ridge + 0.11 * Math.max(0, sp2) + 0.22 * innerRim)
+                        * (1 - 0.45 * Math.pow(u, 2.2))
+                        * (0.92 + 0.38 * voiceEnergy) * unfurlEase;
+          const hue = (a - 2.45) / (Math.PI * 2) + (ir % 3) * 0.04 + u * 0.07 - phase * 0.03;
+          wctx.fillStyle = haloStopRGB(hue, pearl, alpha);
+          wctx.beginPath();
+          wctx.arc(px, py, 1.05 + 0.45 * innerRim + voiceEnergy * 0.35, 0, 6.283);
+          wctx.fill();
         }}
       }}
       wctx.globalCompositeOperation = 'source-over';
@@ -944,6 +1118,11 @@ def create_app() -> FastAPI:
             samesite="lax",
         )
         return resp
+
+    @app.get("/api/atlas/jev/status")
+    async def jev_status() -> Response:
+        st = await hud_bridge.jev_router.probe_status()
+        return JSONResponse({"ok": True, **st})
 
     @app.get("/api/atlas/auth/status")
     def auth_status(request: Request) -> Response:
