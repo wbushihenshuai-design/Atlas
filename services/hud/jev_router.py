@@ -130,8 +130,8 @@ class AgentJevRouter:
                 "type": "choice",
                 "question": "What is the user doing while the assistant is speaking?",
                 "options": {
-                    "interrupt": "Asking a new question, changing topic, or giving a command.",
-                    "backchannel": "Brief listening acknowledgment like uh-huh, ok, I see, 嗯嗯, 好的明白.",
+                    "interrupt": "Asking a new question or giving a new command.",
+                    "backchannel": "Brief listening acknowledgment like uh-huh, ok, I see.",
                 },
             }
         ]
@@ -143,7 +143,7 @@ class AgentJevRouter:
             dist = ans.get("distribution") or {}
             p_int = float(dist.get("interrupt", 0.5))
             p_back = float(dist.get("backchannel", 1.0 - p_int))
-            should_int = not (p_back >= 0.62)
+            should_int = not (p_back >= 0.68)
             return BargeRefereeDecision(should_int, round(p_int, 4), wall_ms, True)
         except Exception:
             self._offline_until = time.monotonic() + 15.0
@@ -213,7 +213,7 @@ class AgentJevRouter:
         """Prune tool schemas according to System-1 route to save tokens and sharpen accuracy."""
         if not decision.used_jev or decision.gear == "fallback":
             return all_tools
-        if decision.gear == "casual_chat" and decision.probability >= 0.48 and decision.margin >= 0.12:
+        if decision.gear == "casual_chat" and decision.probability >= 0.44 and decision.margin >= 0.12:
             return []
         if decision.gear == "web_search" and decision.probability >= 0.50:
             filtered = [
