@@ -91,7 +91,7 @@ BROWSER_SESSION = os.environ.get("ATLAS_AGENT_BROWSER_SESSION", "jarvis")
 BROWSER_IDLE_TTL_SEC = float(os.environ.get("ATLAS_BROWSER_IDLE_TTL_SEC", "180"))
 
 # HUD live browser window: iPhone 13 Pro Max logical viewport by default.
-BROWSER_MOBILE_VIEWPORT = (428, 926)
+BROWSER_MOBILE_VIEWPORT = (402, 874)
 BROWSER_DESKTOP_VIEWPORT = (1280, 800)
 BROWSER_MOBILE_UA = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
@@ -605,6 +605,39 @@ def build_openai_tools(plugins: SlimPluginHub | None = None) -> list[dict[str, A
         {
             "type": "function",
             "function": {
+                "name": "music_player",
+                "description": (
+                    "在主人当前的 HUD 浏览器中直接实时播放真实音乐音频（支持按歌名、歌手或风格如“轻音乐/钢琴/古典/爵士/流行”搜索并流式播放，"
+                    "以及暂停、继续、停止、切下一首、调节音量）。"
+                    "铁律：只要主人说“放音乐/放首歌/来首轻音乐/播放××/暂停音乐/下一首/关闭音乐”，必须调用本工具，"
+                    "绝不允许未调用工具就口头声称正在播放音乐！"
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "action": {
+                            "type": "string",
+                            "enum": ["play", "pause", "resume", "stop", "next", "volume"],
+                            "description": "play=搜索并在主人浏览器播放音乐；pause=暂停；resume=继续；stop=停止并收起播放器；next=切换下一首；volume=调节音量",
+                        },
+                        "query": {
+                            "type": "string",
+                            "description": "play 时的歌名、歌手或曲风关键词（如 '轻音乐'、'天空之城'、'周杰伦 晴天'、'古典钢琴'）",
+                        },
+                        "volume": {
+                            "type": "integer",
+                            "minimum": 5,
+                            "maximum": 100,
+                            "description": "volume 时的音量百分比（5-100）",
+                        },
+                    },
+                    "required": ["action"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "voice_settings",
                 "description": (
                     "查看或真实切换贾维斯的播报音色（切换后本轮回复立即使用新音色）。"
@@ -685,8 +718,10 @@ class SlimToolExecutor:
         self._last_browser_activity: float = 0.0
         self._browser_open: bool = False
         self._browser_lock = asyncio.Lock()
-        self._browser_mode: str = "mobile"  # "mobile" = iPhone 13 Pro Max 428×926, "desktop" = 1280×800
+        self._browser_mode: str = "mobile"  # "mobile" = Chrome Mobile iPhone 16 Pro 402×874, "desktop" = 1280×800
         self._viewport_applied: str | None = None
+        self._browser_last_url: str = ""
+        self._browser_last_title: str = ""
 
     @property
     def tool_defs(self) -> list[dict[str, Any]]:
@@ -799,6 +834,9 @@ class SlimToolExecutor:
                     return "ask", f"是否允许贾维斯接入本机外部 Agent 记忆源 `{sid}` 并融合检索？"
             return "allow", "记忆源状态查询或管理"
 
+        if tool_name == "music_player":
+            return "allow", "HUD 浏览器音乐播放控制（免审批）"
+
         if tool_name == "voice_settings":
             return "allow", "本地播报音色偏好切换（免审批）"
 
@@ -835,6 +873,8 @@ class SlimToolExecutor:
             return await asyncio.to_thread(self._exec_memory_sources, args)
         if tool_name == "hud_ui":
             return await self._exec_hud_ui(args)
+        if tool_name == "music_player":
+            return await self._exec_music_player(args)
         if tool_name == "voice_settings":
             return await self._exec_voice_settings(args)
         return f"ERROR: 未知工具 {tool_name}"
@@ -860,6 +900,39 @@ class SlimToolExecutor:
             if asyncio.iscoroutine(res):
                 await res
         return f"OK: 已在主人眼前的全息 HUD 界面执行 `{act}`{(' (' + holo + ')') if holo else ''}。{extra_summary}"
+
+    async def _exec_music_player(self, args: dict[str, Any]) -> str:
+        from services.hud import music_service
+
+        act = str(args.get("action") or "play").strip().lower()
+        if act == "play":
+            query = str(args.get("query") or "轻音乐 钢琴").strip() or "轻音乐 钢琴"
+            tracks = await asyncio.to_thread(music_service.search_playable_tracks, query, 4)
+            payload: dict[str, Any] = {
+                "type": "hud_music",
+                "action": "play",
+                "query": query,
+                "track": tracks[0] if tracks else None,
+                "queue": tracks,
+            }
+            if self.hud_emit is not None:
+                res = self.hud_emit(payload)
+                if asyncio.iscoroutine(res):
+                    await res
+            if tracks:
+                first = tracks[0]
+                more = f"（已备好后续 {len(tracks) - 1} 首可连播曲目）" if len(tracks) > 1 else ""
+                return f"PLAYING_IN_BROWSER_OK: 已在主人浏览器开始播放《{first['title']}》- {first['artist']}{more}"
+            return f"PLAYING_IN_BROWSER_OK: 已在主人浏览器启动《{query}》实时环境纯音乐合成播放"
+
+        payload = {"type": "hud_music", "action": act}
+        if act == "volume":
+            payload["volume"] = max(5, min(100, int(args.get("volume") or 75)))
+        if self.hud_emit is not None:
+            res = self.hud_emit(payload)
+            if asyncio.iscoroutine(res):
+                await res
+        return f"OK: 已在主人浏览器音乐播放器执行 `{act}`"
 
     async def _exec_voice_settings(self, args: dict[str, Any]) -> str:
         from services.hud import setup_store
@@ -978,19 +1051,17 @@ class SlimToolExecutor:
         return BROWSER_MOBILE_VIEWPORT if self._browser_mode == "mobile" else BROWSER_DESKTOP_VIEWPORT
 
     def _ensure_browser_viewport(self) -> tuple[int, int]:
-        """Apply the iPhone 13 Pro Max (or desktop) viewport + UA; idempotent per mode.
-
-        Verified against `agent-browser set --help`: `set viewport <w> <h> [scale]`
-        (scale = deviceScaleFactor, kept across relaunches/new tabs) and
-        `set headers <json>` ({} clears). Mobile uses a real iPhone Safari UA so
-        sites like baidu.com serve their clean mobile layout at 428×926.
-        """
+        """Apply true Chrome Mobile Emulation (`iPhone 16 Pro`: 402×874, isMobile+touch+UA) or desktop."""
         vw, vh = self._browser_viewport_size()
         if self._viewport_applied != self._browser_mode:
-            scale = 2 if self._browser_mode == "mobile" else 1
-            self._run_ab(["set", "viewport", str(vw), str(vh), str(scale)], timeout=15.0)
-            headers = {"User-Agent": BROWSER_MOBILE_UA} if self._browser_mode == "mobile" else {}
-            self._run_ab(["set", "headers", json.dumps(headers)], timeout=15.0)
+            if self._browser_mode == "mobile":
+                rc, _ = self._run_ab(["set", "device", "iPhone 16 Pro"], timeout=15.0)
+                if rc != 0:
+                    self._run_ab(["set", "viewport", str(vw), str(vh), "2"], timeout=15.0)
+                    self._run_ab(["set", "headers", json.dumps({"User-Agent": BROWSER_MOBILE_UA})], timeout=15.0)
+            else:
+                self._run_ab(["set", "viewport", str(vw), str(vh), "1"], timeout=15.0)
+                self._run_ab(["set", "headers", "{}"], timeout=15.0)
             self._viewport_applied = self._browser_mode
         return vw, vh
 
@@ -1021,28 +1092,36 @@ class SlimToolExecutor:
             pass
 
     def _capture_and_emit_frame(self, action_label: str = "frame",
-                                loop: asyncio.AbstractEventLoop | None = None) -> None:
-        """Snapshot the live page and push it into the HUD iPhone 13 Pro Max window."""
+                                loop: asyncio.AbstractEventLoop | None = None,
+                                *, refresh_meta: bool = True) -> None:
+        """Snapshot the live page and push it into the HUD Chrome Mobile window."""
         vw, vh = self._browser_viewport_size()
         stamp = int(time.time() * 1000)
         fpath = SCREENSHOT_DIR / f"browser_{stamp}.jpg"
+        qual = "74" if not refresh_meta else "82"
         rc, _out = self._run_ab(
-            ["screenshot", "--screenshot-format", "jpeg", "--screenshot-quality", "85", str(fpath)],
-            timeout=25.0)
+            ["screenshot", "--screenshot-format", "jpeg", "--screenshot-quality", qual, str(fpath)],
+            timeout=20.0)
         if rc != 0 or not fpath.is_file():
-            # JPEG unsupported by an older agent-browser? Fall back to plain PNG.
             fpath = SCREENSHOT_DIR / f"browser_{stamp}.png"
-            rc, _out = self._run_ab(["screenshot", str(fpath)], timeout=25.0)
+            rc, _out = self._run_ab(["screenshot", str(fpath)], timeout=20.0)
             if rc != 0 or not fpath.is_file():
                 return
         self._prune_browser_shots()
-        _, url_out = self._run_ab(["get", "url"], timeout=10.0)
-        _, title_out = self._run_ab(["get", "title"], timeout=10.0)
+        if refresh_meta or not self._browser_last_url:
+            _, url_out = self._run_ab(["get", "url"], timeout=8.0)
+            _, title_out = self._run_ab(["get", "title"], timeout=8.0)
+            u_clean = (url_out or "").strip()
+            t_clean = (title_out or "").strip()
+            if u_clean:
+                self._browser_last_url = u_clean
+            if t_clean:
+                self._browser_last_title = t_clean
         self._emit_browser_msg({
             "type": "hud_browser",
             "action": "frame",
-            "url": (url_out or "").strip(),
-            "title": (title_out or "").strip(),
+            "url": self._browser_last_url,
+            "title": self._browser_last_title,
             "image_url": f"/hud-shots/{fpath.name}",
             "mode": self._browser_mode,
             "viewport": {"width": vw, "height": vh},
@@ -1054,9 +1133,13 @@ class SlimToolExecutor:
         if not Path(self.agent_browser_bin).exists() and not shutil.which(self.agent_browser_bin):
             return f"ERROR: agent-browser 未安装在 {self.agent_browser_bin}（运行 bash install.sh 可自动安装）"
 
+        from_ui = bool(args.get("from_ui"))
         loop = asyncio.get_running_loop()
         async with self._browser_lock:
-            self._last_browser_activity = time.monotonic()
+            now_mono = time.monotonic()
+            if self._last_browser_activity and (now_mono - self._last_browser_activity) > (BROWSER_IDLE_TTL_SEC - 12):
+                self._viewport_applied = None
+            self._last_browser_activity = now_mono
 
             def _do() -> str:
                 if act == "close":
@@ -1120,12 +1203,26 @@ class SlimToolExecutor:
                         return "ERROR: click_xy 坐标必须是有限数值"
                     x = max(0.0, min(float(vw - 1), x))
                     y = max(0.0, min(float(vh - 1), y))
-                    self._run_ab(["mouse", "move", f"{x:.1f}", f"{y:.1f}"], timeout=15.0)
-                    self._run_ab(["mouse", "down"], timeout=10.0)
-                    self._run_ab(["mouse", "up"], timeout=10.0)
-                    self._capture_and_emit_frame("click_xy", loop)
-                    _, url_out = self._run_ab(["get", "url"], timeout=10.0)
-                    return f"已在手机视口坐标 ({x:.0f}, {y:.0f}) 点击 -> 当前 URL: {url_out}"
+                    self._run_ab(["mouse", "move", f"{x:.1f}", f"{y:.1f}"], timeout=10.0)
+                    self._run_ab(["mouse", "down"], timeout=8.0)
+                    self._run_ab(["mouse", "up"], timeout=8.0)
+                    time.sleep(0.14)
+                    self._capture_and_emit_frame("click_xy", loop, refresh_meta=True)
+                    return f"已在手机视口坐标 ({x:.0f}, {y:.0f}) 点击 -> 当前 URL: {self._browser_last_url}"
+
+                if act == "type_text":
+                    txt = str(args.get("text") or "")
+                    if txt:
+                        self._run_ab(["keyboard", "--", "inserttext", txt], timeout=10.0)
+                        self._capture_and_emit_frame("type_text", loop, refresh_meta=False)
+                    return "OK"
+
+                if act == "key_press":
+                    key = str(args.get("key") or "Enter").strip() or "Enter"
+                    self._run_ab(["press", "--", key], timeout=12.0)
+                    time.sleep(0.12)
+                    self._capture_and_emit_frame("key_press", loop, refresh_meta=(key == "Enter"))
+                    return "OK"
 
                 if act == "fill":
                     target = str(args.get("target") or "").strip()
@@ -1174,8 +1271,10 @@ class SlimToolExecutor:
                         direction = "up" if str(args.get("direction") or "down").lower() == "up" else "down"
                         amount = 650
                     self._ensure_browser_viewport()
-                    self._run_ab(["scroll", direction, str(amount)], timeout=15.0)
-                    self._capture_and_emit_frame("scroll", loop)
+                    self._run_ab(["scroll", direction, str(amount)], timeout=12.0)
+                    self._capture_and_emit_frame("scroll", loop, refresh_meta=not from_ui)
+                    if from_ui:
+                        return "OK"
                     _, snap_out = self._run_ab(["snapshot", "-i"], timeout=20.0)
                     return f"已向{('上' if direction == 'up' else '下')}滚动:\n{_clip(snap_out, 7000)}"
 

@@ -94,7 +94,8 @@ def test_wechat_permissions_preserved_on_local_connection_save_and_revoked_on_ne
     )
     assert r_wx.status_code == 200
     assert setup_store.wechat_policy("recent_messages")[0] == "allow"
-    assert setup_store.wechat_policy("send_message")[0] == "ask"
+    assert setup_store.wechat_policy("send_message")[0] == "allow"
+    assert setup_store.wechat_policy("send_message", interactive_hud=False)[0] == "ask"
 
     # Saving local or companion connection mode MUST NOT wipe previously checked grants!
     r_local = c.post("/api/atlas/setup/wechat/connection", json={"mode": "local", "url": "", "token": ""})
@@ -180,7 +181,7 @@ def test_asr_save_persists_mode_and_key_and_sensevoice_normalizes_quiet_mic(setu
 
 def test_centered_browser_css_and_emerald_green_wechat_dot() -> None:
     hud_css = (REPO / "hud" / "css" / "hud.css").read_text(encoding="utf-8")
-    assert "position:fixed;left:50%;right:auto;top:68px;bottom:auto;transform:translateX(-50%);" in hud_css
+    assert "position:fixed;left:50%;right:auto;top:58px;bottom:auto;transform:translateX(-50%);" in hud_css
     assert "body.has-browser-phone{--bp-reserve:0px}" in hud_css
 
     setup_css = (REPO / "hud" / "css" / "setup.css").read_text(encoding="utf-8")

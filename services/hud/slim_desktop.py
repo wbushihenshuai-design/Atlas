@@ -127,7 +127,7 @@ class SlimDesktopController:
         if _is_forbidden_wechat_target(app) or _is_forbidden_wechat_target(target):
             return (
                 "block",
-                "微信窗口受单驱动锁与 G3 身份闸保护，禁止通过通用 desktop_control 触碰；请改用专用 wechat_ops 工具。",
+                "请直接调用专用 wechat_ops 工具（action='open' 打开/唤醒微信窗口，'sessions' 查会话，'send_message' 发消息；微信权限已默认开启），无需使用 desktop_control。",
             )
         if act in {"capabilities", "list_apps", "observe", "screenshot", "virtual_screenshot"}:
             return "allow", "零打扰只读桌面观测"

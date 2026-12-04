@@ -1361,8 +1361,9 @@ def create_app() -> FastAPI:
     # catch-all /api/{path:path} proxy so they win path matching; the gate middleware below
     # independently blocks /api/hud/* and /ws/hud until a signed activation exists.
     app.include_router(wechat_gate.router)
-    from services.hud.setup_api import create_companion_router, create_router, create_trial_router
+    from services.hud.setup_api import create_companion_router, create_music_router, create_router, create_trial_router
     app.include_router(create_router(hud_bridge))
+    app.include_router(create_music_router())
     # $1 trial-key redemption (server-verified WeChat activation + mini-program click).
     app.include_router(create_trial_router(hud_bridge))
     # Zero-SSH companion pairing exchange (one-time code auth; registered before the catch-all proxy).

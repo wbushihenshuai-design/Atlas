@@ -8,11 +8,11 @@
    all gestures round-trip through `browser_interact` (WS or SSE). */
 const BP = {
   el: null, pill: null, open: false, minimized: false,
-  mode: 'mobile', viewport: { width: 428, height: 926 },
+  mode: 'mobile', viewport: { width: 402, height: 874 },
   url: '', title: '', loading: false, hasFrame: false,
   drag: null, lastWheel: 0, rippleTimer: 0,
 };
-const BP_VIEWPORTS = { mobile: { width: 428, height: 926 }, desktop: { width: 1280, height: 800 } };
+const BP_VIEWPORTS = { mobile: { width: 402, height: 874 }, desktop: { width: 1280, height: 800 } };
 
 const BP_ICONS = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -123,17 +123,36 @@ function bpBuild() {
   bar.addEventListener('pointerup', dragEnd);
   bar.addEventListener('pointercancel', dragEnd);
 
-  /* --- live viewport: tap = exact viewport click, wheel = scroll --- */
+  /* --- live Chrome Mobile viewport: tap, swipe-to-scroll, coalesced wheel, and direct keyboard input --- */
   const view = el.querySelector('.bp-view');
-  view.addEventListener('click', e => {
+  view.tabIndex = 0;
+  let swipe = null, wheelAcc = 0, wheelTimer = 0;
+
+  view.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !BP.hasFrame) return;
+    view.focus({ preventScroll: true });
+    swipe = { startX: e.clientX, startY: e.clientY, moved: false, id: e.pointerId };
+    view.setPointerCapture(e.pointerId);
+  });
+  view.addEventListener('pointermove', e => {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    if (Math.hypot(e.clientX - swipe.startX, e.clientY - swipe.startY) > 10) swipe.moved = true;
+  });
+  view.addEventListener('pointerup', e => {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const dy = swipe.startY - e.clientY;
+    const wasSwipe = swipe.moved && Math.abs(dy) > 18;
+    swipe = null;
     if (!BP.hasFrame) return;
+    if (wasSwipe) {
+      const scaleY = BP.viewport.height / Math.max(1, view.clientHeight);
+      window.liveSend && liveSend({ type: 'browser_interact', action: 'scroll', delta_y: Math.round(dy * scaleY * 1.15) });
+      return;
+    }
     const r = view.getBoundingClientRect();
     const vw = BP.viewport.width, vh = BP.viewport.height;
-    /* object-fit:cover + object-position:top center -> exact inverse mapping */
-    const scale = Math.max(r.width / vw, r.height / vh);
-    const offX = (r.width - vw * scale) / 2;
-    const x = (e.clientX - r.left - offX) / scale;
-    const y = (e.clientY - r.top) / scale;
+    const x = ((e.clientX - r.left) / Math.max(1, r.width)) * vw;
+    const y = ((e.clientY - r.top) / Math.max(1, r.height)) * vh;
     if (x < 0 || y < 0 || x > vw || y > vh) return;
     const rip = el.querySelector('.bp-ripple');
     rip.style.left = (e.clientX - r.left) + 'px';
@@ -143,15 +162,35 @@ function bpBuild() {
     BP.rippleTimer = setTimeout(() => rip.classList.remove('on'), 520);
     window.liveSend && liveSend({ type: 'browser_interact', action: 'click_xy', x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
   });
+  view.addEventListener('pointercancel', () => { swipe = null; });
+
   view.addEventListener('wheel', e => {
     e.preventDefault();
     if (!BP.hasFrame) return;
-    const now = Date.now();
-    if (now - BP.lastWheel < 280) return;
-    BP.lastWheel = now;
-    const dy = Math.max(-600, Math.min(600, e.deltaY));
-    window.liveSend && liveSend({ type: 'browser_interact', action: 'scroll', delta_y: dy });
+    wheelAcc += e.deltaY;
+    if (wheelTimer) return;
+    wheelTimer = setTimeout(() => {
+      const dy = Math.max(-900, Math.min(900, Math.round(wheelAcc)));
+      wheelAcc = 0;
+      wheelTimer = 0;
+      if (Math.abs(dy) >= 8) {
+        window.liveSend && liveSend({ type: 'browser_interact', action: 'scroll', delta_y: dy });
+      }
+    }, 110);
   }, { passive: false });
+
+  view.addEventListener('keydown', e => {
+    if (!BP.hasFrame || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape') return;
+    e.stopPropagation();
+    if (e.key.length === 1) {
+      e.preventDefault();
+      window.liveSend && liveSend({ type: 'browser_interact', action: 'type_text', text: e.key });
+    } else if (['Enter', 'Backspace', 'Tab', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault();
+      window.liveSend && liveSend({ type: 'browser_interact', action: 'key_press', key: e.key });
+    }
+  });
 
   /* --- pill controls --- */
   pill.querySelector('.bp-pill-expand').addEventListener('click', bpExpand);
@@ -173,7 +212,7 @@ function bpSetMode(mode) {
   const mb = BP.el.querySelector('.bp-mode');
   if (mb) {
     mb.innerHTML = BP.mode === 'mobile' ? BP_ICONS.desktop : BP_ICONS.phone;
-    mb.title = BP.mode === 'mobile' ? '展开为桌面视口 1280×800' : '收回移动视口 428×926';
+    mb.title = BP.mode === 'mobile' ? '展开为桌面视口 1280×800' : '切回 Chrome 手机模式 402×874';
     mb.setAttribute('aria-pressed', String(BP.mode === 'desktop'));
   }
   bpSyncBody();

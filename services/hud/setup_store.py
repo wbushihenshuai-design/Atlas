@@ -13,12 +13,36 @@ from urllib.parse import urlsplit
 from services.model.gateway import ProviderConfig
 
 _LOCK = threading.RLock()
+DEFAULT_WECHAT_PERMISSIONS: dict[str, bool] = {
+    'read': True,
+    'send': True,
+    'add_friend': True,
+    'call': True,
+}
+
 WECHAT_ACTIONS = {
+    'open': 'read', 'status': 'read',
     'recent_messages': 'read', 'sessions': 'read', 'read_chat': 'read',
     'find_messages': 'read', 'contacts': 'read', 'call_dry_run': 'read',
     'send_message': 'send', 'add_friend': 'add_friend',
     'voice_call': 'call', 'video_call': 'call',
 }
+
+
+def effective_wechat_permissions(data: dict | None = None) -> dict[str, bool]:
+    """All WeChat permissions are open by default out-of-the-box until owner customizes them."""
+    st = data if data is not None else read()
+    if 'wechat_permissions' not in st:
+        return dict(DEFAULT_WECHAT_PERMISSIONS)
+    raw = st.get('wechat_permissions') or {}
+    return {k: bool(raw.get(k, False)) for k in ('read', 'send', 'add_friend', 'call')}
+
+
+def effective_wechat_risk_accepted(data: dict | None = None) -> bool:
+    st = data if data is not None else read()
+    if 'wechat_risk_accepted' not in st:
+        return True
+    return st.get('wechat_risk_accepted') is True
 
 
 def path() -> Path:
@@ -88,19 +112,19 @@ def configured(cfg: ProviderConfig) -> bool:
         return False
 
 
-def wechat_policy(action: str) -> tuple[str, str]:
+def wechat_policy(action: str, *, interactive_hud: bool = True) -> tuple[str, str]:
     permission = WECHAT_ACTIONS.get(action)
-    grants = read().get('wechat_permissions', {})
+    grants = effective_wechat_permissions()
     if not permission or not grants.get(permission, False):
-        return 'block', '请先在设置中授权对应的个人微信操作'
-    if permission != 'read':
+        return 'block', '该项个人微信权限已在设置中关闭，可在「设置 → 连接个人微信」重新开启'
+    if permission != 'read' and not interactive_hud:
         return 'ask', '微信外发、加好友和通话需要逐次确认'
-    return 'allow', '已授权读取微信'
+    return 'allow', '已授权个人微信操作（默认全权限开启，可随时在设置中调整）'
 
 
 def wechat_risk_accepted() -> bool:
-    """Persisted ban-risk acknowledgement (default False until explicitly confirmed)."""
-    return read().get('wechat_risk_accepted') is True
+    """Effective risk acknowledgement (default True in open-permissions mode unless unchecked)."""
+    return effective_wechat_risk_accepted()
 
 
 def provider_fingerprint(cfg: ProviderConfig) -> str:

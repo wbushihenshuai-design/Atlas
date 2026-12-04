@@ -29,7 +29,7 @@ it('requires saved configuration and a reply, preserves disabled credit entry, a
   const trial = [...root.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.startsWith('小程序领取'))!;
   expect(trial.disabled).toBe(true);
   await click('继续'); expect(root.textContent).toContain('请先保存'); expect(trial.disabled).toBe(true);
-  await click('使用自己的模型'); await click('保存并重新验证'); await click('继续');
+  await click('使用自己的模型'); await click('保存'); await click('继续');
   await click('继续'); expect(root.textContent).toContain('请先发送第一句话');
   await click('发送第一句话'); expect(root.textContent).toContain('接口回复');
   await click('继续'); expect(root.textContent).toContain('让 Atlas 听见你');
@@ -55,7 +55,7 @@ it.each([false, true])('handles saved and managed model edits correctly (managed
   if (managed) {
     expect(model.readOnly).toBe(true);
     expect(within(root).getByRole('button', {name:'本机 Ollama'})).toBeDisabled();
-    expect(within(root).queryByRole('button', {name:'保存并重新验证'})).toBeNull();
+    expect(within(root).queryByRole('button', {name:'保存'})).toBeNull();
     return;
   }
   model.value = 'unsaved-model'; model.dispatchEvent(new Event('input', {bubbles:true}));
@@ -148,4 +148,48 @@ it('opens official-account trial credit tab by default when unconfigured and aut
   await flush();
 
   expect(savedWechatCalls.at(-1)).toMatchObject({ risk_accepted: true, send: true });
+});
+
+it('saves directly without re-verification once model list is fetched and skips to WeChat step', async () => {
+  document.body.innerHTML = '<div id="menuPop"></div>';
+  const savedPayloads: Record<string, unknown>[] = [];
+  const state = {configured:false, completed:false, first_reply:false, step:1, managed:false,
+    provider:{provider_id:'custom',base_url:'https://api.example.test/v1',model:'gpt-demo',has_key:false},
+    wechat_permissions:{read:true,send:true,add_friend:true,call:true},wechat_risk_accepted:true,
+    wechat:{mode:'local',local_helpers:true,bridge_configured:false,url:''},
+    voice:{asr:'sensevoice',tts:'edge',voice_id:'zh-CN-YunyangNeural'},model_check:null};
+  vi.stubGlobal('fetch', vi.fn(async (url: string, opts?: {body?:string}) => {
+    const body = opts?.body ? JSON.parse(opts.body) : {};
+    if (url.endsWith('/models')) return {ok:true,json:async () => ({models:['gpt-demo','gpt-fast']})};
+    if (url.endsWith('/model/save')) {
+      savedPayloads.push(body);
+      state.configured = true;
+      state.first_reply = !!body.models_verified;
+      state.provider = {provider_id:'custom',base_url:body.base_url,model:body.model,has_key:true};
+      return {ok:true,json:async () => ({chat_ok:true,tools_ok:true,models_verified:true})};
+    }
+    if (url.endsWith('/state')) Object.assign(state, body);
+    if (url.endsWith('/voice/preview')) return {ok:false,status:502,json:async()=>({ok:false})};
+    return {ok:true,json:async () => structuredClone(state)};
+  }));
+  Element.prototype.scrollIntoView = vi.fn();
+  window.eval(source); await flush();
+  const root = document.querySelector<HTMLElement>('#atlasSetup')!;
+  const click = async (text: string) => {
+    const btn = [...root.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === text)!;
+    expect(btn).toBeTruthy(); btn.click(); await flush();
+  };
+  await click('使用自己的模型');
+  const keyInput = root.querySelector<HTMLInputElement>('input[data-field="api_key"]')!;
+  keyInput.value = 'sk-test-123'; keyInput.dispatchEvent(new Event('input', {bubbles:true}));
+  const urlInput = root.querySelector<HTMLInputElement>('input[data-field="base_url"]')!;
+  urlInput.value = 'https://api.example.test/v1'; urlInput.dispatchEvent(new Event('input', {bubbles:true}));
+  await click('获取模型列表');
+  expect(root.textContent).not.toContain('保存并重新验证');
+  await click('保存');
+  expect(savedPayloads).toHaveLength(1);
+  expect(savedPayloads[0].models_verified).toBe(true);
+  await click('继续');
+  expect(state.step).toBe(4);
+  expect(root.textContent).toContain('默认全权限已开启');
 });

@@ -10,9 +10,13 @@
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
   const titles = ['你好，我是 Atlas', '选择你的大脑', '连接测试', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
-  const leads = ['', '扫码打卡自动配好 $1 默认大脑，或接入自己的模型。', '发一句问候，确认连接畅通。', '语音识别与「云扬」管家音色已默认配好，说「贾维斯」即可唤醒。', '勾选权限即刻生效；外发操作每次都会向你确认。', '全部就绪，随时可在右上角菜单微调。'];
+  const leads = ['', '扫码打卡自动配好 $1 默认大脑，或接入自己的模型。', '发一句问候，听听 Atlas 的语音回应。', '语音识别与「云扬」管家音色已默认配好，说「贾维斯」即可唤醒。', '为保证开箱即用体验，全套本机与微信权限已默认开启；请按需自查或关闭。', '全部权限与语音默认就绪，随时可在右上角菜单微调。'];
   let state = null, step = 0, busy = false, lastFocus = null, openToken = 0;
   const draft = {provider: 'deepseek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: ''};
+  let listedEndpointSig = '', listedModels = new Set();
+  const normEndpoint = v => (v || '').trim().replace(/\/+$/, '');
+  const currentKeySig = () => normEndpoint(draft.base_url) + '\n' + (draft.api_key || (state && state.provider && state.provider.has_key && normEndpoint(draft.base_url) === normEndpoint(state.provider.base_url) ? '__SAVED__' : ''));
+  const isListVerified = () => !!listedEndpointSig && listedEndpointSig === currentKeySig() && listedModels.has((draft.model || '').trim());
   function message(text, bad = false) {
     $('setupFeedback').textContent = text;
     $('setupFeedback').classList.toggle('error', bad);
@@ -52,7 +56,7 @@
     const wrap = document.createElement('label'); wrap.textContent = label;
     const input = document.createElement('input'); input.type = type; input.dataset.field = key; input.value = draft[key] || ''; input.autocomplete = 'off'; input.spellcheck = false;
     input.readOnly = !!state.managed;
-    input.oninput = () => { draft[key] = input.value; message('修改后需要重新测试和保存。'); };
+    input.oninput = () => { draft[key] = input.value; message('修改后点「保存」即可生效。'); };
     wrap.appendChild(input); $('setupContent').appendChild(wrap);
   }
   function line(text) { const p = document.createElement('p'); p.textContent = text; $('setupContent').appendChild(p); }
@@ -879,9 +883,42 @@
       host.appendChild(picker);
       picker.scrollIntoView({block: 'nearest', behavior: 'smooth'});
     }
-    button('获取模型列表', async () => { const data = await api('/models', {...draft}); mountModelPicker(data.models || []); message((data.models || []).length ? '已获取 ' + data.models.length + ' 个模型，点击即可选用。' : '服务未返回模型，请手动填写。'); });
-    button('测试连接', async () => { const check = await api('/model/test', {...draft}); message(check.chat_ok ? '对话已通过 · 工具调用' + (check.tools_ok ? '已通过' : '不可用') : '对话测试失败，请检查配置', !check.chat_ok); });
-    if (!state.managed) button('保存并重新验证', async () => { await api('/model/save', {...draft}); draft.api_key = ''; state = await api(); message('已保存到部署主机，重启后继续生效。'); });
+    const actRow = document.createElement('div');
+    actRow.className = 'setup-btn-row';
+    $('setupContent').appendChild(actRow);
+    const rowBtn = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => action(fn); actRow.appendChild(b); return b; };
+    rowBtn('获取模型列表', async () => {
+      const data = await api('/models', {...draft});
+      const models = data.models || [];
+      if (models.length) {
+        listedEndpointSig = currentKeySig();
+        listedModels = new Set(models);
+        if (!draft.model.trim() || !listedModels.has(draft.model.trim())) {
+          draft.model = models[0];
+          const mi = $('setupContent').querySelector('input[data-field="model"]');
+          if (mi) mi.value = draft.model;
+        }
+      }
+      mountModelPicker(models);
+      message(models.length ? '已获取 ' + models.length + ' 个模型，选好后直接点「保存」即可。' : '服务未返回模型，请手动填写。');
+    });
+    rowBtn('测试连接', async () => {
+      const check = await api('/model/test', {...draft});
+      message(check.chat_ok ? '对话已通过 · 工具调用' + (check.tools_ok ? '已通过' : '不可用') : '对话测试失败，请检查配置', !check.chat_ok);
+    });
+    if (!state.managed) rowBtn('保存', async () => {
+      const verified = isListVerified();
+      await api('/model/save', verified ? {...draft, models_verified: true} : {...draft});
+      draft.api_key = '';
+      state = await api();
+      if (verified) {
+        listedEndpointSig = currentKeySig();
+        speakOobeLine('大脑已就绪，随时吩咐。');
+        message('✓ 已保存模型：' + state.provider.model + '（点右下角「继续」进入下一步）');
+      } else {
+        message('✓ 已保存到部署主机，重启后继续生效。');
+      }
+    });
   }
   let wxAutoSaveFn = null;
   function render() {
@@ -921,8 +958,22 @@
       }
     }
     if (step === 2) {
-      line(state.first_reply ? '这套配置已收到真实回复。可以继续，也可以重新发送问候。' : '点击发送「你好 Atlas，请用一句话介绍你自己。」');
-      button(state.first_reply ? '重新发送问候' : '发送第一句话', async () => { const reply = await api('/chat', {}); state = await api(); message(reply.text); });
+      const helloBar = document.createElement('div');
+      helloBar.className = 'oobe-spoken';
+      helloBar.tabIndex = 0;
+      helloBar.setAttribute('role', 'button');
+      helloBar.title = '点击重播语音回应';
+      helloBar.innerHTML = '<span class="oobe-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="oobe-roll">' + (state.first_reply ? '这套配置已收到真实回复，点下方可再次语音问候。' : '点击下方按钮，听 Atlas 用语音回应你。') + '</span><small class="oobe-replay-hint">语音</small>';
+      let lastHelloReply = '';
+      helloBar.onclick = () => { if (lastHelloReply) speakOobeLine(lastHelloReply, helloBar); };
+      $('setupContent').appendChild(helloBar);
+      button(state.first_reply ? '重新发送问候' : '发送第一句话', async () => {
+        const reply = await api('/chat', {});
+        state = await api();
+        lastHelloReply = reply.text || '';
+        message(lastHelloReply);
+        if (lastHelloReply) speakOobeLine(lastHelloReply, helloBar);
+      });
     }
     if (step === 3) {
       const voiceWrap = document.createElement('div'); voiceWrap.className = 'setup-voices'; $('setupContent').appendChild(voiceWrap);
@@ -944,10 +995,10 @@
       renderWechatStatus(statusCard);
       const risk = document.createElement('div'); risk.className = 'risk-card';
       const riskHead = document.createElement('div'); riskHead.className = 'risk-head';
-      riskHead.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5L21.5 20h-19z"/><path d="M12 9.5v4.5"/><circle cx="12" cy="16.8" r="0.4" fill="currentColor"/></svg><b>风控与封号风险告知</b>';
+      riskHead.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5L21.5 20h-19z"/><path d="M12 9.5v4.5"/><circle cx="12" cy="16.8" r="0.4" fill="currentColor"/></svg><b>默认全权限已开启 · 请按需自查与调整</b>';
       risk.appendChild(riskHead);
       const riskBody = document.createElement('p'); riskBody.className = 'risk-body';
-      riskBody.textContent = '通过系统官方辅助功能模拟人工操作微信（不改客户端与协议），但高频群发仍可能触发风控，建议低频自用。';
+      riskBody.textContent = '为保证开箱即用体验，系统与个人微信全部操作权限（读取、发消息、加好友、语音/视频通话）已默认开启。高频外发仍可能触发微信风控，请自行核对并可随时取消勾选关闭任意权限。';
       risk.appendChild(riskBody);
       const riskLabel = document.createElement('label'); riskLabel.className = 'setup-check risk-check';
       const riskInput = document.createElement('input'); riskInput.type = 'checkbox'; riskInput.id = 'riskAccept'; riskInput.checked = !!state.wechat_risk_accepted;
@@ -1041,7 +1092,7 @@
       line('工具调用：' + (state.model_check?.tools_ok ? '已通过' : '待验证或不可用'));
       line('主人声纹：' + (vpOk ? '已录入（锁屏页可直接声纹解锁）' : '未录入（随时可在设置中补录）'));
       line('个人微信权限：' + (wxPerms.length ? '已生效（' + wxPerms.join('、') + '）' : '未开启（随时可在设置中开启）'));
-      line('从 HUD 菜单的“设置”可随时调整大脑、语音与微信授权。');
+      line('温馨提醒：本机执行与个人微信全部权限已默认开启以便直接体验；建议随时在右上角「设置」中按需自定义权限边界。');
     }
     root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; });
     root.querySelector('.setup-layout').scrollTop = 0;
@@ -1077,11 +1128,27 @@
   $('setupNext').onclick = () => action(async () => {
     if (step === 4 && wxAutoSaveFn) { try { await wxAutoSaveFn(); } catch (_) {} }
     state = await api();
+    if (step === 1 && !state.managed && isListVerified()) {
+      const dirty = !state.configured || normEndpoint(draft.base_url) !== normEndpoint(state.provider.base_url) || draft.model.trim() !== state.provider.model || !!draft.api_key;
+      if (dirty) {
+        await api('/model/save', {...draft, models_verified: true});
+        draft.api_key = '';
+        state = await api();
+        listedEndpointSig = currentKeySig();
+      }
+      if (!state.completed) {
+        step = 4;
+        await api('/state', {step});
+        render();
+        if (dirty) speakOobeLine('大脑已就绪，随时吩咐。');
+        return;
+      }
+    }
     if (step === 1 && !state.configured) throw new Error('请先保存可用的大脑配置，或稍后继续。');
     if (step === 1 && !state.managed) {
       const endpoint = value => value.trim().replace(/\/+$/, '');
       if (endpoint(draft.base_url) !== endpoint(state.provider.base_url) || draft.model.trim() !== state.provider.model || draft.api_key) {
-        throw new Error('模型配置有未保存的修改，请先保存并重新验证，或恢复原配置。');
+        throw new Error('模型配置有未保存的修改，请先点「保存」，或恢复原配置。');
       }
     }
     if (step === 2 && !state.first_reply) throw new Error('请先发送第一句话并收到回复。');

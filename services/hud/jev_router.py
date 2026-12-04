@@ -26,6 +26,7 @@ DEFAULT_JEV_URL = "http://127.0.0.1:8149"
 # Guardrail: never strip tools to `[]` if the user explicitly mentions an action/tool domain
 _EXPLICIT_TOOL_HINT_RE = re.compile(
     r"(微信|发消息|联系人|朋友圈|搜索|搜一下|查一下|上网|网页|打开|浏览器|天气|新闻|股价|汇率|"
+    r"音乐|放歌|听歌|唱歌|来首歌|播放|暂停|继续播|停止播|切歌|下一首|换一首|音量|钢琴|古典|爵士|轻音乐|纯音乐|"
     r"记忆|记住|备忘|声音|音色|换个男声|换个女声|声纹|文件|目录|命令|终端|运行|脚本|桌面|截图|全息)",
     re.IGNORECASE,
 )
@@ -38,9 +39,13 @@ _DEEP_HINT_RE = re.compile(
 # Tool-name allowlist for `web_search` gear so irrelevant desktop/wechat tools don't clutter context
 _WEB_GEAR_TOOLS = frozenset({
     "browser",
+    "browser_control",
     "browser_interact",
     "web_search",
+    "fetch_url",
     "http_fetch",
+    "music_player",
+    "wechat_ops",
     "memory_search",
     "memory_save",
     "hud_ui",

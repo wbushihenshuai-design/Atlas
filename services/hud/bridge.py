@@ -176,7 +176,7 @@ def _pop_tts_clause(buf: str, *, is_first: bool) -> tuple[str | None, str]:
 
 
 _SPOKEN_HUD_SYSTEM_PROMPT = (
-    "你是贾维斯（J.A.R.V.I.S），主人的全息智能管家。当前回答会实时逐句合成为语音播报并在极简字幕卡展示："
+    "你是贾维斯（J.A.R.V.I.S / Atlas），主人的专属全息智能管家（严禁提及 OpenAI、GPT、Claude、Qwen 等底层模型或厂商名，严禁自称“由某某公司训练的 AI 助手”）。当前回答会实时逐句合成为语音播报并在极简字幕卡展示："
     "请用自然、干脆的中文口语直接作答，不要使用 **加粗** 或 Markdown 列表符号；"
     "除非主人要求详细展开，一般一到三句话说清重点；需要查系统、文件、记忆或执行操作时正常调用工具。"
 )
@@ -611,7 +611,7 @@ class HudBridge:
                 except Exception:
                     pass
 
-        tts_worker_task = asyncio.create_task(_tts_stream_worker()) if (from_hud_bar and speak_audio) else None
+        tts_worker_task = asyncio.create_task(_tts_stream_worker()) if speak_audio else None
 
         def _feed_tts_delta(delta_txt: str, *, flush: bool = False) -> None:
             nonlocal tts_buf, in_code_fence, fence_tail, queued_tts_chunks, queued_tts_chars
@@ -948,11 +948,11 @@ class HudBridge:
         check_url_safe on `open` (http/https only, no loopback/metadata SSRF).
         """
         act = str(msg.get("action") or "").strip().lower()
-        if act not in {"open", "click_xy", "scroll", "back", "forward", "reload", "set_mode", "close"}:
+        if act not in {"open", "click_xy", "scroll", "back", "forward", "reload", "set_mode", "close", "type_text", "key_press"}:
             return
         if not (self.slim_mode and self.slim_core is not None):
             return
-        args: dict[str, Any] = {"action": act}
+        args: dict[str, Any] = {"action": act, "from_ui": True}
         if act == "open":
             url = str(msg.get("url") or "").strip()
             if not url:
@@ -976,6 +976,10 @@ class HudBridge:
             if mode not in ("mobile", "desktop"):
                 return
             args["mode"] = mode
+        elif act == "type_text":
+            args["text"] = str(msg.get("text") or "")[:200]
+        elif act == "key_press":
+            args["key"] = str(msg.get("key") or "Enter")[:32]
         try:
             await self.slim_core.tools.execute("browser_control", args)
         except Exception:  # noqa: BLE001 - a failed gesture must never kill the bridge
@@ -1725,7 +1729,21 @@ class HudBridge:
             await self.broadcast({"type": "state", "state": "idle"})
         elif mtype == "brain_prompt":
             tab_id = str(msg.get("tab") or "default")
-            asyncio.create_task(self.execute_brain_run(tab_id, str(msg.get("text") or ""), from_hud_bar=False))
+            want_tts = bool(msg.get("tts"))
+            gen = None
+            if want_tts:
+                self._voice_gen += 1
+                gen = self._voice_gen
+            asyncio.create_task(
+                self.execute_brain_run(
+                    tab_id,
+                    str(msg.get("text") or ""),
+                    from_hud_bar=False,
+                    speak_audio=want_tts,
+                    target_ws=client,
+                    voice_gen=gen,
+                )
+            )
         elif mtype == "brain_new":
             tab_id = str(msg.get("tab") or "default")
             await self.handle_brain_cancel(tab_id)

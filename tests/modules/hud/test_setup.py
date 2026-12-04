@@ -95,6 +95,10 @@ def test_wechat_grants_and_revocation_enforced_on_all_entrypoints(host):
     client, core = host
     plugin = core.tools.plugins
     action = {'action': 'send_message', 'to': 'friend', 'text': 'hello'}
+    # Default-open out-of-the-box in interactive HUD; owner can revoke anytime via /wechat
+    assert plugin.check_policy('wechat_ops', action)[0] == 'allow'
+    assert plugin.check_policy('wechat_ops', {'action': 'open'})[0] == 'allow'
+    client.post('/api/atlas/setup/wechat', json={})
     assert plugin.check_policy('wechat_ops', action)[0] == 'block'
     client.post('/api/atlas/setup/wechat', json={'read': True})
     assert plugin.check_policy('wechat_ops', {'action':'sessions'})[0] == 'allow'
@@ -112,10 +116,38 @@ def test_connection_change_revokes_grants_and_masks_token(host):
     assert client.post('/api/atlas/setup/wechat/connection', json={'mode':'bridge', 'url':'https://bridge.test', 'token':'bridge-secret'}).status_code == 200
     status = client.get('/api/atlas/setup')
     assert 'bridge-secret' not in status.text
-    assert status.json()['wechat_permissions'] == {}
+    assert status.json()['wechat_permissions'] == {'read': False, 'send': False, 'add_friend': False, 'call': False}
     assert status.json()['wechat']['account_verified'] is False
 
 
 def test_local_ollama_needs_no_key(host):
     client, _ = host
     assert client.post('/api/atlas/setup/model/save', json={'base_url':'http://localhost:11434/v1','model':'qwen'}).status_code == 200
+
+
+def test_save_with_models_verified_skips_probe_and_unlocks_completion(host):
+    client, core = host
+    core.model_gateway.fail = True
+    res = client.post('/api/atlas/setup/model/save', json=MODEL | {'models_verified': True})
+    assert res.status_code == 200
+    assert res.json()['models_verified'] is True
+    assert client.post('/api/atlas/setup/state', json={'step': 5, 'completed': True}).status_code == 200
+
+
+def test_first_chat_injects_butler_system_prompt_and_scrubs_vendor_name(host):
+    client, core = host
+    captured_msgs = []
+
+    async def fake_stream(cfg, messages, tools):
+        captured_msgs.extend(messages)
+        yield {'type': 'delta', 'text': '你好，我是 Atlas，一个由 OpenAI 训练的 AI 助手，随时为你效劳。'}
+
+    client.post('/api/atlas/setup/model/save', json=MODEL)
+    core.model_gateway.stream_chat = fake_stream
+    res = client.post('/api/atlas/setup/chat', json={})
+    assert res.status_code == 200
+    body = res.json()['text']
+    assert captured_msgs[0]['role'] == 'system'
+    assert '严禁出现 OpenAI' in captured_msgs[0]['content']
+    assert 'OpenAI' not in body
+    assert '专属本地智能管家' in body

@@ -17,7 +17,8 @@
   z-index:2100;
   display:grid;
   place-items:center;
-  padding:20px;
+  /* Clear top HUD pills (64px) and bottom #cmd dialog bar (96px) so setup never overlaps #cmd */
+  padding:64px 20px 96px;
   /* Let the live 3D Aurora Halo & Deep-Space Starfield shine around the glass card (Concept 1) */
   background:radial-gradient(circle at 50% 50%,rgba(2,4,10,.12) 0%,rgba(2,3,8,.52) 100%);
   backdrop-filter:none;
@@ -84,7 +85,8 @@
 #atlasSetup .setup-shell {
   position:relative;
   width:min(600px,100%);
-  max-height:94dvh;
+  max-height:calc(100vh - 160px);
+  max-height:calc(100dvh - 160px);
   display:flex;
   flex-direction:column;
   overflow:hidden;
@@ -235,11 +237,12 @@
 #atlasSetup .setup-pocket {
   position:relative;
   z-index:2;
+  flex:1 1 auto;
   min-height:0;
   display:flex;
   flex-direction:column;
   border-radius:26px;
-  padding:26px 30px 24px;
+  padding:18px 26px 16px;
   background:rgba(255,255,255,.042);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.07)
 }
@@ -1693,4 +1696,21 @@
   border-radius:999px;
   background:rgba(255,255,255,.07);
   color:rgba(255,255,255,.62)
+}
+
+/* Compact Step 1 layout so cloud provider inputs + model picker sit cleanly above #cmd */
+#atlasSetup .setup-btn-row {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:2px
+}
+#atlasSetup[data-step="1"] aside { gap:4px }
+#atlasSetup[data-step="1"] .setup-core { transform:scale(.82); margin-bottom:-4px }
+#atlasSetup[data-step="1"] #setupContent { gap:8px }
+#atlasSetup[data-step="1"] label { gap:4px }
+#atlasSetup[data-step="1"] input { min-height:38px; padding:7px 13px }
+@media (max-width: 640px) {
+  #atlasSetup { padding:56px 12px 88px }
+  #atlasSetup .setup-shell { max-height:calc(100vh - 144px); max-height:calc(100dvh - 144px) }
 }

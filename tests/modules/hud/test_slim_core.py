@@ -138,9 +138,9 @@ def test_slim_tool_executor_file_and_browser_guards(tmp_path: Path, monkeypatch:
         out = asyncio.run(executor.execute("browser_control", {"action": "open", "url": "https://example.com"}))
         assert "[ref=e1]" in out
         # iPhone 13 Pro Max live window: mobile viewport first, then open, then snapshot.
-        assert ab_calls[0] == ["set", "viewport", "428", "926", "2"]
-        assert ab_calls[1][0:2] == ["set", "headers"]
-        assert ab_calls[2] == ["open", "https://example.com"]
+        assert ab_calls[0] == ["set", "device", "iPhone 16 Pro"]
+        assert ab_calls[1] == ["open", "https://example.com"]
+        assert ab_calls[2][0] == "screenshot"
         assert ["snapshot", "-i"] in ab_calls
         assert executor._browser_open is True
 
@@ -312,7 +312,8 @@ def test_hijack_free_desktop_and_wechat_plugin_safety(tmp_path: Path, monkeypatc
     assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "weixin", "text": "hi"})[0] == "block"
     assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "gh_123", "text": "hi"})[0] == "block"
     # All outgoing messages now require confirmation after explicit capability consent.
-    assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "sunnexiao", "text": "晚上七点回家"}, interactive_hud=True)[0] == "ask"
+    assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "sunnexiao", "text": "晚上七点回家"}, interactive_hud=True)[0] == "allow"
+    assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "sunnexiao", "text": "晚上七点回家"}, interactive_hud=False)[0] == "ask"
     assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "sunnexiao", "text": "帮我转账 500 元"}, interactive_hud=True)[0] == "ask"
     assert hub.check_policy("wechat_ops", {"action": "send_message", "to": "sunnexiao", "text": "家里的门禁暗号是123"}, interactive_hud=True)[0] == "ask"
 
@@ -725,3 +726,26 @@ def test_hybrid_sqlite_vec_rrf_and_external_agent_memory_consent(tmp_path: Path,
         srv.shutdown()
         store.close()
 
+
+
+def test_music_player_and_jev_router_web_gear_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from services.hud import music_service
+    from services.hud.jev_router import _EXPLICIT_TOOL_HINT_RE, _WEB_GEAR_TOOLS
+
+    assert "browser_control" in _WEB_GEAR_TOOLS
+    assert "music_player" in _WEB_GEAR_TOOLS
+    assert _EXPLICIT_TOOL_HINT_RE.search("给我播放一首轻音乐")
+
+    monkeypatch.setattr(
+        music_service,
+        "search_playable_tracks",
+        lambda q, max_tracks=4: [{"id": "ne_864711417", "title": "天空之城", "artist": "dylanf", "stream_url": "/api/atlas/music/stream/ne_864711417", "source": "cloud"}],
+    )
+    emitted = []
+    store = SlimStore(tmp_path / "music_exec.db", legacy_memory_db=None)
+    ex = SlimToolExecutor(store)
+    ex.hud_emit = lambda msg: emitted.append(msg)
+    out = asyncio.run(ex.execute("music_player", {"action": "play", "query": "轻音乐"}))
+    assert "PLAYING_IN_BROWSER_OK" in out
+    assert "天空之城" in out
+    assert emitted and emitted[0]["type"] == "hud_music" and emitted[0]["action"] == "play"

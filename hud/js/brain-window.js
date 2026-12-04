@@ -412,7 +412,9 @@ function brainSend() {
   const text = ta.value.trim();
   if (!text || t.busy) return;
   const images = t.images.map(i => ({ data: i.data, mime: i.mime }));
-  if (!liveSend({ type: 'brain_prompt', text, images, tab: t.id })) { brainAdd('bw-err', '贾维斯的语音服务没有连接，大脑暂时用不了。', null, t); return; }
+  if (window.hudUnlockAudio) window.hudUnlockAudio();
+  if (window.hudStopTts) window.hudStopTts();
+  if (!liveSend({ type: 'brain_prompt', text, images, tab: t.id, tts: typeof voiceOn !== 'undefined' ? !!voiceOn : true })) { brainAdd('bw-err', '贾维斯的语音服务没有连接，大脑暂时用不了。', null, t); return; }
   brainAdd('bw-you', text, null, t);
   if (/^对话 \d+$/.test(t.title)) { t.title = text.slice(0, 14) + (text.length > 14 ? '…' : ''); bwPaintTab(t.id); }
   ta.value = ''; t.draft = ''; t.images = []; bwRenderImages(t);

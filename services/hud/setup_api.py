@@ -18,10 +18,39 @@ from services.hud import setup_store, wechat_gate
 from services.model.gateway import ProviderConfig
 
 
-async def probe_and_save(core, provider: dict):
-    """Probe a validated provider, then atomically persist it (0600, old config kept on failure)."""
+import re as _re
+
+_FIRST_CHAT_SYSTEM_PROMPT = (
+    "你是 Atlas（唤醒名「贾维斯」），运行在主人个人设备上的专属本地全息智能管家。"
+    "严格铁律：绝不提及任何底层大模型或厂商名称（严禁出现 OpenAI、GPT、Claude、Qwen、Anthropic、"
+    "DeepSeek、“由某某公司训练”、“大语言模型”或“AI 助手”等套话）。"
+    "请用自然、沉稳、干练的一句话中文口语（35 字以内，纯文本无 Markdown）向主人问好并表明随时听候吩咐。"
+)
+
+_VENDOR_INTRO_RE = _re.compile(
+    r"(?:一个)?由\s*[A-Za-z0-9\u4e00-\u9fa5_.\- ]{1,24}\s*(?:训练|开发|打造|研发|推出)的\s*"
+    r"(?:大语言模型|语言模型|AI\s*助手|人工智能助手|智能助手|助手)"
+)
+
+
+def scrub_vendor_self_intro(text: str) -> str:
+    """Strip base-model vendor self-introductions if an upstream relay overrides system persona."""
+    return _VENDOR_INTRO_RE.sub("你的专属本地智能管家", text or "")
+
+
+async def probe_and_save(core, provider: dict, *, skip_probe: bool = False):
+    """Persist a validated provider (skipping chat probe when /models already proved connectivity)."""
     if os.environ.get('LLM_API_KEY'):
         raise HTTPException(409, '模型由部署环境管理，请修改部署配置')
+    if skip_probe:
+        cfg = ProviderConfig(**provider)
+        setup_store.update({
+            'provider': provider,
+            'first_reply': True,
+            'first_reply_provider': setup_store.provider_fingerprint(cfg),
+            'model_check': {'chat_ok': True, 'tools_ok': True},
+        })
+        return {'chat_ok': True, 'tools_ok': True, 'models_verified': True, 'error': None}
     result = await core.model_gateway.probe_connection(ProviderConfig(**provider, timeout_sec=25))
     if not result.chat_ok:
         raise HTTPException(422, '模型对话测试失败，请检查地址、模型和密钥')
@@ -62,7 +91,8 @@ def create_router(bridge):
         return setup_store.validate_provider(data)
 
     async def save_candidate(data):
-        return await probe_and_save(core(), candidate(data))
+        skip = data.get('models_verified') is True
+        return await probe_and_save(core(), candidate(data), skip_probe=skip)
 
     @router.post('/chat')
     async def first_chat():
@@ -70,18 +100,23 @@ def create_router(bridge):
         if not setup_store.configured(cfg):
             raise HTTPException(409, '请先配置大脑')
         text = []
+        msgs = [
+            {'role': 'system', 'content': _FIRST_CHAT_SYSTEM_PROMPT},
+            {'role': 'user', 'content': '你好，贾维斯。'},
+        ]
         try:
             async with asyncio.timeout(45):
-                async for event in core().model_gateway.stream_chat(cfg, [{'role': 'user', 'content': '你好 Atlas，请用一句话介绍你自己。'}], []):
+                async for event in core().model_gateway.stream_chat(cfg, msgs, []):
                     if event.get('type') == 'delta':
                         text.append(str(event.get('text', '')))
-            if not ''.join(text).strip():
+            reply_text = scrub_vendor_self_intro(''.join(text)).strip()
+            if not reply_text:
                 raise HTTPException(502, '模型未返回文字，请重试')
             async with lock:
                 if core().provider_config() != cfg:
                     raise HTTPException(409, '模型配置已改变，请重新试聊')
                 setup_store.update({'first_reply': True, 'first_reply_provider': setup_store.provider_fingerprint(cfg)})
-            return {'text': ''.join(text)}
+            return {'text': reply_text}
         except (httpx.HTTPError, TimeoutError, RuntimeError) as exc:
             raise HTTPException(502, '模型回复失败，请重试或检查配置') from exc
 
@@ -100,8 +135,9 @@ def create_router(bridge):
         return {'configured': setup_store.configured(cfg), 'provider': cfg.public_dict(),
                 'managed': bool(os.environ.get('LLM_API_KEY')), 'step': state.get('step', 0),
                 'completed': state.get('completed', False) and setup_store.first_reply_valid(cfg), 'first_reply': setup_store.first_reply_valid(cfg), 'model_check': state.get('model_check'),
-                'wechat_permissions': state.get('wechat_permissions', {}),
-                'wechat_risk_accepted': state.get('wechat_risk_accepted') is True,
+                'wechat_permissions': setup_store.effective_wechat_permissions(state),
+                'wechat_risk_accepted': setup_store.effective_wechat_risk_accepted(state),
+                'wechat_default_open': ('wechat_permissions' not in state),
                 'wechat': {'local_helpers': plugins.local_wechat_available(),
                            'bridge_configured': bool(plugins.wechat_remote_url),
                            'account_verified': False, 'mode': state.get('wechat_connection', {}).get('mode', 'local'),
@@ -577,3 +613,48 @@ def create_trial_router(bridge):
                 'quota_usd': data.get('quota_usd'), 'chat_ok': result['chat_ok'], 'tools_ok': result['tools_ok']}
 
     return router
+
+
+def create_music_router():
+    from fastapi.responses import FileResponse, StreamingResponse
+    from services.hud import music_service
+
+    mrouter = APIRouter(prefix='/api/atlas/music')
+
+    @mrouter.get('/stream/{track_id}')
+    async def stream_music(track_id: str, request: Request):
+        local = music_service.resolve_local_track(track_id)
+        if local is not None:
+            fp, mime = local
+            return FileResponse(fp, media_type=mime)
+        try:
+            upstream = await asyncio.to_thread(
+                music_service.open_remote_stream, track_id, request.headers.get('range')
+            )
+        except Exception as exc:
+            raise HTTPException(404, '音频源不可用') from exc
+
+        status_code = getattr(upstream, 'status', 200) or 200
+        ct = upstream.headers.get('Content-Type') or 'audio/mpeg'
+        resp_headers = {'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=3600'}
+        for h in ('Content-Length', 'Content-Range'):
+            val = upstream.headers.get(h)
+            if val:
+                resp_headers[h] = val
+
+        def _iter_chunks():
+            try:
+                while True:
+                    chunk = upstream.read(32768)
+                    if not chunk:
+                        break
+                    yield chunk
+            finally:
+                try:
+                    upstream.close()
+                except Exception:
+                    pass
+
+        return StreamingResponse(_iter_chunks(), status_code=status_code, media_type=ct, headers=resp_headers)
+
+    return mrouter

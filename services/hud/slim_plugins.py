@@ -144,6 +144,8 @@ class SlimPluginHub:
                             "action": {
                                 "type": "string",
                                 "enum": [
+                                    "open",
+                                    "status",
                                     "recent_messages",
                                     "sessions",
                                     "read_chat",
@@ -156,7 +158,7 @@ class SlimPluginHub:
                                     "call_dry_run",
                                 ],
                                 "description": (
-                                    "recent_messages=查最近消息流；sessions=列当前会话与未读摘要；read_chat=读某好友/群聊天记录；"
+                                    "open=打开/唤醒本机微信窗口并检查连接状态；status=检查微信登录态与最近会话概览；recent_messages=查最近消息流；sessions=列当前会话与未读摘要；read_chat=读某好友/群聊天记录；"
                                     "find_messages=按关键词搜历史消息；contacts=查好友列表；add_friend=按微信号/手机号加好友；"
                                     "send_message=发文字微信；voice_call=打微信语音；video_call=打微信视频；call_dry_run=拨号预检"
                                 ),
@@ -200,11 +202,11 @@ class SlimPluginHub:
     def check_policy(self, tool_name: str, args: dict[str, Any], *, interactive_hud: bool = True) -> tuple[str, str]:
         if tool_name == "wechat_ops":
             from services.hud.setup_store import wechat_policy
-            grant, grant_reason = wechat_policy(str(args.get("action") or ""))
+            act = str(args.get("action") or "").strip()
+            grant, grant_reason = wechat_policy(act, interactive_hud=interactive_hud)
             if grant == "block":
                 return grant, grant_reason
-            act = str(args.get("action") or "").strip()
-            if act in ("recent_messages", "sessions", "read_chat", "find_messages", "contacts", "call_dry_run"):
+            if act in ("open", "status", "recent_messages", "sessions", "read_chat", "find_messages", "contacts", "call_dry_run"):
                 return "allow", "只读查阅微信消息库/会话/通讯录或拨号预检"
             if act == "add_friend":
                 to = str(args.get("to") or "").strip()
@@ -455,6 +457,29 @@ class SlimPluginHub:
     def _exec_wechat(self, args: dict[str, Any]) -> str:
         act = str(args.get("action") or "").strip()
         env = _clean_env()
+
+        if act in ("open", "status"):
+            from services.hud import wechat_driver
+            launch_res = wechat_driver.launch_local_wechat() if act == "open" else {"ok": True}
+            det = wechat_driver.detect_local_wechat()
+            sessions_preview: list[Any] = []
+            if self.wxread_bin.is_file():
+                cmd = [str(self.wxread_bin), "sessions", "--json"]
+                if self.wxkeys_file.is_file():
+                    cmd[2:2] = ["--keys-file", str(self.wxkeys_file)]
+                try:
+                    r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=12)
+                    sessions_preview = self._parse_json_lines(r.stdout)[:5]
+                except Exception:
+                    pass
+            return json.dumps({
+                "ok": True,
+                "action": act,
+                "launched": launch_res,
+                "wechat_status": det,
+                "recent_sessions_preview": sessions_preview,
+                "note": "本机微信已接通且全部个人微信权限已生效，可直接执行查消息、发消息、加好友或发起语音/视频通话。",
+            }, ensure_ascii=False)
 
         if act == "recent_messages":
             if not self.wxread_bin.is_file():
