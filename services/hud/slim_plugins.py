@@ -461,7 +461,7 @@ class SlimPluginHub:
         if act in ("open", "status"):
             from services.hud import wechat_driver
             launch_res = wechat_driver.launch_local_wechat() if act == "open" else {"ok": True}
-            det = wechat_driver.detect_local_wechat()
+            det = wechat_driver.detect_wechat_environment()
             sessions_preview: list[Any] = []
             if self.wxread_bin.is_file():
                 cmd = [str(self.wxread_bin), "sessions", "--json"]
