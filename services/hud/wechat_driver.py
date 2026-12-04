@@ -110,8 +110,28 @@ def _atspi_ready() -> bool:
         return False
 
 
+def _ensure_linux_atspi_env() -> None:
+    """When DISPLAY is set in a user/systemd service without XDG_RUNTIME_DIR/XAUTHORITY, fill standard paths."""
+    if _os_name() != "linux" or not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return
+    try:
+        uid = os.getuid()
+    except AttributeError:
+        return
+    rdir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{uid}"
+    if Path(rdir).is_dir():
+        os.environ.setdefault("XDG_RUNTIME_DIR", rdir)
+        if (Path(rdir) / "bus").exists():
+            os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={rdir}/bus")
+    for xauth in (Path(rdir) / "gdm" / "Xauthority", Path.home() / ".Xauthority"):
+        if xauth.is_file():
+            os.environ.setdefault("XAUTHORITY", str(xauth))
+            break
+
+
 def _atspi_login_state() -> str | None:
     """Read-only AT-SPI2 enumeration: login window title => needs_qr_login, main window => logged_in."""
+    _ensure_linux_atspi_env()
     if not _atspi_ready():
         return None
     try:

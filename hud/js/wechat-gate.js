@@ -71,7 +71,7 @@
 #wxBrandBtn{width:auto;padding:0 12px;border-radius:999px;gap:7px;display:inline-flex;align-items:center;white-space:nowrap;flex-shrink:0;font:500 12px/1 var(--f-cn,system-ui,sans-serif);letter-spacing:.02em;color:var(--ink,#F5F5F7);border:1px solid rgba(255,255,255,.08)}
 #wxBrandBtn:hover{border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.10)}
 #wxBrandBtn svg{width:16px;height:16px;color:rgba(255,255,255,.86);flex:none}
-#wxBrandBtn .wx-dot{width:5px;height:5px;border-radius:50%;background:#D8E074;box-shadow:0 0 8px rgba(216,224,116,.7);flex:none}
+#wxBrandBtn .wx-dot{width:6px;height:6px;border-radius:50%;background:#22C55E;box-shadow:0 0 9px rgba(34,197,94,.85);flex:none}
 #wxBrandBtn .wx-dot.off{background:rgba(216,134,68,.9);box-shadow:0 0 8px rgba(216,134,68,.55)}
 #wxBrandBtn img{width:18px;height:18px;border-radius:50%;object-fit:cover;display:block;flex-shrink:0}
 #wxBrandCard{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:18px;background:rgba(6,6,8,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
@@ -104,7 +104,7 @@
 #wxBrandCard .wxb-idmark svg{width:22px;height:22px}
 #wxBrandCard .wxb-id b{display:block;font-size:13.5px;color:#F5F5F7;font-weight:500;word-break:break-all}
 #wxBrandCard .wxb-id small{display:block;font-size:10px;color:rgba(255,255,255,.48);margin-top:2px}
-#wxBrandCard .wxb-state{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:12px;font-size:11.5px;line-height:1.6;margin-bottom:12px;background:rgba(216,224,116,.08);border:1px solid rgba(216,224,116,.22);color:#E4EBA8;word-break:break-all}
+#wxBrandCard .wxb-state{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:12px;font-size:11.5px;line-height:1.6;margin-bottom:12px;background:rgba(34,197,94,.11);border:1px solid rgba(34,197,94,.34);color:#86EFAC;word-break:break-all}
 #wxBrandCard .wxb-state svg{width:14px;height:14px;flex:none;margin-top:2px}
 #wxBrandCard .wxb-state.off{background:rgba(216,134,68,.10);border-color:rgba(216,134,68,.30);color:#ffd9a8}
 #wxBrandCard .wxb-act{width:100%;padding:11px 0;border-radius:999px;background:#FFFFFF;color:#0A0A0C;font-size:13.5px;font-weight:500;box-shadow:0 2px 12px rgba(255,255,255,.16),inset 0 1px 0 #FFFFFF}

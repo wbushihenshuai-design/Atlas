@@ -1122,17 +1122,23 @@ body.clean-hud .subtitle.sub-expanded{
    handle. Docked above the bottom dock; body.has-browser-* reserves room so the
    caption and input pill are never covered. */
 .bp{
-  position:fixed;right:20px;top:72px;bottom:auto;transform:none;
-  z-index:55;width:clamp(280px,26vw,356px);max-height:calc(100vh - 178px);
+  position:fixed;left:50%;right:auto;top:68px;bottom:auto;transform:translateX(-50%);
+  z-index:55;
+  width:min(500px,calc((100dvh - 164px) * 0.55),calc(100vw - 32px));
+  height:min(890px,calc(100dvh - 164px));
+  max-height:calc(100dvh - 164px);
   display:flex;flex-direction:column;
-  padding:0;border-radius:34px;overflow:hidden;
-  background:#060608;
-  border:1px solid rgba(255,255,255,.18);
-  box-shadow:0 24px 64px rgba(0,0,0,.62);
-  transition:width .5s cubic-bezier(.2,.7,.2,1);
+  padding:0;border-radius:30px;overflow:hidden;
+  background:#06070a;
+  border:1px solid rgba(255,255,255,.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 30px 82px rgba(0,0,0,.74),0 0 0 1px rgba(8,10,16,.85);
+  transition:width .46s cubic-bezier(.2,.7,.2,1),height .46s cubic-bezier(.2,.7,.2,1);
 }
 .bp[hidden]{display:none}
-.bp.bp-desktop{width:clamp(540px,52vw,760px)}
+.bp.bp-desktop{
+  width:min(920px,calc((100dvh - 164px) * 1.6),calc(100vw - 40px));
+  height:auto;
+}
 /* cinematic top feather: keeps the frosted toolbar legible over bright webpages */
 .bp::before{
   content:"";position:absolute;top:0;left:0;right:0;height:64px;z-index:3;
@@ -1174,10 +1180,10 @@ body.clean-hud .subtitle.sub-expanded{
 .bp-url:focus{background:rgba(255,255,255,.11);box-shadow:0 0 0 1px rgba(255,255,255,.28)}
 /* live interactive viewport: edge-to-edge under the rounded clip */
 .bp-view{
-  position:relative;flex:1 1 auto;min-height:100px;aspect-ratio:428/860;
+  position:relative;flex:1 1 auto;min-height:140px;
   overflow:hidden;background:#0a0b0e;cursor:pointer;touch-action:none;
 }
-.bp.bp-desktop .bp-view{aspect-ratio:1280/800}
+.bp.bp-desktop .bp-view{aspect-ratio:1280/800;flex:0 1 auto}
 .bp-shot{
   position:absolute;inset:0;width:100%;height:100%;display:block;
   object-fit:cover;object-position:top center;
@@ -1243,29 +1249,15 @@ body.clean-hud .subtitle.sub-expanded{
 }
 .bp-pill-x:hover{background:rgba(224,108,108,.22);color:#f0b4b4}
 .bp-pill-x svg{width:11px;height:11px;display:block}
-/* narrow screens: top-anchored centered pane, always clear of the bottom dock */
+/* narrow screens: centered pane between header & bottom capsule */
 @media (max-width:760px){
-  .bp{right:auto;left:50%;top:64px;transform:translateX(-50%);width:min(350px,calc(100vw - 24px));max-height:calc(100dvh - 236px)}
-  .bp.bp-desktop{width:min(540px,calc(100vw - 24px))}
+  .bp{right:auto;left:50%;top:62px;transform:translateX(-50%);width:min(400px,calc(100vw - 20px));height:calc(100dvh - 156px);max-height:calc(100dvh - 156px)}
+  .bp.bp-desktop{width:calc(100vw - 20px);height:auto}
   .bp-pill{right:12px;top:64px;max-width:calc(100vw - 24px)}
 }
-/* zero-overlap dock reserve: while the pane is open the bottom command dock
-   narrows / shifts left so caption + input pill never sit under the glass card */
-body.has-browser-phone{--bp-reserve:calc(clamp(280px,26vw,356px) + 40px)}
-body.has-browser-desktop{--bp-reserve:calc(clamp(540px,52vw,760px) + 40px)}
-@media (min-width:760px){
-  .command{transition:max-width .45s cubic-bezier(.2,.7,.2,1),margin-right .45s cubic-bezier(.2,.7,.2,1)}
-  body.has-browser-desktop .command{
-    max-width:calc(100vw - var(--bp-reserve) - 48px);
-    margin-right:var(--bp-reserve);
-  }
-}
-@media (min-width:760px) and (max-width:1299px){
-  body.has-browser-phone:not(.has-browser-desktop) .command{
-    max-width:calc(100vw - var(--bp-reserve) - 48px);
-    margin-right:var(--bp-reserve);
-  }
-}
+/* Centered browser pane sits cleanly above the 52px bottom capsule (zero horizontal shove) */
+body.has-browser-phone{--bp-reserve:0px}
+body.has-browser-desktop{--bp-reserve:0px}
 @media (prefers-reduced-motion:reduce){
   .bp,.bp-shot,.command{transition:none}
   .bp-live,.bp-shimmer,.bp-prog,.bp-ripple.on{animation:none}

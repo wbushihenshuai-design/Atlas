@@ -1164,8 +1164,13 @@
 }
 
 #atlasSetup .wx-dot.ok {
-  background:var(--s-lime);
-  box-shadow:0 0 9px rgba(216,224,116,.85)
+  background:#22C55E;
+  box-shadow:0 0 10px rgba(34,197,94,.88)
+}
+
+#atlasSetup .wx-dot.ok+.wx-state {
+  color:#6EE7B7;
+  font-weight:500
 }
 
 #atlasSetup .wx-dot.warn {
@@ -1499,4 +1504,108 @@
   background:rgba(106,208,255,.10);
   border:1px solid rgba(130,212,255,.28);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
+}
+
+/* ---- Pre-LLM Owner Voiceprint Recorder & ASR Selector + Interactive Dots ---- */
+#atlasSetup .setup-dots i {
+  cursor:pointer;
+  transition:transform .18s ease,background .2s ease,width .25s ease
+}
+#atlasSetup .setup-dots i:hover {
+  transform:scale(1.25)
+}
+#atlasSetup .vp-setup-card,#atlasSetup .asr-setup-card {
+  margin:10px 0 12px;
+  padding:14px 16px;
+  border-radius:18px;
+  border:1px solid rgba(255,255,255,.12);
+  background:linear-gradient(155deg,rgba(255,255,255,.065) 0%,rgba(255,255,255,.02) 48%,rgba(12,14,20,.56) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 10px 26px rgba(0,0,0,.32)
+}
+#atlasSetup .vp-setup-card.enrolled {
+  border-color:rgba(34,197,94,.34);
+  background:linear-gradient(155deg,rgba(34,197,94,.09) 0%,rgba(255,255,255,.025) 48%,rgba(12,16,18,.58) 100%)
+}
+#atlasSetup .vp-head {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-bottom:6px
+}
+#atlasSetup .vp-head b {
+  font-size:13.5px;
+  font-weight:500;
+  color:#F5F5F7
+}
+#atlasSetup .vp-sub {
+  margin:4px 0 10px;
+  font-size:12.5px;
+  line-height:1.65;
+  color:rgba(255,255,255,.64)
+}
+#atlasSetup .vp-pills {
+  display:flex;
+  gap:6px;
+  margin:6px 0 10px
+}
+#atlasSetup .vp-pill {
+  flex:1;
+  text-align:center;
+  font-size:11px;
+  padding:4px 8px;
+  border-radius:999px;
+  background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.09);
+  color:rgba(255,255,255,.46)
+}
+#atlasSetup .vp-pill.now {
+  background:rgba(96,165,250,.16);
+  border-color:rgba(96,165,250,.55);
+  color:#DBEAFE;
+  font-weight:500
+}
+#atlasSetup .vp-pill.done {
+  background:rgba(34,197,94,.16);
+  border-color:rgba(34,197,94,.48);
+  color:#86EFAC;
+  font-weight:500
+}
+#atlasSetup .vp-prompt {
+  margin:6px 0 10px;
+  padding:11px 14px;
+  border-radius:13px;
+  background:rgba(0,0,0,.36);
+  border:1px solid rgba(255,255,255,.10);
+  font-size:14.5px;
+  line-height:1.6;
+  color:#FFFFFF;
+  font-weight:500
+}
+#atlasSetup .vp-meter {
+  height:5px;
+  border-radius:999px;
+  background:rgba(255,255,255,.08);
+  overflow:hidden;
+  margin:0 0 10px
+}
+#atlasSetup .vp-meter>i {
+  display:block;
+  height:100%;
+  width:0%;
+  border-radius:999px;
+  background:linear-gradient(90deg,#38BDF8,#34D399);
+  transition:width .08s linear
+}
+#atlasSetup .vp-acts {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px
+}
+#atlasSetup .vp-acts button {
+  margin:0
+}
+#atlasSetup .risk-card.pulse-warn {
+  border-color:rgba(251,191,36,.78)!important;
+  box-shadow:0 0 0 2px rgba(251,191,36,.26),0 10px 26px rgba(0,0,0,.38)!important
 }

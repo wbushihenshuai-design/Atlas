@@ -46,7 +46,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from services.voice.asr import Asr, SenseVoiceAsr, _read_key, dashscope_transcribe, default_local_asr
+from services.voice.asr import Asr, SenseVoiceAsr, _read_key, dashscope_transcribe, default_local_asr, effective_asr_engine
 from services.voice.brain import Brain, load_token
 from services.voice.pipeline import VoiceError, VoicePipeline
 from services.voice.tts import Tts
@@ -83,7 +83,7 @@ def transcribe_pcm(asr: Asr | SenseVoiceAsr, pcm: bytes, sample_rate: int) -> st
     (or any other value) goes straight to the local engine (SenseVoiceSmall by
     default) with zero wasted cloud/whisper round-trips.
     """
-    engine = os.environ.get("ATLAS_ASR_ENGINE", "dashscope").strip().lower()
+    engine = effective_asr_engine()
     if engine == "dashscope" and _read_key():
         try:
             return dashscope_transcribe(pcm, sample_rate)

@@ -265,6 +265,286 @@
     if (d && (d.desktop === false || comp.paired || comp.connected)) renderCompanionPanel(card, d, comp);
     else renderNativeCard(card, d);
   }
+  /* ---- 免配大脑声纹录入组件（第 0 步欢迎页 + 第 3 步语音页共用，纯 HTTP 零大模型依赖） ---- */
+  const DEFAULT_VP_LINES = [
+    '贾维斯，我是你的主人，记住我的声音。',
+    '贾维斯，帮我看看今天的日程和系统状态。',
+    '以后只有听到我的声线，你才响应唤醒。',
+  ];
+  let vpRec = null;
+  function stopVpRec() {
+    if (!vpRec) return;
+    const cur = vpRec;
+    vpRec = null;
+    clearTimeout(cur.timer);
+    cancelAnimationFrame(cur.raf);
+    try { cur.proc.disconnect(); cur.src.disconnect(); cur.stream.getTracks().forEach(t => t.stop()); cur.ctx.close(); } catch (_) {}
+  }
+  function encodePcm16kB64(chunks, inRate) {
+    let total = 0;
+    for (const c of chunks) total += c.length;
+    const merged = new Float32Array(total);
+    let off = 0;
+    for (const c of chunks) { merged.set(c, off); off += c.length; }
+    const outLen = Math.max(1, Math.floor(merged.length * 16000 / Math.max(1, inRate)));
+    const pcm = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const idx = i * inRate / 16000;
+      const i0 = Math.floor(idx), i1 = Math.min(merged.length - 1, i0 + 1);
+      const s = merged[i0] + (merged[i1] - merged[i0]) * (idx - i0);
+      const cl = Math.max(-1, Math.min(1, s));
+      pcm[i] = cl < 0 ? cl * 0x8000 : cl * 0x7FFF;
+    }
+    const bytes = new Uint8Array(pcm.buffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    }
+    return btoa(bin);
+  }
+  function mountVoiceprintCard(host) {
+    const card = document.createElement('div');
+    card.className = 'vp-setup-card';
+    host.appendChild(card);
+    let session = null; // { lines: [...], got: 0 }
+    const getVpState = () => (state && state.voice && state.voice.voiceprint) || { enrolled: false, samples: 0, prompts: DEFAULT_VP_LINES };
+
+    function paint() {
+      stopVpRec();
+      if (!card.isConnected) return;
+      const vp = getVpState();
+      card.classList.toggle('enrolled', !!vp.enrolled);
+      card.replaceChildren();
+
+      const head = document.createElement('div');
+      head.className = 'vp-head';
+      const title = document.createElement('b');
+      title.textContent = '主人声纹门禁（免配大脑即可录入解锁）';
+      const dot = document.createElement('i');
+      dot.className = 'wx-dot ' + (vp.enrolled ? 'ok' : 'warn');
+      dot.setAttribute('aria-hidden', 'true');
+      const st = document.createElement('span');
+      st.className = 'wx-state';
+      st.textContent = vp.enrolled ? '已录入 · 支持声纹直接解锁' : '待录入';
+      head.append(title, dot, st);
+      card.appendChild(head);
+
+      if (!session) {
+        const sub = document.createElement('p');
+        sub.className = 'vp-sub';
+        sub.textContent = vp.enrolled
+          ? '已保存 96 维专属声纹特征：即使尚未配置大模型，在锁屏页说「你好 Atlas」也可直接声纹解锁进入 HUD。'
+          : '无需先配置大模型，现在朗读 3 句话即可完成声纹认主；录入后锁屏页直接开口即可解锁进入。';
+        card.appendChild(sub);
+        const acts = document.createElement('div');
+        acts.className = 'vp-acts';
+        const startBtn = document.createElement('button');
+        startBtn.type = 'button';
+        startBtn.className = vp.enrolled ? '' : 'trial-cta';
+        startBtn.textContent = vp.enrolled ? '重新录入三句声纹' : '立即录入三句声纹';
+        startBtn.onclick = () => action(async () => {
+          const r = await api('/voiceprint/start', {});
+          session = { lines: Array.isArray(r.lines) && r.lines.length ? r.lines : DEFAULT_VP_LINES, got: 0 };
+          paint();
+          message('已开启声纹录制，请点击按钮朗读第 1 句。');
+        });
+        acts.appendChild(startBtn);
+        if (vp.enrolled) {
+          const clrBtn = document.createElement('button');
+          clrBtn.type = 'button';
+          clrBtn.textContent = '删除声纹';
+          clrBtn.onclick = () => action(async () => {
+            const r = await api('/voiceprint/clear', {});
+            if (state && state.voice) state.voice.voiceprint = r;
+            session = null;
+            paint();
+            message('已清除本机保存的主人声纹。');
+          });
+          acts.appendChild(clrBtn);
+        }
+        card.appendChild(acts);
+        return;
+      }
+
+      const lines = session.lines;
+      const idx = Math.min(session.got, lines.length - 1);
+      const pills = document.createElement('div');
+      pills.className = 'vp-pills';
+      lines.forEach((_, i) => {
+        const p = document.createElement('span');
+        p.className = 'vp-pill' + (i < session.got ? ' done' : i === idx ? ' now' : '');
+        p.textContent = (i < session.got ? '✓ ' : '') + '第 ' + (i + 1) + ' / ' + lines.length + ' 句';
+        pills.appendChild(p);
+      });
+      const promptEl = document.createElement('div');
+      promptEl.className = 'vp-prompt';
+      promptEl.textContent = '「' + lines[idx] + '」';
+      const meter = document.createElement('div');
+      meter.className = 'vp-meter';
+      const bar = document.createElement('i');
+      meter.appendChild(bar);
+      const acts = document.createElement('div');
+      acts.className = 'vp-acts';
+      const recBtn = document.createElement('button');
+      recBtn.type = 'button';
+      recBtn.className = 'trial-cta';
+      recBtn.textContent = '开始朗读第 ' + (idx + 1) + ' 句';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.textContent = '取消录入';
+      cancelBtn.onclick = () => { session = null; paint(); message('已取消本次声纹录入。'); };
+
+      const finishSentence = async () => {
+        if (!vpRec) return;
+        const cur = vpRec;
+        stopVpRec();
+        bar.style.width = '0%';
+        recBtn.disabled = true;
+        recBtn.textContent = '正在提取声纹…';
+        try {
+          const pcm_b64 = encodePcm16kB64(cur.chunks, cur.rate);
+          const res = await api('/voiceprint/sample', { pcm_b64, sample_rate: 16000 });
+          if (!res.ok) {
+            recBtn.disabled = false;
+            recBtn.textContent = '重读第 ' + (idx + 1) + ' 句';
+            message(res.message || '声音偏轻或偏短，请靠近麦克风自然读出整句。', true);
+            return;
+          }
+          session.got = Number(res.got || (session.got + 1));
+          if (res.done) {
+            if (state && state.voice) state.voice.voiceprint = res.status || { enrolled: true, samples: 3, prompts: lines };
+            session = null;
+            paint();
+            message('✓ 三句主人声纹录入成功！即便尚未配置大脑，锁屏页也可直接用声纹解锁进入。');
+            return;
+          }
+          paint();
+          message('第 ' + session.got + ' 句已采集，请继续朗读第 ' + (session.got + 1) + ' 句。');
+        } catch (err) {
+          recBtn.disabled = false;
+          recBtn.textContent = '重读第 ' + (idx + 1) + ' 句';
+          message((err && err.message) || '声纹上传失败，请重试', true);
+        }
+      };
+
+      recBtn.onclick = async () => {
+        if (vpRec) { await finishSentence(); return; }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          message('当前连接非 HTTPS（或非 localhost），浏览器禁止麦克风录音；请改用 https:// 访问。', true);
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          });
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          const ctx = new Ctx();
+          const src = ctx.createMediaStreamSource(stream);
+          const proc = ctx.createScriptProcessor(4096, 1, 1);
+          const chunks = [];
+          let peakLvl = 0;
+          proc.onaudioprocess = ev => {
+            const ch = ev.inputBuffer.getChannelData(0);
+            chunks.push(new Float32Array(ch));
+            let sum = 0;
+            for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
+            peakLvl = Math.min(1, Math.sqrt(sum / Math.max(1, ch.length)) * 6.5);
+          };
+          src.connect(proc);
+          proc.connect(ctx.destination);
+          const tick = () => {
+            if (!vpRec) return;
+            bar.style.width = Math.round(peakLvl * 100) + '%';
+            vpRec.raf = requestAnimationFrame(tick);
+          };
+          vpRec = {
+            stream, ctx, src, proc, chunks, rate: ctx.sampleRate || 48000, raf: 0,
+            timer: setTimeout(() => { finishSentence(); }, 3800)
+          };
+          vpRec.raf = requestAnimationFrame(tick);
+          recBtn.textContent = '正在聆听… 读完点此提交';
+          message('请自然清晰地读出上方句子（读完点击按钮，或 3.8 秒自动提交）…');
+        } catch (_) {
+          message('麦克风权限被拒绝或设备不可用，请允许浏览器麦克风权限后重试。', true);
+        }
+      };
+
+      acts.append(recBtn, cancelBtn);
+      card.append(pills, promptEl, meter, acts);
+    }
+    paint();
+  }
+
+  function mountAsrConfig(host) {
+    const card = document.createElement('div');
+    card.className = 'asr-setup-card';
+    const voice = (state && state.voice) || {};
+    let mode = voice.asr_mode === 'dashscope' && voice.asr_has_key ? 'dashscope' : (voice.asr === 'dashscope' && voice.asr_has_key ? 'dashscope' : 'sensevoice');
+    const head = document.createElement('div');
+    head.className = 'vp-head';
+    const title = document.createElement('b');
+    title.textContent = '语音转文字引擎（ASR）';
+    const badge = document.createElement('span');
+    badge.className = 'wx-state';
+    head.append(title, badge);
+    const seg = document.createElement('div');
+    seg.className = 'setup-choices';
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', '语音识别引擎');
+    const desc = document.createElement('p');
+    desc.className = 'vp-sub';
+    const keyWrap = document.createElement('label');
+    keyWrap.textContent = voice.asr_has_key ? '阿里百炼 API Key（已保存，留空保留）' : '阿里百炼 API Key（DASHSCOPE_API_KEY，sk-...）';
+    const keyIn = document.createElement('input');
+    keyIn.type = 'password';
+    keyIn.placeholder = 'sk-...（开通百炼 qwen3-asr-flash 云端高精识别）';
+    keyIn.autocomplete = 'off';
+    keyIn.readOnly = !!voice.asr_managed;
+    keyWrap.appendChild(keyIn);
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.textContent = '保存语音识别设置';
+    const btns = [];
+    const syncAsrUi = () => {
+      btns.forEach(([b, v]) => b.setAttribute('aria-pressed', String(mode === v)));
+      const activeCloud = voice.asr === 'dashscope' && voice.asr_has_key;
+      badge.textContent = activeCloud ? '当前生效：云端高精度（百炼）' : '当前生效：本机离线 SenseVoice';
+      keyWrap.hidden = mode !== 'dashscope';
+      desc.textContent = mode === 'sensevoice'
+        ? '本机 CPU 离线 SenseVoiceSmall（免 Key、零费用、已启用轻声自动增益补偿）；若觉得中英混杂或专有名词识别不够准，可切到右侧「云端高精度」。'
+        : '阿里百炼 qwen3-asr-flash 云端大模型识别：普通话、方言口音与中英混杂准确率显著更高（断网时自动回退本机离线识别）。';
+    };
+    for (const [val, label] of [['sensevoice', '本机离线（免 Key）'], ['dashscope', '云端高精度（阿里百炼）']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = () => {
+        mode = val;
+        syncAsrUi();
+        if (val === 'sensevoice') {
+          action(async () => {
+            const r = await api('/asr/save', { engine: 'sensevoice' });
+            if (state && state.voice) Object.assign(state.voice, { asr: r.asr, asr_mode: r.asr_mode, asr_has_key: r.asr_has_key });
+            syncAsrUi();
+            message('已切换为本机离线 SenseVoice 语音识别（已启用麦克风轻声增益优化）。');
+          });
+        }
+      };
+      btns.push([b, val]);
+      seg.appendChild(b);
+    }
+    saveBtn.onclick = () => action(async () => {
+      const r = await api('/asr/save', { engine: mode, api_key: keyIn.value.trim() });
+      keyIn.value = '';
+      if (state && state.voice) Object.assign(state.voice, { asr: r.asr, asr_mode: r.asr_mode, asr_has_key: r.asr_has_key });
+      keyWrap.childNodes[0].nodeValue = r.asr_has_key ? '阿里百炼 API Key（已保存，留空保留）' : '阿里百炼 API Key（DASHSCOPE_API_KEY，sk-...）';
+      syncAsrUi();
+      message(r.asr === 'dashscope' ? '✓ 已启用阿里百炼云端高精度语音识别（qwen3-asr-flash）！' : '已切换为本机离线语音识别。');
+    });
+    card.append(head, seg, desc, keyWrap, saveBtn);
+    syncAsrUi();
+    host.appendChild(card);
+  }
   let trialTimer = null, trialWatch = null;
   async function trialApi(path, data) {
     const response = await fetch('/api/hud/setup/trial' + path, {method: data ? 'POST' : 'GET', headers: data ? {'Content-Type': 'application/json'} : {}, body: data ? JSON.stringify(data) : undefined, cache: 'no-store'});
@@ -360,7 +640,7 @@
   function modelView(mode) {
     $('setupContent').replaceChildren();
     const choices = document.createElement('div'); choices.className = 'setup-choices'; $('setupContent').appendChild(choices);
-    for (const [value, label] of [['local', '本机 Ollama'], ['cloud', '云端模型'], ['trial', '公众号体验额度']]) {
+    for (const [value, label] of [['trial', '公众号体验额度'], ['cloud', '云端模型'], ['local', '本机 Ollama']]) {
       const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', String(mode === value));
       if (state.managed && value !== 'trial') { b.disabled = true; b.dataset.unavailable = 'true'; }
       b.onclick = () => { if (mode !== value && value !== 'trial') Object.assign(draft, value === 'local' ? {provider:'ollama',base_url:'http://127.0.0.1:11434/v1',model:'qwen2.5:7b',api_key:''} : {provider:'custom',base_url:'https://api.deepseek.com/v1',model:'deepseek-chat',api_key:''}); modelView(value); }; choices.appendChild(b);
@@ -474,11 +754,18 @@
     button('测试连接', async () => { const check = await api('/model/test', {...draft}); message(check.chat_ok ? '对话已通过 · 工具调用' + (check.tools_ok ? '已通过' : '不可用') : '对话测试失败，请检查配置', !check.chat_ok); });
     if (!state.managed) button('保存并重新验证', async () => { await api('/model/save', {...draft}); draft.api_key = ''; state = await api(); message('已保存到部署主机，重启后继续生效。'); });
   }
+  let wxAutoSaveFn = null;
   function render() {
-    stopPreview(); stopCompWatch(); riskSync = null;
+    stopPreview(); stopCompWatch(); stopVpRec(); riskSync = null; wxAutoSaveFn = null;
     $('setupTitle').textContent = titles[step]; $('setupLead').textContent = leads[step]; $('setupProgress').textContent = (step + 1) + ' / 6';
     const dots = $('setupDots');
-    if (!dots.children.length) dots.innerHTML = '<i></i><i></i><i></i><i></i><i></i><i></i>';
+    if (!dots.children.length) {
+      dots.innerHTML = '<i></i><i></i><i></i><i></i><i></i><i></i>';
+      [...dots.children].forEach((d, idx) => {
+        d.title = '跳至第 ' + (idx + 1) + ' 步：' + titles[idx];
+        d.onclick = () => { if (!busy && state && idx !== step) action(async () => { step = idx; await api('/state', {step}); render(); }); };
+      });
+    }
     [...dots.children].forEach((d, i) => { d.className = i < step ? 'done' : i === step ? 'now' : ''; });
     $('setupContent').replaceChildren(); message(''); $('setupBack').disabled = step === 0;
     $('setupNext').textContent = step === 5 ? '进入 HUD' : '继续';
@@ -488,25 +775,30 @@
       badge.className = 'oobe-badge';
       badge.textContent = 'PERSONAL AI · 免账号密码 · 声纹认主';
       $('setupContent').appendChild(badge);
-      line('像激活一台全新的个人设备：先连接大脑，再录入三句专属声纹，以后公网或手机一句话即可解锁。');
-      button('先看看 HUD', async () => close());
+      line('像激活一台全新的个人设备：可现在直接录入三句主人声纹（未配大脑也能声纹解锁进入 HUD），再按需领取体验额度或连接自己的模型。');
+      mountVoiceprintCard($('setupContent'));
+      button('先进入 HUD', async () => close());
     }
-    if (step === 1) modelView(draft.provider === 'ollama' ? 'local' : 'cloud');
+    if (step === 1) {
+      modelView(!state.configured ? 'trial' : (draft.provider === 'ollama' ? 'local' : 'cloud'));
+      if (!state.configured) {
+        button('先去录声纹 / 配微信（免配大脑）', async () => { step = 3; await api('/state', {step}); render(); });
+      }
+    }
     if (step === 2) {
       line(state.first_reply ? '这套配置已收到真实回复。可以继续，也可以重新发送问候。' : '点击发送「你好 Atlas，请用一句话介绍你自己。」');
       button(state.first_reply ? '重新发送问候' : '发送第一句话', async () => { const reply = await api('/chat', {}); state = await api(); message(reply.text); });
     }
     if (step === 3) {
-      line('唤醒词为“贾维斯 / Jarvis”。语音识别服务：' + state.voice.asr + '；播报引擎：' + state.voice.tts + '。云端服务会处理录音。');
-      line('录音需要安全上下文：请用 HTTPS 或本机 http://localhost 打开。局域网明文 HTTP 下，开启 ATLAS_TLS_SELF_SIGNED=1（或运行 bash install.sh --https）后用 https:// 打开即可录音。启用后看 HUD 字幕确认识别文字，听一句回复，再试喊唤醒词。');
+      line('唤醒词为“贾维斯 / Jarvis / Atlas”。在下方可录入主人声纹、切换本机/云端高精度语音识别，并试听播报音色。');
+      mountVoiceprintCard($('setupContent'));
+      mountAsrConfig($('setupContent'));
       const voiceWrap = document.createElement('div'); voiceWrap.className = 'setup-voices'; $('setupContent').appendChild(voiceWrap);
       loadVoicePicker(voiceWrap);
       button('启用免提并试音', async () => { if (!window.liveSend || !window.liveSend({type:'llm_status'})) throw new Error('语音服务尚未连接'); if (!window.hudToggleWebMic) throw new Error('浏览器语音模块未就绪'); window.hudToggleWebMic(); message('请说一句话，识别文字和唤醒结果会显示在这里。'); });
-      button('录入三句声纹', async () => { if (!window.liveSend || !window.liveSend({type:'voiceprint_start'})) throw new Error('语音服务尚未连接'); close(); if (window.hudEnsureMicForEnroll) window.hudEnsureMicForEnroll(); });
-      button('删除声纹', async () => { if (!window.liveSend || !window.liveSend({type:'voiceprint_clear'})) throw new Error('语音服务尚未连接'); message('已发送删除请求，请查看 HUD 回执。'); });
     }
     if (step === 4) {
-      /* 本机微信状态卡片（跨平台检测）→ 封号风险必选门禁 → 权限 → 折叠高级桥接 */
+      /* 本机微信状态卡片（跨平台检测）→ 封号风险必选门禁 → 权限（勾选即自动保存生效） → 折叠高级桥接 */
       const statusCard = document.createElement('div'); statusCard.className = 'wechat-status'; $('setupContent').appendChild(statusCard);
       renderWechatStatus(statusCard);
       const risk = document.createElement('div'); risk.className = 'risk-card';
@@ -523,19 +815,52 @@
       $('setupContent').appendChild(risk);
       const grants = {...state.wechat_permissions};
       const writeInputs = [];
+      const grantLabels = { read: '读取会话', send: '发送消息', add_friend: '添加好友', call: '发起通话' };
+      const persistWechatNow = async () => {
+        if (!riskInput.checked) {
+          grants.send = false; grants.add_friend = false; grants.call = false;
+          writeInputs.forEach(inp => { inp.checked = false; });
+        }
+        const payload = { ...grants, risk_accepted: riskInput.checked };
+        await api('/wechat', payload);
+        if (state) {
+          state.wechat_permissions = { read: !!grants.read, send: !!grants.send, add_friend: !!grants.add_friend, call: !!grants.call };
+          state.wechat_risk_accepted = riskInput.checked;
+        }
+        const activeNames = Object.entries(state ? state.wechat_permissions : grants).filter(([, v]) => v).map(([k]) => grantLabels[k] || k);
+        message(activeNames.length ? '✓ 微信权限已实时保存并生效：' + activeNames.join('、') + '（外发操作逐次确认）' : '已保存（当前未勾选个人微信操作权限）。');
+      };
+      wxAutoSaveFn = persistWechatNow;
       const grantGrid = document.createElement('div'); grantGrid.className = 'wx-grants';
       for (const [key, label, isWrite] of [['read','读取会话和联系人',false],['send','发送消息（逐次确认）',true],['add_friend','添加好友（逐次确认）',true],['call','发起通话（逐次确认）',true]]) {
         const wrap = document.createElement('label'); wrap.className = 'setup-check';
         const input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!grants[key];
-        input.onchange = () => { grants[key] = input.checked; };
-        if (isWrite) { input.dataset.riskGated = '1'; writeInputs.push(input); }
+        input.onchange = () => {
+          grants[key] = input.checked;
+          persistWechatNow().catch(err => message((err && err.message) || '权限保存失败，请点击下方保存微信权限重试', true));
+        };
+        if (isWrite) {
+          input.dataset.riskGated = '1';
+          writeInputs.push(input);
+          wrap.addEventListener('click', ev => {
+            if (!riskInput.checked) {
+              ev.preventDefault();
+              risk.classList.add('pulse-warn');
+              setTimeout(() => risk.classList.remove('pulse-warn'), 1200);
+              message('请先勾选上方「我已知晓上述风控与封号风险」，即可勾选发送消息、加好友或通话权限。', true);
+            }
+          });
+        }
         wrap.append(input, document.createTextNode(label)); grantGrid.appendChild(wrap);
       }
       $('setupContent').appendChild(grantGrid);
       riskSync = () => writeInputs.forEach(input => { input.disabled = !riskInput.checked; });
-      riskInput.onchange = riskSync;
+      riskInput.onchange = () => {
+        riskSync();
+        persistWechatNow().catch(err => message((err && err.message) || '权限保存失败', true));
+      };
       riskSync();
-      button('保存微信权限', async () => { await api('/wechat', {...grants, risk_accepted: riskInput.checked}); state = await api(); message('权限已保存。外发操作仍需逐次确认。'); });
+      button('保存微信权限', async () => { await persistWechatNow(); state = await api(); });
       button('撤销全部微信权限', async () => { await api('/wechat',{}); state = await api(); render(); message('个人微信权限已全部撤销。'); });
       /* 远程桥接收进折叠高级面板；连接方式用分段按钮，不再使用原生 <select> */
       const adv = document.createElement('details'); adv.className = 'setup-advanced';
@@ -555,7 +880,11 @@
         modeBtns.push([b, value]); seg.appendChild(b);
       }
       const saveConn = document.createElement('button'); saveConn.type = 'button'; saveConn.textContent = '保存连接方式';
-      saveConn.onclick = () => action(async () => { await api('/wechat/connection', {mode, url: url.value, token: token.value}); token.value = ''; state = await api(); render(); message('连接方式已保存，旧权限已撤销，请重新选择授权。账号尚未核验。'); });
+      saveConn.onclick = () => action(async () => {
+        const res = await api('/wechat/connection', {mode, url: url.value, token: token.value});
+        token.value = ''; state = await api(); render();
+        message(res.permissions_cleared ? '远程桥接地址已更新，请重新勾选微信操作权限。' : '✓ 连接方式已保存，已开启的微信操作权限继续生效。');
+      });
       advBody.append(seg, url, token, bridgeNote, saveConn);
       syncMode();
       adv.appendChild(advBody);
@@ -565,10 +894,13 @@
       $('setupContent').appendChild(footNote);
     }
     if (step === 5) {
+      const vpOk = !!(state.voice && state.voice.voiceprint && state.voice.voiceprint.enrolled);
+      const wxPerms = Object.entries(state.wechat_permissions || {}).filter(([, v]) => v).map(([k]) => ({read:'读取会话',send:'发送消息',add_friend:'添加好友',call:'发起通话'}[k] || k));
       line('文字对话：' + (state.first_reply ? '已收到真实回复' : '待验证'));
       line('工具调用：' + (state.model_check?.tools_ok ? '已通过' : '待验证或不可用'));
-      line('语音：请以实际试音和唤醒回执为准；微信账号：待核验。');
-      line('从 HUD 菜单的“设置”可重新检查和修改授权。');
+      line('主人声纹：' + (vpOk ? '已录入（锁屏页可直接声纹解锁）' : '未录入（随时可在设置中补录）'));
+      line('个人微信权限：' + (wxPerms.length ? '已生效（' + wxPerms.join('、') + '）' : '未开启（随时可在设置中开启）'));
+      line('从 HUD 菜单的“设置”可随时调整大脑、语音与微信授权。');
     }
     root.querySelectorAll('[data-unavailable]').forEach(b => { b.disabled = true; });
     root.querySelector('.setup-layout').scrollTop = 0;
@@ -598,10 +930,11 @@
     catch (_) { if (token === openToken && !root.hidden) { $('setupTitle').textContent = '设置服务未连接'; $('setupLead').textContent = '请检查部署服务是否已启动。'; message('当前页面无法读取真实配置。请稍后重试。',true); } }
     finally { if (token === openToken) { root.removeAttribute('aria-busy'); $('setupBack').disabled = !state || step === 0; $('setupNext').disabled = !state; } }
   }
-  function close() { openToken++; clearTimeout(trialTimer); clearInterval(trialWatch); stopCompWatch(); stopPreview(); root.hidden = true; root.removeAttribute('aria-busy'); draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
+  function close() { openToken++; clearTimeout(trialTimer); clearInterval(trialWatch); stopCompWatch(); stopPreview(); stopVpRec(); root.hidden = true; root.removeAttribute('aria-busy'); draft.api_key = ''; root.querySelectorAll('input[type=password]').forEach(input => { input.value = ''; }); if (lastFocus?.isConnected) lastFocus.focus(); }
   $('setupClose').onclick = close;
   $('setupBack').onclick = () => action(async () => { step = Math.max(0,step-1); await api('/state',{step}); render(); });
   $('setupNext').onclick = () => action(async () => {
+    if (step === 4 && wxAutoSaveFn) { try { await wxAutoSaveFn(); } catch (_) {} }
     state = await api();
     if (step === 1 && !state.configured) throw new Error('请先保存可用的大脑配置，或稍后继续。');
     if (step === 1 && !state.managed) {

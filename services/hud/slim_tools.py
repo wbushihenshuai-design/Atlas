@@ -679,7 +679,7 @@ class SlimToolExecutor:
         self.plugins = plugin_hub or SlimPluginHub()
         self.agent_browser_bin = agent_browser_bin or _discover_agent_browser()
         self.chromium_bin = chromium_bin or _discover_chromium()
-        self.tool_defs = build_openai_tools(self.plugins)
+        self._tool_defs_override: list[dict[str, Any]] | None = None
         self.hud_emit: Any = None
         self.voice_changed_cb: Any = None
         self._last_browser_activity: float = 0.0
@@ -687,6 +687,16 @@ class SlimToolExecutor:
         self._browser_lock = asyncio.Lock()
         self._browser_mode: str = "mobile"  # "mobile" = iPhone 13 Pro Max 428×926, "desktop" = 1280×800
         self._viewport_applied: str | None = None
+
+    @property
+    def tool_defs(self) -> list[dict[str, Any]]:
+        if self._tool_defs_override is not None:
+            return self._tool_defs_override
+        return build_openai_tools(self.plugins)
+
+    @tool_defs.setter
+    def tool_defs(self, value: list[dict[str, Any]] | None) -> None:
+        self._tool_defs_override = value
 
     def _resolve_read_path(self, raw_path: str) -> Path:
         p = Path(raw_path).expanduser()

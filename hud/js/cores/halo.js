@@ -620,7 +620,7 @@ SKCORES.halo = function () {
         vec3 cGlass = auroraStop(0.5 - 0.38 * (cardPos.x / max(uBrainRect.z, 0.1)));
         vC = mix(cCore, mix(cGlass, vec3(0.90, 0.95, 1.00), 0.45), bm * 0.85);
 
-        float vanishBehindGlass = smoothstep(0.98, 0.60, uBrainMorph);
+        float vanishBehindGlass = (1.0 - smoothstep(0.55, 0.92, uBrainMorph));
         float coreDensityGuard = 0.20 + 0.80 * smoothstep(0.14, 0.78, length(genPos.xy));
         float genVis = mix(1.0, coreDensityGuard * (0.38 + 0.62 * (1.0 - uGenesis)), step(0.0005, uGenesis));
         float transitBoost = (1.0 + 0.65 * flight) * (1.0 + 0.48 * photonSurge + 0.34 * lensGlow + 0.55 * singFlash);
@@ -779,7 +779,7 @@ SKCORES.halo = function () {
         float shimmer = 0.74 + 0.26 * sin(uTime * (1.6 + sd1 * 3.0) + sd2 * 40.0);
         float visMorph = mix(visCirc, smoothstep(0.98, 0.10, s), max(uListen, uSpeak));
         float speakSlenderDim = mix(1.0, 0.12 * smoothstep(0.0, 0.18, 1.0 - abs(xNorm)), uSpeak);
-        float vanishBehindGlass = smoothstep(0.98, 0.60, uBrainMorph);
+        float vanishBehindGlass = (1.0 - smoothstep(0.55, 0.92, uBrainMorph));
         float coreDensityGuard = 0.22 + 0.78 * smoothstep(0.14, 0.78, length(genPos.xy));
         float genVis = mix(1.0, coreDensityGuard * (0.36 + 0.64 * (1.0 - uGenesis)), step(0.0005, uGenesis));
 
@@ -837,7 +837,7 @@ SKCORES.halo = function () {
         vec3 warm = vec3(0.98, 0.74, 0.42);
         vec3 cool = vec3(0.76, 0.90, 1.00);
         vC = mix(cool, warm, aH.y * 0.85);
-        float vanish = smoothstep(0.98, 0.60, uBrainMorph) * smoothstep(0.55, 0.08, uGenesis);
+        float vanish = (1.0 - smoothstep(0.55, 0.92, uBrainMorph)) * smoothstep(0.55, 0.08, uGenesis);
         vA = (0.30 + 0.44 * pulse) * smoothstep(5.1, 1.9, dist) * (0.9 + 0.35 * uAudio) * vanish * uFade;
         gl_PointSize = (2.0 + aH.x * 1.3) * uPixel * (6.8 / -mv.z) * uZoom;
       }
@@ -868,7 +868,7 @@ SKCORES.halo = function () {
   let zoom = 1, zoomGoal = 1;
   const onWheel = (e) => {
     if (typeof machLive === 'function' && machLive()) return;
-    if (window.BW && window.BW.open) return;
+    if ((window.BW && window.BW.open) || document.body.classList.contains('has-browser-phone')) return;
     e.preventDefault();
     zoomGoal = Math.min(1.65, Math.max(0.72, zoomGoal * Math.exp(-e.deltaY * 0.0012)));
   };
@@ -963,7 +963,8 @@ SKCORES.halo = function () {
       const isListening = (st === 'listening' || webRec) && st !== 'speaking';
       const isThinking = st === 'thinking';
       const isSpeaking = st === 'speaking';
-      const brainOpenNow = !!(window.BW && window.BW.open);
+      const bpOpenNow = document.body.classList.contains('has-browser-phone');
+      const brainOpenNow = !!(window.BW && window.BW.open) || bpOpenNow;
       const isSleeping = document.body.classList.contains('voice-sleep') && !isListening && !isThinking && !isSpeaking && !brainOpenNow;
 
       listenM = skEase(listenM, (isListening || isThinking) ? 1 : 0, 0.012, dt);
@@ -993,23 +994,36 @@ SKCORES.halo = function () {
 
       /* Track centered #brainWin state & exact world-space rectangle (smooth 0.68s open/close choreography) */
       if (brainOpenNow) {
-        brainM = Math.min(1, brainM + dt / 0.68);
+        brainM = Math.min(1, brainM + dt / 0.48);
       } else {
-        brainM = Math.max(0, brainM - dt / 0.68);
+        brainM = Math.max(0, brainM - dt / 0.48);
       }
 
       const vw = Math.max(1, innerWidth);
       const vh = Math.max(1, innerHeight);
       const halfHWorld = Math.tan((camera.fov * Math.PI) / 360) * camera.position.z;
       const halfWWorld = halfHWorld * (vw / vh);
-      const targetPxW = Math.min(680, vw - 36);
-      const targetPxH = Math.min(vh * 0.74, 640);
-      HU.uBrainRect.value.set(
-        camera.position.x,
-        camera.position.y,
-        (targetPxW * 0.5 / vw) * (halfWWorld * 2),
-        (targetPxH * 0.5 / vh) * (halfHWorld * 2)
-      );
+      const bpEl = bpOpenNow && !(window.BW && window.BW.open) && document.getElementById ? document.getElementById('browserPhone') : null;
+      const bpBox = bpEl && !bpEl.hidden && bpEl.getBoundingClientRect ? bpEl.getBoundingClientRect() : null;
+      if (bpBox && bpBox.width > 40 && bpBox.height > 40) {
+        const cxN = ((bpBox.left + bpBox.width * 0.5) / vw) * 2 - 1;
+        const cyN = 1 - ((bpBox.top + bpBox.height * 0.5) / vh) * 2;
+        HU.uBrainRect.value.set(
+          camera.position.x + cxN * halfWWorld,
+          camera.position.y + cyN * halfHWorld,
+          (bpBox.width * 0.5 / vw) * (halfWWorld * 2),
+          (bpBox.height * 0.5 / vh) * (halfHWorld * 2)
+        );
+      } else {
+        const targetPxW = Math.min(680, vw - 36);
+        const targetPxH = Math.min(vh * 0.74, 640);
+        HU.uBrainRect.value.set(
+          camera.position.x,
+          camera.position.y,
+          (targetPxW * 0.5 / vw) * (halfWWorld * 2),
+          (targetPxH * 0.5 / vh) * (halfHWorld * 2)
+        );
+      }
 
       renderer.setClearColor(0x010203, 1);
       if (window.HUD_AMBIENT) {

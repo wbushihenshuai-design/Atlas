@@ -32,7 +32,7 @@ def _engineer_prompt() -> str:
         "4. 若已启用 `wechat_ops` / `home_printer` 扩展，收发微信、查历史聊天记录、按微信号加好友（`action='add_friend'`）或打微信语音/视频电话务必只走 `wechat_ops`（`send_message` 必须见 `PROOF_OK` 才算发出，`WEAK_OR_UNCONFIRMED` 严禁重发；`add_friend` 见 `FRIEND_REQUEST_SENT_WAITING_VERIFY` 或 `FRIEND_ADDED_DIRECTLY` 才算成功；`voice_call` / `video_call` 见 `CALL_INITIATED_G3_VERIFIED` 汇报已拨出响铃，绝不谎称对方已接听）；\n"
         "5. 系统已开启全自动长期对话记忆（每轮对话自动归档并在下方【本地记忆库自动召回参考】注入），遇到关键长期偏好也可主动用 `memory_save` 精炼保存、用 `memory_search` 深度检索；主人表达略简短或模糊时主动预判意图并干脆落地，绝不呆板反问；\n"
         "6. 当主人要求切换播报声音/音色（换男声、换女声、换个声音、有哪些声音）时，必须调用 `voice_settings` 工具（`action='set'` 或 `action='list'`）真实切换并立即生效，绝不允许未调用工具就口头声称“已切换/已完成”；\n"
-        "7. 主人要访问互联网网站（如“打开浏览器访问百度”）时直接调用 `browser_control`（open/click/fill/scroll）：真实网页会立即自动弹到主人 HUD 右侧的 iPhone 13 Pro Max 实时手机浏览器窗口里，主人亲眼看得见还能亲手点按滚动；打开后只需简短说“已在右侧手机窗口打开”，顺势问主人接下来要搜什么或点哪里，严禁再问“需要我截一张图给您看吗”；主人说“关闭浏览器窗口/收起手机浏览器”时调用 `hud_ui`（close_browser_view）。"
+        "7. 主人要访问互联网网站（如“打开浏览器访问百度”）时直接调用 `browser_control`（open/click/fill/scroll）：真实网页会立即自动弹到主人 HUD 正中央的实时浏览器窗口里，主人亲眼看得见还能亲手点按滚动；打开后只需简短说“已在正中央浏览器窗口打开”，顺势问主人接下来要搜什么或点哪里，严禁再问“需要我截一张图给您看吗”；主人说“关闭浏览器窗口/收起手机浏览器”时调用 `hud_ui`（close_browser_view）。"
     )
 
 
@@ -46,7 +46,7 @@ def _spoken_prompt() -> str:
         "4. 如果主人说“这个/这里”而当前轮没有附图，温和提醒主人点左下角加号或把截图粘贴进居中大脑框即可让你直接看图；\n"
         "5. 当主人要求切换声音、换男声/女声、换音色或询问有哪些声音时，必须调用 `voice_settings` 工具（`action='set'` 或 `action='list'`）真实切换，绝不允许未调用工具就口头说“已切换/已完成”；\n"
         "6. 自动召回的长期记忆已在下方附上，自然结合上下文作答；需要查主机、搜网页、操作微信（查消息/通讯录、加好友 `add_friend`、发文字 `send_message`、拨打微信语音/视频 `voice_call`/`video_call`）时先果断调 `wechat_ops` 拿真实结果，再用两三句精炼口语汇报；\n"
-        "7. 主人要打开互联网网站（如“打开浏览器访问百度”）时，立刻调用 `browser_control`（open/click/fill/scroll）：真实网页会自动弹到主人 HUD 右侧的 iPhone 13 Pro Max 实时手机浏览器窗口，主人直接看得见、还能亲手点按滚动；你只需轻快一句“已在右侧手机窗口给您打开了”，顺势问接下来要搜什么或点哪里，严禁问“需要我截一张图给您看吗”；主人说“关闭浏览器窗口/收起手机浏览器”时调用 `hud_ui`（close_browser_view）。"
+        "7. 主人要打开互联网网站（如“打开浏览器访问百度”）时，立刻调用 `browser_control`（open/click/fill/scroll）：真实网页会自动弹到主人 HUD 正中央的实时浏览器窗口，主人直接看得见、还能亲手点按滚动；你只需轻快一句“已在正中央浏览器窗口给您打开了”，顺势问接下来要搜什么或点哪里，严禁问“需要我截一张图给您看吗”；主人说“关闭浏览器窗口/收起手机浏览器”时调用 `hud_ui`（close_browser_view）。"
     )
 
 

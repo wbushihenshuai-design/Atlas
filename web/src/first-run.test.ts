@@ -91,3 +91,61 @@ it('locks navigation while loading and ignores a response after the panel was cl
   expect(root.hidden).toBe(true);
   expect(document.activeElement?.id).toBe('opener');
 });
+
+it('opens official-account trial credit tab by default when unconfigured and auto-saves WeChat checkboxes', async () => {
+  document.body.innerHTML = '<div id="menuPop"></div>';
+  const savedWechatCalls: Array<Record<string, unknown>> = [];
+  const state = {
+    configured: false, completed: false, first_reply: false, step: 0, managed: false,
+    provider: { provider_id: 'custom', base_url: 'https://example.test/v1', model: 'example', has_key: false },
+    wechat_permissions: {}, wechat_risk_accepted: false,
+    wechat: { mode: 'local', local_helpers: true, bridge_configured: false, url: '' },
+    voice: { asr: 'sensevoice', tts: 'edge', voiceprint: { enrolled: false, samples: 0 } },
+    model_check: { tools_ok: true },
+  };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, opts?: { body?: string }) => {
+    if (url.endsWith('/state')) Object.assign(state, JSON.parse(opts?.body || '{}'));
+    if (url.endsWith('/trial/status')) {
+      return { ok: true, json: async () => ({ ok: true, step: 'need_wechat_scan', wechat_activated: false }) };
+    }
+    if (url.endsWith('/wechat')) {
+      const body = JSON.parse(opts?.body || '{}');
+      savedWechatCalls.push(body);
+      state.wechat_risk_accepted = !!body.risk_accepted;
+      state.wechat_permissions = { read: !!body.read, send: !!body.send, add_friend: !!body.add_friend, call: !!body.call };
+      return { ok: true, json: async () => ({ ok: true, permissions: state.wechat_permissions }) };
+    }
+    if (url.endsWith('/wechat/detect')) {
+      return { ok: true, json: async () => ({ ok: true, os: 'linux', desktop: true, installed: true, running: true, ui_automation_ready: true, login_state: 'logged_in', message: '已登录' }) };
+    }
+    return { ok: true, json: async () => structuredClone(state) };
+  }));
+  Element.prototype.scrollIntoView = vi.fn();
+  window.eval(source); await flush();
+  const root = document.querySelector<HTMLElement>('#atlasSetup')!;
+  // Step 0 shows pre-LLM voiceprint enrollment button immediately
+  expect(within(root).getByRole('button', { name: '立即录入三句声纹' })).toBeTruthy();
+
+  // Advance to Step 1 -> '公众号体验额度' must be pressed by default!
+  within(root).getByRole('button', { name: '继续' }).click(); await flush();
+  const trialTab = within(root).getByRole('button', { name: '公众号体验额度' });
+  expect(trialTab.getAttribute('aria-pressed')).toBe('true');
+
+  // Jump to Step 4 via clickable step dot and verify ticking checkboxes auto-saves immediately
+  const dots = root.querySelectorAll<HTMLElement>('#setupDots i');
+  dots[4].click(); await flush();
+  expect(root.textContent).toContain('连接个人微信');
+
+  const riskBox = root.querySelector<HTMLInputElement>('#riskAccept')!;
+  riskBox.checked = true;
+  riskBox.dispatchEvent(new Event('change', { bubbles: true }));
+  await flush();
+
+  const sendBox = within(root).getByLabelText<HTMLInputElement>('发送消息（逐次确认）');
+  expect(sendBox.disabled).toBe(false);
+  sendBox.checked = true;
+  sendBox.dispatchEvent(new Event('change', { bubbles: true }));
+  await flush();
+
+  expect(savedWechatCalls.at(-1)).toMatchObject({ risk_accepted: true, send: true });
+});

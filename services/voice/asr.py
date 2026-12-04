@@ -40,12 +40,31 @@ def _read_key() -> str:
     k = os.environ.get("DASHSCOPE_API_KEY", "").strip()
     if k:
         return k
+    try:
+        from services.hud import setup_store
+        saved_k = str(setup_store.read().get("dashscope_api_key") or "").strip()
+        if saved_k:
+            return saved_k
+    except Exception:
+        pass
     here = os.path.dirname(os.path.abspath(__file__))
     stash = os.path.join(os.path.dirname(os.path.dirname(here)), "tmp", "dashscope-key.txt")
     if os.path.exists(stash):
         with open(stash, "r", encoding="ascii") as fh:
             return fh.read().strip()
     return ""
+
+
+def effective_asr_engine() -> str:
+    """Return active ASR engine ('dashscope' | 'sensevoice' | 'whisper'), honoring UI setup.json override."""
+    try:
+        from services.hud import setup_store
+        saved = str(setup_store.read().get("asr_engine") or "").strip().lower()
+        if saved in ("dashscope", "sensevoice", "whisper"):
+            return saved
+    except Exception:
+        pass
+    return os.environ.get("ATLAS_ASR_ENGINE", "dashscope").strip().lower()
 
 
 def _wav_bytes(pcm: bytes, sr: int) -> bytes:
@@ -112,6 +131,11 @@ class Asr:
             audio = np.interp(x, np.arange(len(audio)), audio).astype(np.float32)
         if len(audio) < 1600:  # <0.1s: nothing meaningful to transcribe
             return ""
+        # Remove DC bias & gently normalize quiet browser WebRTC mic streams so int8 ONNX keeps full SNR.
+        audio = (audio - float(np.mean(audio))).astype(np.float32)
+        peak = float(np.max(np.abs(audio)))
+        if 0.012 <= peak < 0.38:
+            audio = np.clip(audio * min(0.75 / peak, 8.0), -1.0, 1.0).astype(np.float32)
         with self._lock:
             model = self._ensure()
             # initial_prompt biases script & vocabulary (Simplified Chinese + product terms like
@@ -178,8 +202,9 @@ class SenseVoiceAsr:
                 )
             tokens = d / "tokens.txt"
             threads = self._num_threads or int(os.environ.get("ATLAS_ASR_THREADS", "4"))
+            sv_lang = os.environ.get("ATLAS_SENSEVOICE_LANG", "auto").strip() or "auto"
             self._model = sherpa_onnx.OfflineRecognizer.from_sense_voice(
-                model=str(model), tokens=str(tokens), language="auto", use_itn=True,
+                model=str(model), tokens=str(tokens), language=sv_lang, use_itn=True,
                 num_threads=threads, provider="cpu", debug=False,
             )
         return self._model
@@ -192,6 +217,10 @@ class SenseVoiceAsr:
             audio = np.interp(x, np.arange(len(audio)), audio).astype(np.float32)
         if len(audio) < 1600:  # <0.1s: nothing meaningful to transcribe
             return ""
+        audio = (audio - float(np.mean(audio))).astype(np.float32)
+        peak = float(np.max(np.abs(audio)))
+        if 0.012 <= peak < 0.38:
+            audio = np.clip(audio * min(0.75 / peak, 8.0), -1.0, 1.0).astype(np.float32)
         with self._lock:
             rec = self._ensure()
             stream = rec.create_stream()

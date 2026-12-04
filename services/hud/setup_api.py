@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import ipaddress
 import json
 import os
@@ -85,12 +87,16 @@ def create_router(bridge):
 
     @router.get('')
     async def status():
+        from services.voice.asr import _read_key as _read_asr_key, effective_asr_engine
         from services.voice.tts import saved_selection
         cfg = core().provider_config()
         state = setup_store.read()
         plugins = core().tools.plugins
         plugins.refresh_setup_connection()
         selection = saved_selection()
+        asr_pref = effective_asr_engine()
+        asr_has_key = bool(_read_asr_key())
+        active_asr = 'dashscope' if (asr_pref == 'dashscope' and asr_has_key) else 'sensevoice'
         return {'configured': setup_store.configured(cfg), 'provider': cfg.public_dict(),
                 'managed': bool(os.environ.get('LLM_API_KEY')), 'step': state.get('step', 0),
                 'completed': state.get('completed', False) and setup_store.first_reply_valid(cfg), 'first_reply': setup_store.first_reply_valid(cfg), 'model_check': state.get('model_check'),
@@ -100,7 +106,10 @@ def create_router(bridge):
                            'bridge_configured': bool(plugins.wechat_remote_url),
                            'account_verified': False, 'mode': state.get('wechat_connection', {}).get('mode', 'local'),
                            'url': plugins.wechat_remote_url},
-                'voice': {'asr': os.environ.get('ATLAS_ASR_ENGINE', 'dashscope'),
+                'voice': {'asr': active_asr,
+                          'asr_mode': asr_pref if asr_pref in ('dashscope', 'sensevoice') else active_asr,
+                          'asr_has_key': asr_has_key,
+                          'asr_managed': bool(os.environ.get('DASHSCOPE_API_KEY', '').strip()),
                           'tts': selection['engine'],
                           'voice_id': selection['voice_id'],
                           'wake_words': ['贾维斯', 'Jarvis', 'Atlas', '阿特拉斯'],
@@ -156,6 +165,8 @@ def create_router(bridge):
         mode = data.get('mode')
         if mode not in ('local', 'companion', 'bridge'):
             raise HTTPException(422, '请选择本机、桌面伴侣或桥接设备')
+        old_state = setup_store.read()
+        old = old_state.get('wechat_connection', {})
         connection = {'mode': mode, 'url': '', 'token': ''}
         if mode == 'bridge':
             url = str(data.get('url') or '').strip().rstrip('/')
@@ -163,14 +174,21 @@ def create_router(bridge):
             if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
                 raise HTTPException(422, '桥接地址需要不含凭据的 HTTPS 地址')
             token = str(data.get('token') or '')
-            old = setup_store.read().get('wechat_connection', {})
             if not token and old.get('url') == url:
                 token = old.get('token', '')
             if not token:
                 raise HTTPException(422, '请填写桥接访问令牌')
             connection.update(url=url, token=token)
-        setup_store.update({'wechat_connection': connection, 'wechat_permissions': {}})
-        return {'ok': True, 'account_verified': False}
+        # Only revoke grants when pointing to a brand-new untrusted remote bridge endpoint;
+        # saving 'local' or 'companion' preserves the permissions the owner already ticked!
+        clear_grants = (mode == 'bridge' and connection['url'] != old.get('url', ''))
+        changes: dict = {'wechat_connection': connection}
+        if clear_grants:
+            changes['wechat_permissions'] = {}
+        setup_store.update(changes)
+        if bridge.slim_core and hasattr(bridge.slim_core.tools, 'plugins'):
+            bridge.slim_core.tools.plugins.refresh_setup_connection()
+        return {'ok': True, 'account_verified': False, 'permissions_cleared': clear_grants}
 
     @router.post('/wechat')
     async def wechat(request: Request):
@@ -181,6 +199,12 @@ def create_router(bridge):
         if (grants['send'] or grants['add_friend'] or grants['call']) and not risk_accepted:
             raise HTTPException(400, '请先阅读并勾选确认风控与封号风险，再开启发送消息、添加好友或通话权限')
         setup_store.update({'wechat_permissions': grants, 'wechat_risk_accepted': risk_accepted})
+        if bridge.slim_core and hasattr(bridge.slim_core.tools, 'plugins'):
+            bridge.slim_core.tools.plugins.refresh_setup_connection()
+        try:
+            await bridge.broadcast(await bridge.fetch_agents_snapshot())
+        except Exception:
+            pass
         return {'ok': True, 'permissions': grants, 'risk_accepted': risk_accepted}
 
     @router.get('/wechat/detect')
@@ -285,6 +309,79 @@ def create_router(bridge):
             return JSONResponse(status_code=502, content={'ok': False, 'message': '试听服务返回了空音频，请稍后重试'},
                                 headers={'Cache-Control': 'no-store'})
         return Response(content=audio, media_type=mime, headers={'Cache-Control': 'no-store'})
+
+    @router.post('/asr/save')
+    async def asr_save(request: Request):
+        from services.voice.asr import _read_key as _read_asr_key
+        data = await payload(request)
+        engine = str(data.get('engine') or '').strip().lower()
+        if engine not in ('sensevoice', 'dashscope'):
+            raise HTTPException(422, '语音识别引擎仅支持 sensevoice（本机离线）或 dashscope（阿里百炼云端高精度）')
+        raw_key = str(data.get('api_key') or '').strip()
+        changes: dict = {'asr_engine': engine}
+        if raw_key:
+            if os.environ.get('DASHSCOPE_API_KEY', '').strip():
+                raise HTTPException(409, '百炼 API Key 由部署环境变量管理，请修改部署配置')
+            changes['dashscope_api_key'] = raw_key
+        elif data.get('clear_key') is True:
+            changes['dashscope_api_key'] = ''
+        if engine == 'dashscope' and not (raw_key or _read_asr_key()):
+            raise HTTPException(422, '开启云端高精度语音识别需先填写阿里百炼 API Key（sk-...）')
+        setup_store.update(changes)
+        has_key = bool(_read_asr_key())
+        active = 'dashscope' if (engine == 'dashscope' and has_key) else 'sensevoice'
+        return {'ok': True, 'asr': active, 'asr_mode': engine, 'asr_has_key': has_key}
+
+    @router.get('/voiceprint')
+    async def voiceprint_get():
+        return {'ok': True, **bridge.voiceprint.status_dict()}
+
+    @router.post('/voiceprint/start')
+    async def voiceprint_start():
+        """Begin 3-sentence owner voiceprint enrollment over HTTP — zero LLM configuration required."""
+        bridge._enrolling = True
+        ev = bridge.voiceprint.start_enrollment()
+        try:
+            await bridge.broadcast(ev)
+        except Exception:
+            pass
+        return {'ok': True, **ev}
+
+    @router.post('/voiceprint/sample')
+    async def voiceprint_sample(request: Request):
+        """Submit one PCM16 sentence sample for owner voiceprint enrollment (works before LLM setup)."""
+        data = await payload(request)
+        b64 = str(data.get('pcm_b64') or '').strip()
+        if not b64 or len(b64) > 1_600_000:
+            raise HTTPException(422, '录音数据无效或过长，请重新朗读本句')
+        try:
+            pcm = base64.b64decode(b64, validate=False)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(422, '音频解码失败') from exc
+        if len(pcm) < 3200:
+            return {'ok': False, 'short': True, 'got': len(bridge.voiceprint._session_samples), 'done': False,
+                    'message': '录音偏短，请靠近麦克风自然读出整句'}
+        sample_rate = max(8000, min(48000, int(data.get('sample_rate') or 16000)))
+        ev = await asyncio.to_thread(bridge.voiceprint.add_enrollment_audio, pcm, sample_rate)
+        try:
+            await bridge.broadcast(ev)
+            if ev.get('done'):
+                bridge._enrolling = False
+                await bridge.broadcast({'type': 'voiceprint_status', **bridge.voiceprint.status_dict()})
+        except Exception:
+            if ev.get('done'):
+                bridge._enrolling = False
+        return {'ok': bool(ev.get('ok')), **ev}
+
+    @router.post('/voiceprint/clear')
+    async def voiceprint_clear():
+        bridge._enrolling = False
+        st = bridge.voiceprint.clear()
+        try:
+            await bridge.broadcast({'type': 'voiceprint_status', **st})
+        except Exception:
+            pass
+        return {'ok': True, **st}
 
     return router
 
