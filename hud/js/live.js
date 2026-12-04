@@ -143,6 +143,7 @@ function handleLiveMessage(m) {
     }
     else if (m.type === 'hud_browser') { if (window.HUD_BROWSER_PHONE) HUD_BROWSER_PHONE.msg(m); }
     else if (m.type === 'hud_music') { if (window.HUD_MUSIC_PLAYER) HUD_MUSIC_PLAYER.msg(m); }
+    else if (m.type === 'hud_wechat_qr') { if (window.HUD_WECHAT_QR_FLOW) HUD_WECHAT_QR_FLOW.msg(m); }
     else if (m.type === 'memory_hub') { if (window.MEMORY_HUB) MEMORY_HUB.msg(m); }
     else if (m.type === 'llm') { if (m.name) window.JV_NAME = m.name === 'sir' ? '' : m.name; if (m.model) { window.JV_MODEL = m.model; if (typeof bwUpdateHeader === 'function') bwUpdateHeader(); } if (window.ONBOARD) ONBOARD.msg(m); }
 }

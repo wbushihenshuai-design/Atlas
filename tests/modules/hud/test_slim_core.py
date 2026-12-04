@@ -749,3 +749,30 @@ def test_music_player_and_jev_router_web_gear_tools(tmp_path: Path, monkeypatch:
     assert "PLAYING_IN_BROWSER_OK" in out
     assert "天空之城" in out
     assert emitted and emitted[0]["type"] == "hud_music" and emitted[0]["action"] == "play"
+
+
+def test_wechat_logged_out_asks_scan_first_and_saves_pending_task(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from services.hud import wechat_driver
+    from services.hud.slim_plugins import SlimPluginHub
+
+    fake_wxread = tmp_path / "wxread"
+    fake_wxsend = tmp_path / "wechat-send-simple.sh"
+    fake_wxread.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_wxsend.write_text("#!/bin/sh\nexit 6\n", encoding="utf-8"); fake_wxsend.chmod(0o755); fake_wxread.chmod(0o755)
+
+    monkeypatch.setattr(
+        wechat_driver,
+        "detect_wechat_environment",
+        lambda: {"installed": True, "running": True, "login_state": "needs_qr_login"},
+    )
+    emitted = []
+    hub = SlimPluginHub(wxread_bin=str(fake_wxread), wxsend_script=str(fake_wxsend))
+    hub.hud_emit = lambda m: emitted.append(m)
+
+    res = json.loads(asyncio.run(hub.execute("wechat_ops", {"action": "send_message", "to": "friend_a", "text": "你已经通了"})))
+    assert res["code"] == "ASK_OWNER_SCAN_QR_FIRST"
+    assert res["pending_task_saved"] is True
+    assert hub.awaiting_qr_confirm is True
+    assert hub.pending_qr_action is not None
+    assert hub.pending_qr_action["args"]["text"] == "你已经通了"
+    assert emitted and emitted[0]["type"] == "hud_wechat_qr" and emitted[0]["stage"] == "ask"

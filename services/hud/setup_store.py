@@ -21,7 +21,7 @@ DEFAULT_WECHAT_PERMISSIONS: dict[str, bool] = {
 }
 
 WECHAT_ACTIONS = {
-    'open': 'read', 'status': 'read',
+    'open': 'read', 'status': 'read', 'show_qr': 'read',
     'recent_messages': 'read', 'sessions': 'read', 'read_chat': 'read',
     'find_messages': 'read', 'contacts': 'read', 'call_dry_run': 'read',
     'send_message': 'send', 'add_friend': 'add_friend',

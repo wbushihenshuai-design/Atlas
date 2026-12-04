@@ -19,6 +19,7 @@ import json
 import os
 import re
 import struct
+import subprocess
 import time
 import urllib.parse
 import uuid
@@ -302,6 +303,7 @@ class HudBridge:
         )
         self._active_spoken_text: str = ""
         self._enrolling: bool = False
+        self._wx_qr_watch_task: asyncio.Task[Any] | None = None
         if self.slim_mode and self.slim_core is not None:
             self.slim_core.tools.hud_emit = self._handle_hud_ui_from_tool
             self.slim_core.tools.voice_changed_cb = self.refresh_voice_selection
@@ -921,6 +923,9 @@ class HudBridge:
             await self.broadcast(await self.fetch_agents_snapshot())
 
     async def _handle_hud_ui_from_tool(self, payload: dict[str, Any]) -> None:
+        if payload.get("type") == "hud_wechat_qr" and payload.get("stage") == "qr":
+            await self.start_wechat_qr_takeover(speak_audio=False)
+            return
         act = str(payload.get("action") or "").strip().lower()
         if act == "start_voiceprint":
             self._enrolling = True
@@ -984,6 +989,150 @@ class HudBridge:
             await self.slim_core.tools.execute("browser_control", args)
         except Exception:  # noqa: BLE001 - a failed gesture must never kill the bridge
             pass
+
+    async def start_wechat_qr_takeover(
+        self,
+        *,
+        speak_audio: bool = True,
+        target_ws: HudClient | None = None,
+        voice_gen: int | None = None,
+    ) -> str:
+        """Stage 2 & 3: Pop live WeChat QR to center of HUD, watch scan, reload DB/window takeover, and auto-resume pending task!"""
+        if not (self.slim_mode and self.slim_core is not None):
+            return ""
+        plugins = self.slim_core.tools.plugins
+        plugins.awaiting_qr_confirm = False
+        pending = plugins.pending_qr_action
+        pending_desc = pending["desc"] if pending else ""
+
+        if self._wx_qr_watch_task and not self._wx_qr_watch_task.done():
+            self._wx_qr_watch_task.cancel()
+
+        from services.hud import wechat_driver
+        det = await asyncio.to_thread(wechat_driver.detect_wechat_environment)
+        if det.get("installed") and not det.get("running"):
+            await asyncio.to_thread(wechat_driver.launch_local_wechat)
+            await asyncio.sleep(1.2)
+
+        await self.broadcast({
+            "type": "hud_wechat_qr",
+            "stage": "qr",
+            "qr_url": f"/api/atlas/setup/wechat/qr.png?_t={int(time.time() * 1000)}",
+            "pending_desc": pending_desc,
+        })
+        prompt_spoken = "好，二维码已弹到屏幕正中央，请用手机微信扫码确认，登上去后我会自动加载接管并接着办完。"
+        await self._emit_reply_and_optional_tts(
+            prompt_spoken, speak_audio=speak_audio, target_ws=target_ws, voice_gen=voice_gen
+        )
+
+        async def _watcher() -> None:
+            try:
+                deadline = time.monotonic() + 180.0
+                logged_in = False
+                while time.monotonic() < deadline:
+                    await asyncio.sleep(1.5)
+                    st = await asyncio.to_thread(wechat_driver.detect_wechat_environment)
+                    if st.get("login_state") == "logged_in":
+                        logged_in = True
+                        break
+                if not logged_in:
+                    await self.broadcast({"type": "hud_wechat_qr", "stage": "hide"})
+                    return
+
+                await self.broadcast({
+                    "type": "hud_wechat_qr",
+                    "stage": "taking_over",
+                    "text": "检测到手机已确认登录，正在同步微信数据库密钥并接管聊天主窗口…",
+                    "pending_desc": pending_desc,
+                })
+                # Let WeChat 4.x finish mounting chat list + SQLite WAL, then verify/reload wxread keys
+                await asyncio.sleep(2.4)
+                if plugins.wxread_bin.is_file():
+                    def _sync_keys() -> None:
+                        env = dict(os.environ)
+                        env.setdefault("DISPLAY", ":0")
+                        chk = subprocess.run(
+                            [str(plugins.wxread_bin), "sessions"] + (["--keys-file", str(plugins.wxkeys_file)] if plugins.wxkeys_file.is_file() else []),
+                            env=env, capture_output=True, text=True, timeout=12,
+                        )
+                        if chk.returncode != 0:
+                            plugins.wxkeys_file.parent.mkdir(parents=True, exist_ok=True)
+                            subprocess.run(
+                                [str(plugins.wxread_bin), "keys", "-keys-file", str(plugins.wxkeys_file)],
+                                env=env, capture_output=True, text=True, timeout=25,
+                            )
+                    try:
+                        await asyncio.to_thread(_sync_keys)
+                    except Exception:
+                        pass
+
+                await self.broadcast({
+                    "type": "hud_wechat_qr",
+                    "stage": "done",
+                    "text": "微信主窗口与消息库已成功接管！",
+                })
+
+                # Stage 3: Automatically resume and finish the owner's saved WeChat task!
+                saved = plugins.pending_qr_action
+                plugins.pending_qr_action = None
+                self._voice_gen += 1
+                gen_now = self._voice_gen
+                if saved and isinstance(saved.get("args"), dict):
+                    p_args = saved["args"]
+                    await self.broadcast({"type": "state", "state": "thinking"})
+                    raw_res = await plugins.execute("wechat_ops", p_args)
+                    act_name = str(p_args.get("action") or "")
+                    if act_name == "send_message":
+                        try:
+                            rj = json.loads(raw_res)
+                        except Exception:
+                            rj = {}
+                        if rj.get("ok") and rj.get("proof") == "PROOF_OK":
+                            done_msg = f"主人，微信已加载接管完毕，刚才交代的消息「{p_args.get('text', '')}」已经成功发出去了。"
+                        else:
+                            done_msg = f"主人，微信已登录接管，但刚才那条消息未能确认落盘（{rj.get('reason') or rj.get('proof') or '请再试一次'}）。"
+                        self._record_quick_turn(f"[扫码接管后自动续发] {saved.get('desc', '')}", done_msg)
+                        await self._emit_reply_and_optional_tts(done_msg, speak_audio=True, voice_gen=gen_now)
+                    elif act_name in ("voice_call", "video_call"):
+                        try:
+                            rj = json.loads(raw_res)
+                        except Exception:
+                            rj = {}
+                        done_msg = (
+                            f"主人，微信已加载接管，已为您向 {p_args.get('to', '')} 发起微信{'视频' if act_name == 'video_call' else '语音'}呼叫，请留意响铃。"
+                            if rj.get("ok")
+                            else f"主人，微信已接管，但发起通话未成功：{rj.get('reason') or '请检查联系人备注'}。"
+                        )
+                        self._record_quick_turn(f"[扫码接管后自动续拨] {saved.get('desc', '')}", done_msg)
+                        await self._emit_reply_and_optional_tts(done_msg, speak_audio=True, voice_gen=gen_now)
+                    else:
+                        # Let LLM summarize read_chat / recent_messages / contacts naturally!
+                        await self.execute_brain_run(
+                            "default",
+                            f"微信刚刚扫码登录并接管成功，这是刚才主人要求的微信操作结果，请用两句干脆中文口语直接汇报给主人：\n{raw_res[:3500]}",
+                            from_hud_bar=True,
+                            speak_audio=True,
+                            voice_gen=gen_now,
+                        )
+                else:
+                    done_msg = "主人，微信已成功加载并接管，随时可以帮您收发消息或拨打语音。"
+                    await self._emit_reply_and_optional_tts(done_msg, speak_audio=True, voice_gen=gen_now)
+            except asyncio.CancelledError:
+                return
+            except Exception:
+                pass
+
+        self._wx_qr_watch_task = asyncio.create_task(_watcher())
+        return prompt_spoken
+
+    async def cancel_wechat_qr_takeover(self, *, speak_ack: bool = False, target_ws: HudClient | None = None) -> None:
+        if self.slim_mode and self.slim_core is not None:
+            self.slim_core.tools.plugins.awaiting_qr_confirm = False
+        if self._wx_qr_watch_task and not self._wx_qr_watch_task.done():
+            self._wx_qr_watch_task.cancel()
+        await self.broadcast({"type": "hud_wechat_qr", "stage": "hide"})
+        if speak_ack:
+            await self._emit_reply_and_optional_tts("好的主人，暂不扫码，需要时随时吩咐我。", speak_audio=True, target_ws=target_ws)
 
     async def start_voiceprint_enrollment(
         self,
@@ -1152,6 +1301,19 @@ class HudBridge:
                 reply_slp, speak_audio=speak_audio, target_ws=target_ws, voice_gen=voice_gen
             )
             return reply_slp
+
+        # 0. Interactive WeChat QR scan confirmation ('好 / 现在扫 / 可以 / 弹出来' vs '算了 / 稍后 / 不用')
+        if self.slim_mode and self.slim_core is not None and self.slim_core.tools.plugins.awaiting_qr_confirm:
+            q_norm = re.sub(r"[\s\W_]+", "", q, flags=re.UNICODE)
+            if re.search(r"^(?:好|好的|好呀|好啊|可以|行|嗯|嗯嗯|要|来吧|扫|扫码|现在扫|现在扫码|弹出来|弹出二维码|确认|打开二维码|马上扫)$", q_norm) or (
+                len(q_norm) <= 14 and any(tok in q_norm for tok in ("现在扫", "弹出二维码", "把码弹", "扫码吧", "扫一下")) and "不" not in q_norm
+            ):
+                return await self.start_wechat_qr_takeover(
+                    speak_audio=speak_audio, target_ws=target_ws, voice_gen=voice_gen
+                )
+            if re.search(r"^(?:不用|不用了|不要|算了|稍后|取消|先不扫|不扫|暂不)$", q_norm):
+                await self.cancel_wechat_qr_takeover(speak_ack=speak_audio, target_ws=target_ws)
+                return "好的主人，暂不扫码。"
 
         # 1. Quick schedule / todo natural command
         handled_sched, sched_reply = schedule_weather.try_handle_schedule_command(q, self.schedule_store)
@@ -1826,6 +1988,12 @@ class HudBridge:
             allow = bool(msg.get("allow"))
             res = await asyncio.to_thread(self.slim_core.store.hub.set_bulk_consent, sids, allow)
             await self.broadcast({"type": "memory_hub", "status": res["status"]})
+        elif mtype == "wechat_qr_confirm":
+            if bool(msg.get("confirm")):
+                self._voice_gen += 1
+                asyncio.create_task(self.start_wechat_qr_takeover(speak_audio=True, target_ws=client, voice_gen=self._voice_gen))
+            else:
+                asyncio.create_task(self.cancel_wechat_qr_takeover(speak_ack=False, target_ws=client))
         elif mtype == "browser_interact":
             # Live iPhone 13 Pro Max HUD browser window: taps / wheel / URL bar / nav.
             # Spawned as a task so the dispatch loop never stalls on headless Chromium.

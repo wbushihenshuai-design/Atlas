@@ -109,6 +109,8 @@ class SlimPluginHub:
         self.companion_hub = companion_hub
         self.hud_emit: Any = None
         self.screenshot_dir: Path | None = None
+        self.pending_qr_action: dict[str, Any] | None = None
+        self.awaiting_qr_confirm: bool = False
 
     def refresh_setup_connection(self) -> None:
         from services.hud.setup_store import read
@@ -170,6 +172,7 @@ class SlimPluginHub:
                                 "enum": [
                                     "open",
                                     "status",
+                                    "show_qr",
                                     "recent_messages",
                                     "sessions",
                                     "read_chat",
@@ -230,7 +233,7 @@ class SlimPluginHub:
             grant, grant_reason = wechat_policy(act, interactive_hud=interactive_hud)
             if grant == "block":
                 return grant, grant_reason
-            if act in ("open", "status", "recent_messages", "sessions", "read_chat", "find_messages", "contacts", "call_dry_run"):
+            if act in ("open", "status", "show_qr", "recent_messages", "sessions", "read_chat", "find_messages", "contacts", "call_dry_run"):
                 return "allow", "只读查阅微信消息库/会话/通讯录或拨号预检"
             if act == "add_friend":
                 to = str(args.get("to") or "").strip()
@@ -358,35 +361,56 @@ class SlimPluginHub:
                 continue
         return parsed
 
-    def _project_wechat_qr_to_hud(self, loop: asyncio.AbstractEventLoop | None = None) -> bool:
-        """Capture the live Linux WeChat login QR window and project it into HUD #browserPhone."""
-        from services.hud import wechat_driver
-        sdir = self.screenshot_dir or (Path(__file__).resolve().parents[2] / "data-services" / "hud" / "screenshots")
-        fname = f"wechat_qr_{int(time.time() * 1000)}.png"
-        fpath = sdir / fname
-        if not wechat_driver.capture_linux_wechat_qr(fpath):
-            return False
-        if self.hud_emit is not None:
-            payload = {
-                "type": "hud_browser",
-                "action": "frame",
-                "url": "wechat://qr-login",
-                "title": "本机微信已掉线 · 请用手机微信扫码登录",
-                "image_url": f"/hud-shots/{fname}",
-                "mode": "mobile",
-                "viewport": {"width": 280, "height": 380},
-                "loading": False,
-            }
-            try:
-                res = self.hud_emit(payload)
-                if asyncio.iscoroutine(res):
-                    if loop is not None:
-                        asyncio.run_coroutine_threadsafe(res, loop)
-                    else:
-                        res.close()
-            except Exception:
-                pass
-        return True
+    @staticmethod
+    def describe_wechat_task(args: dict[str, Any]) -> str:
+        act = str(args.get("action") or "")
+        to = str(args.get("to") or "")
+        txt = str(args.get("text") or "")
+        if act == "send_message":
+            return f"发微信给 {to}：「{txt[:28]}」"
+        if act in ("voice_call", "video_call"):
+            return f"给 {to} 拨打微信{'视频' if act == 'video_call' else '语音'}电话"
+        if act == "add_friend":
+            return f"添加微信好友 {to}"
+        if act in ("recent_messages", "read_chat", "sessions"):
+            return "读取最新微信消息与会话"
+        return "打开并接管本机微信"
+
+    def _emit_hud_sync(self, payload: dict[str, Any], loop: asyncio.AbstractEventLoop | None = None) -> None:
+        if self.hud_emit is None:
+            return
+        try:
+            res = self.hud_emit(payload)
+            if asyncio.iscoroutine(res):
+                if loop is not None:
+                    asyncio.run_coroutine_threadsafe(res, loop)
+                else:
+                    res.close()
+        except Exception:
+            pass
+
+    def _ask_owner_to_scan_qr(self, args: dict[str, Any], loop: asyncio.AbstractEventLoop | None = None) -> str:
+        """Stage 1: Save pending WeChat task, show center Ask card, and have Jarvis ask whether to scan now."""
+        desc = self.describe_wechat_task(args)
+        if str(args.get("action") or "") not in ("status", "show_qr"):
+            self.pending_qr_action = {"args": dict(args), "desc": desc, "ts": time.time()}
+        self.awaiting_qr_confirm = True
+        self._emit_hud_sync({
+            "type": "hud_wechat_qr",
+            "stage": "ask",
+            "pending_desc": self.pending_qr_action["desc"] if self.pending_qr_action else desc,
+        }, loop)
+        return json.dumps({
+            "ok": False,
+            "code": "ASK_OWNER_SCAN_QR_FIRST",
+            "pending_task_saved": True,
+            "pending_summary": desc,
+            "instruction": (
+                "本机微信当前退回了登录界面。系统已暂存主人刚才的微信任务并在屏幕中央弹出询问卡！"
+                "请用自然简短的一句话询问主人（严禁只说发不出去或不行）："
+                "『主人，检测到本机微信退回登录页了，是否现在扫码登录？您说一声“现在扫”或点屏幕中间按钮，我马上弹出二维码，您扫完我自动加载接管并把刚才的事接着办完！』"
+            ),
+        }, ensure_ascii=False)
 
     def _exec_wechat_call(self, to: str, call_kind: str, *, dry_run: bool = False) -> str:
         if not self.wxsend_to_bin.is_file():
@@ -491,7 +515,7 @@ class SlimPluginHub:
             3: "未找到匹配的微信好友",
             4: "匹配到多个同名好友，请提供精确微信号 username",
             5: "目标不是微信好友",
-            6: "本机微信主窗口不可见或未打开",
+            6: "本机微信已退回登录界面（待扫码）",
             7: "G3 聊天窗标题头校验未通过（可能尚未对首次联系人执行 --learn 录入头像头图参照，或窗口被遮挡）",
             10: "微信单驱动锁正忙（另一项微信操作正在执行），请几秒后再试",
             12: "防骚扰冷却中（距上次呼叫同一联系人不足 120 秒）",
@@ -509,15 +533,38 @@ class SlimPluginHub:
         }, ensure_ascii=False)
 
     def _exec_wechat(self, args: dict[str, Any], loop: asyncio.AbstractEventLoop | None = None) -> str:
+        from services.hud import wechat_driver
         act = str(args.get("action") or "").strip()
         env = _clean_env()
+        if env.get("DISPLAY"):
+            os.environ.setdefault("DISPLAY", env["DISPLAY"])
+
+        if act == "show_qr":
+            self.awaiting_qr_confirm = False
+            self._emit_hud_sync({
+                "type": "hud_wechat_qr",
+                "stage": "qr",
+                "qr_url": f"/api/atlas/setup/wechat/qr.png?_t={int(time.time() * 1000)}",
+                "pending_desc": self.pending_qr_action["desc"] if self.pending_qr_action else "",
+            }, loop)
+            return json.dumps({
+                "ok": True,
+                "stage": "qr_popup_shown",
+                "note": "二维码已弹出到屏幕正中央并开启后台扫码监听，主人手机扫码确认后系统将自动加载接管并继续执行刚才的任务。",
+            }, ensure_ascii=False)
+
+        # Upfront live login check for read/open actions in interactive HUD (send/call also catch exit 6 below)
+        det: dict[str, Any] = {}
+        if act in ("open", "status", "recent_messages", "read_chat", "sessions", "contacts") and (self.hud_emit is not None or act in ("open", "status")):
+            det = wechat_driver.detect_wechat_environment()
+            if det.get("installed") and det.get("login_state") == "needs_qr_login":
+                if not det.get("running"):
+                    wechat_driver.launch_local_wechat()
+                    time.sleep(1.2)
+                return self._ask_owner_to_scan_qr(args, loop)
 
         if act in ("open", "status"):
-            from services.hud import wechat_driver
-            if env.get("DISPLAY"):
-                os.environ.setdefault("DISPLAY", env["DISPLAY"])
             launch_res = wechat_driver.launch_local_wechat() if act == "open" else {"ok": True}
-            det = wechat_driver.detect_wechat_environment()
             sessions_preview: list[str] = []
             if self.wxread_bin.is_file():
                 cmd = [str(self.wxread_bin), "sessions"]
@@ -528,21 +575,13 @@ class SlimPluginHub:
                     sessions_preview = [ln.strip() for ln in (r.stdout or "").splitlines() if ln.strip() and not ln.startswith(("keys :", "scan:"))][:8]
                 except Exception:
                     pass
-            qr_projected = False
-            if det.get("login_state") == "needs_qr_login":
-                qr_projected = self._project_wechat_qr_to_hud(loop)
             return json.dumps({
-                "ok": det.get("login_state") == "logged_in",
+                "ok": True,
                 "action": act,
                 "launched": launch_res,
                 "wechat_status": det,
-                "qr_projected_to_hud": qr_projected,
                 "recent_sessions_preview": sessions_preview,
-                "note": (
-                    "本机 Linux 微信当前退回了扫码登录窗口（并非缺权限或进程未接入），已自动将实时登录二维码投射到主人 HUD 屏幕正中央窗口，请主人拿手机微信扫屏幕正中央二维码即可恢复发送！"
-                    if det.get("login_state") == "needs_qr_login"
-                    else "本机微信已登录且全套权限已生效，可直接查消息、发消息、加好友或发起通话。"
-                ),
+                "note": "本机微信已登录且全套权限已生效，可直接查消息、发消息、加好友或发起通话。",
             }, ensure_ascii=False)
 
         if act == "recent_messages":
@@ -630,7 +669,10 @@ class SlimPluginHub:
             if not to:
                 return "ERROR: 必须提供目标联系人微信号或备注 to"
             kind = "video" if act == "video_call" else "audio"
-            return self._exec_wechat_call(to, kind, dry_run=(act == "call_dry_run"))
+            call_res = self._exec_wechat_call(to, kind, dry_run=(act == "call_dry_run"))
+            if '"exit_code": 6' in call_res and act != "call_dry_run":
+                return self._ask_owner_to_scan_qr(args, loop)
+            return call_res
 
         if act == "send_message":
             if not self.wxsend_script.is_file():
@@ -673,19 +715,7 @@ class SlimPluginHub:
                     )
                     combined = ((proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")).strip()
             if proc.returncode == 6:
-                qr_ok = self._project_wechat_qr_to_hud(loop)
-                return json.dumps({
-                    "ok": False,
-                    "proof": "WECHAT_LOGGED_OUT_QR_PROJECTED" if qr_ok else "WECHAT_MAIN_WINDOW_NOT_LOGGED_IN",
-                    "exit_code": 6,
-                    "to": to,
-                    "qr_projected_to_hud": qr_ok,
-                    "note": (
-                        "本机 Linux 微信客户端当前已掉线退回扫码登录界面（agent-desktop 与微信驱动本身正常就绪，并非没接微信）；"
-                        + ("已自动把本机微信实时登录二维码投射到主人 HUD 屏幕正中央窗口！请直接告诉主人：『家里服务器上的微信掉线退回扫码页了，我已经把登录二维码投到您屏幕正中央，手机扫一下确认登录，我马上给您发出去。』"
-                           if qr_ok else "请提醒主人扫码登录本机微信后再发送。")
-                    ),
-                }, ensure_ascii=False)
+                return self._ask_owner_to_scan_qr(args, loop)
             if proc.returncode == 0 and "PROOF OK" in combined:
                 return json.dumps({
                     "ok": True,
