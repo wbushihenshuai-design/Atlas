@@ -58,6 +58,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send  # noqa: E402
 from services.hud import wechat_gate  # noqa: E402
 from services.hud.bridge import HudBridge, _SseHudClient  # noqa: E402
 from services.hud.slim_tools import SCREENSHOT_DIR  # noqa: E402
+from services.voice.bt_wake_loop import split_wake  # noqa: E402
+from services.voice.speaker import extract_voiceprint_embedding  # noqa: E402
 
 TOKEN = os.environ.get("ATLAS_GATEWAY_TOKEN", "")
 WEB_USER = os.environ.get("ATLAS_WEB_USER", "jarvis").strip() or "jarvis"
@@ -70,8 +72,15 @@ PORT = int(os.environ.get("ATLAS_WORKBENCH_PORT", "8109"))
 BIND = os.environ.get("ATLAS_WORKBENCH_BIND_HOST", "127.0.0.1")
 
 COOKIE_NAME = "jarvis_session"
-COOKIE_TTL_SEC = 30 * 86400  # 30 days
-_EXEMPT = {"/health/live", "/health/ready", "/login", "/logout"}
+COOKIE_TTL_SEC = 90 * 86400  # 90 days trusted owner device pass
+_EXEMPT = {
+    "/health/live",
+    "/health/ready",
+    "/login",
+    "/logout",
+    "/api/atlas/auth/status",
+    "/api/atlas/auth/voiceprint",
+}
 _STRIP_REQUEST = {"host", "connection", "transfer-encoding", "content-length",
                   "authorization", "cookie", "accept-encoding"}
 _STRIP_RESPONSE = {"transfer-encoding", "connection", "content-length", "content-encoding"}
@@ -111,9 +120,10 @@ def _verify_session_cookie(raw_val: str) -> bool:
 def _check_credentials(username: str, password: str) -> bool:
     if not password:
         return False
-    if WEB_PASS and hmac.compare_digest(username, WEB_USER) and hmac.compare_digest(password, WEB_PASS):
+    user_ok = (not username) or hmac.compare_digest(username, WEB_USER)
+    if WEB_PASS and user_ok and hmac.compare_digest(password, WEB_PASS):
         return True
-    if TOKEN and hmac.compare_digest(password, TOKEN):
+    if TOKEN and user_ok and hmac.compare_digest(password, TOKEN):
         return True
     return False
 
@@ -201,57 +211,566 @@ def _parse_trust_subnets(raw: str) -> tuple[ipaddress._BaseNetwork, ...]:
     return tuple(out)
 
 
-def _render_login_html(next_url: str, error_msg: str = "") -> str:
+def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = True) -> str:
     esc_next = html.escape(_safe_next(next_url), quote=True)
-    err_html = f'<div class="err">{html.escape(error_msg)}</div>' if error_msg else ""
+    err_html = f'<div class="err" role="alert">{html.escape(error_msg)}</div>' if error_msg else ""
+    key_open = " open" if (error_msg or not enrolled) else ""
+    headline = "请开口说「你好 Atlas」" if enrolled else "Hello · 新设备首次认主"
+    subline = (
+        "正在等待主人专属声纹 · 验证通过后本设备 90 天免验证"
+        if enrolled
+        else "本机或局域网打开可直接免密进入；公网首次访问请验证激活密钥，进入后录一句声音即可完成声纹认主"
+    )
+    enrolled_js = "true" if enrolled else "false"
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>登录 · J.A.R.V.I.S</title>
+<title>ATLAS · 宇宙声纹门禁</title>
 <style>
-  *{{box-sizing:border-box}}
-  html,body{{height:100%;margin:0;background:#040810;color:#f2f7fc;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}}
-  body{{display:grid;place-items:center;padding:20px;position:relative;overflow:hidden;
+  @property --beam-ang {{
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }}
+  @keyframes borderBeamSpin {{
+    to {{ --beam-ang: 360deg; }}
+  }}
+  @keyframes micRipple {{
+    0% {{ transform: translate(-50%, -50%) scale(0.88); opacity: 0.55; }}
+    100% {{ transform: translate(-50%, -50%) scale(1.92); opacity: 0; }}
+  }}
+  * {{ box-sizing: border-box; }}
+  html, body {{
+    height: 100%; margin: 0;
+    background: #010206; color: #F5F7FA;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }}
+  #cosmos {{
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: block; z-index: 0; pointer-events: none;
+  }}
+  .stage-wrap {{
+    position: relative; z-index: 2;
+    min-height: 100dvh; display: grid; place-items: center;
+    padding: 20px;
+  }}
+  /* Thick Optical Liquid Obsidian Glass Capsule + 360° Conic Border Beam */
+  .gate-card {{
+    position: relative;
+    width: min(392px, 100%);
+    padding: 28px 26px 22px;
+    border-radius: 36px;
     background:
-      radial-gradient(circle at 28% 24%,rgba(127,219,255,.20),transparent 45%),
-      radial-gradient(circle at 74% 72%,rgba(255,174,107,.18),transparent 48%),
-      #040810}}
-  .card{{width:min(380px,100%);padding:28px 24px 24px;border-radius:24px;
-    background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 55%,rgba(10,18,28,.45));
-    backdrop-filter:blur(28px) saturate(170%);-webkit-backdrop-filter:blur(28px) saturate(170%);
-    border:1px solid rgba(255,255,255,.24);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 24px 56px rgba(0,0,0,.55)}}
-  .brand{{display:flex;align-items:center;gap:11px;margin-bottom:20px}}
-  .mark{{width:38px;height:38px;border-radius:50%;background:#0b121c;border:1px solid rgba(255,255,255,.2);display:grid;place-items:center}}
-  .brand b{{display:block;font-size:15px;letter-spacing:2.4px}}
-  .brand span{{display:block;font-size:11px;color:#a8bed0;margin-top:2px}}
-  label{{display:block;font-size:12px;color:#b8ccdc;margin:12px 0 6px}}
-  input{{width:100%;height:46px;padding:0 14px;border-radius:14px;border:1px solid rgba(255,255,255,.22);
-    background:rgba(6,12,20,.52);color:#f2f7fc;font-size:16px;outline:none;transition:border-color .2s,box-shadow .2s}}
-  input:focus{{border-color:#7FDBFF;box-shadow:0 0 0 3px rgba(127,219,255,.18)}}
-  button{{width:100%;height:46px;margin-top:20px;border:0;border-radius:999px;
-    background:#7FDBFF;color:#06121c;font-size:15px;font-weight:600;cursor:pointer;
-    box-shadow:0 8px 22px rgba(127,219,255,.32);transition:transform .15s,filter .15s}}
-  button:active{{transform:scale(.98)}}
-  .err{{padding:9px 12px;margin-bottom:12px;border-radius:12px;background:rgba(255,107,107,.16);
-    border:1px solid rgba(255,107,107,.42);color:#ffb8b8;font-size:13px}}
-  .foot{{margin-top:14px;text-align:center;font-size:11.5px;color:#8aa2b6}}
+      linear-gradient(155deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.04) 38%, rgba(8,12,22,.68) 100%);
+    backdrop-filter: blur(44px) saturate(195%) brightness(1.06);
+    -webkit-backdrop-filter: blur(44px) saturate(195%) brightness(1.06);
+    box-shadow:
+      inset 0 1.5px 0 rgba(255,255,255,.44),
+      inset 0 -1px 0 rgba(120,195,255,.22),
+      inset 1px 0 0 rgba(120,200,255,.14),
+      inset -1px 0 0 rgba(255,186,116,.14),
+      0 34px 90px -12px rgba(0,0,0,.85),
+      0 0 42px -14px rgba(106,208,255,.22);
+    text-align: center;
+    transition: transform .35s cubic-bezier(.16,1,.3,1), box-shadow .35s ease;
+  }}
+  /* Diagonal crystal reflection sheen across upper half of thick glass */
+  .gate-card::after {{
+    content: "";
+    position: absolute; inset: 1px; border-radius: 35px;
+    background: linear-gradient(125deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,.03) 34%, transparent 46%);
+    pointer-events: none; z-index: 0;
+  }}
+  /* 1.6px 360-degree Traveling Conic Border Beam (Ice-Cerulean -> Pearl -> Warm Amber) */
+  .gate-card::before {{
+    content: "";
+    position: absolute; inset: 0; border-radius: inherit;
+    padding: 1.6px;
+    background:
+      conic-gradient(
+        from var(--beam-ang),
+        rgba(106,208,255,.20) 0deg,
+        rgba(106,208,255,.92) 48deg,
+        rgba(255,253,248,.98) 72deg,
+        rgba(255,190,120,.88) 108deg,
+        rgba(255,255,255,.14) 158deg,
+        rgba(106,208,255,.14) 220deg,
+        rgba(255,186,116,.78) 288deg,
+        rgba(255,252,245,.90) 312deg,
+        rgba(106,208,255,.20) 360deg
+      );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none; z-index: 3;
+    animation: borderBeamSpin 8.5s linear infinite;
+  }}
+  .gate-card.listening::before {{
+    animation-duration: 1.85s;
+  }}
+  .gate-card.unlocked {{
+    box-shadow:
+      inset 0 1.5px 0 rgba(255,255,255,.62),
+      0 0 68px rgba(155,232,255,.42),
+      0 32px 86px rgba(0,0,0,.82);
+  }}
+  .gate-inner {{ position: relative; z-index: 2; }}
+  .emblem {{
+    display: inline-flex; flex-direction: column; align-items: center; gap: 8px;
+    margin-bottom: 16px;
+  }}
+  .star-pin {{
+    width: 22px; height: 22px; color: rgba(232,244,255,.92);
+    filter: drop-shadow(0 0 8px rgba(135,212,255,.65));
+  }}
+  .kicker {{
+    font-size: 10.5px; font-weight: 500; letter-spacing: .26em;
+    color: rgba(206,224,244,.76); text-transform: uppercase;
+  }}
+  /* Recessed Dark Optical Lens Well housing the live 3D Möbius ∞ Voice Aurora */
+  .lens-well {{
+    position: relative;
+    width: 176px; height: 176px; margin: 4px auto 20px;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 36% 24%, rgba(255,255,255,.10), transparent 46%),
+      radial-gradient(circle at 50% 54%, rgba(16,28,48,.75) 0%, rgba(3,5,11,.94) 76%);
+    box-shadow:
+      inset 0 3px 12px rgba(0,0,0,.85),
+      inset 0 1px 0 rgba(255,255,255,.16),
+      0 1px 0 rgba(255,255,255,.14),
+      0 12px 32px rgba(0,0,0,.55);
+    border: 1px solid rgba(255,255,255,.12);
+    overflow: hidden;
+  }}
+  .lens-well canvas {{
+    width: 100%; height: 100%; display: block;
+  }}
+  h1 {{
+    margin: 0 0 7px;
+    font-size: 20px; font-weight: 500; letter-spacing: .02em;
+    color: #F8FAFD;
+  }}
+  .sub {{
+    margin: 0 auto 20px; max-width: 344px; text-wrap: balance;
+    font-size: 12.5px; line-height: 1.55;
+    color: rgba(196,212,232,.72);
+    min-height: 38px;
+  }}
+  .sub.bad {{ color: #FFB8B8; }}
+  .sub.ok {{ color: #A6F4D0; }}
+  /* Pure-White Crystal Microphone Action Button + Concentric Ripples */
+  .mic-zone {{
+    position: relative; height: 84px;
+    display: grid; place-items: center;
+    margin-bottom: 10px;
+  }}
+  .mic-zone[hidden] {{ display: none; }}
+  .rip {{
+    position: absolute; left: 50%; top: 50%;
+    width: 60px; height: 60px; border-radius: 50%;
+    border: 1px solid rgba(150,216,255,.32);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    animation: micRipple 2.8s cubic-bezier(.2,.6,.3,1) infinite;
+  }}
+  .rip.r2 {{ animation-delay: .9s; }}
+  .rip.r3 {{ animation-delay: 1.8s; }}
+  .gate-card.listening .rip {{
+    border-color: rgba(135,224,255,.68);
+    animation-duration: 1.35s;
+  }}
+  .mic-btn {{
+    position: relative; z-index: 2;
+    width: 60px; height: 60px; border-radius: 50%; border: 0;
+    cursor: pointer; display: grid; place-items: center;
+    background: radial-gradient(circle at 35% 25%, #FFFFFF 0%, #DCEBFF 72%, #B8D8FF 100%);
+    color: #07101C;
+    box-shadow:
+      0 0 0 5px rgba(255,255,255,.08),
+      0 10px 28px rgba(110,195,255,.38),
+      inset 0 1.5px 0 #FFFFFF;
+    transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease;
+  }}
+  .mic-btn:hover {{
+    transform: scale(1.06);
+    box-shadow: 0 0 0 7px rgba(140,210,255,.16), 0 12px 34px rgba(125,205,255,.52), inset 0 1.5px 0 #FFFFFF;
+  }}
+  .mic-btn:active {{ transform: scale(.96); }}
+  .gate-card.listening .mic-btn {{
+    background: radial-gradient(circle at 35% 25%, #FFFFFF 0%, #FFE7C4 78%, #FFC988 100%);
+    box-shadow: 0 0 0 8px rgba(255,198,128,.22), 0 12px 36px rgba(255,186,112,.52);
+  }}
+  .err {{
+    padding: 9px 12px; margin: 0 0 12px; border-radius: 14px;
+    background: rgba(255,98,98,.14); border: 1px solid rgba(255,118,118,.38);
+    color: #FFC4C4; font-size: 12.5px; line-height: 1.45;
+  }}
+  /* Understated Zero-Username Emergency Passphrase Drawer */
+  details.key-drawer {{
+    margin-top: 6px;
+  }}
+  details.key-drawer summary {{
+    list-style: none; cursor: pointer; user-select: none;
+    font-size: 11.5px; color: rgba(182,198,218,.52);
+    padding: 6px 10px; border-radius: 999px; display: inline-block;
+    transition: color .2s ease, background .2s ease;
+  }}
+  details.key-drawer summary::-webkit-details-marker {{ display: none; }}
+  details.key-drawer summary:hover {{
+    color: rgba(235,244,255,.88);
+    background: rgba(255,255,255,.05);
+  }}
+  .key-form {{
+    margin-top: 12px; padding-top: 12px;
+    border-top: 1px solid rgba(255,255,255,.08);
+    display: flex; flex-direction: column; gap: 9px; text-align: left;
+  }}
+  .key-in {{
+    width: 100%; height: 44px; padding: 0 14px; border-radius: 14px;
+    border: 1px solid rgba(255,255,255,.18);
+    background: rgba(5,9,18,.62); color: #F5F7FA;
+    font-size: 14.5px; outline: none;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,.5);
+    transition: border-color .2s, box-shadow .2s;
+  }}
+  .key-in:focus {{
+    border-color: rgba(120,210,255,.75);
+    box-shadow: 0 0 0 3px rgba(106,208,255,.18);
+  }}
+  .key-go {{
+    width: 100%; height: 42px; border: 0; border-radius: 999px;
+    background: linear-gradient(135deg, rgba(245,250,255,.96), rgba(196,228,255,.92));
+    color: #06101C; font-size: 14px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(110,195,255,.28), inset 0 1px 0 #FFFFFF;
+    transition: transform .15s, filter .15s;
+  }}
+  .key-go:hover {{ filter: brightness(1.04); }}
+  .key-go:active {{ transform: scale(.985); }}
 </style></head>
 <body>
-  <form class="card" method="post" action="/login">
-    <input type="hidden" name="next" value="{esc_next}">
-    <div class="brand">
-      <span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3.2" fill="#7FDBFF"/><path d="M12 3v3.2M12 17.8V21M3 12h3.2M17.8 12H21M5.64 5.64l2.26 2.26M16.1 16.1l2.26 2.26M18.36 5.64l-2.26 2.26M7.9 16.1l-2.26 2.26" stroke="#F5F7FA" stroke-width="1.7" stroke-linecap="round"/></svg></span>
-      <div><b>J.A.R.V.I.S</b><span>Personal Console · 安全登录</span></div>
-    </div>
-    {err_html}
-    <label for="u">账户名</label>
-    <input id="u" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" required autofocus placeholder="请输入账户名">
-    <label for="p">密码</label>
-    <input id="p" name="password" type="password" autocomplete="current-password" required placeholder="请输入登录密码">
-    <button type="submit">进入贾维斯 →</button>
-    <div class="foot">登录后本机保持 30 天免密连接 · 支持手机语音对讲</div>
-  </form>
+  <canvas id="cosmos" aria-hidden="true"></canvas>
+  <main class="stage-wrap">
+    <section class="gate-card" id="gateCard" aria-labelledby="gateTitle">
+      <div class="gate-inner">
+        <div class="emblem">
+          <svg class="star-pin" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 1.8l2.1 7.6 7.6 2.1-7.6 2.1-2.1 7.6-2.1-7.6-7.6-2.1 7.6-2.1z"/>
+          </svg>
+          <span class="kicker">ATLAS &middot; VOICEPRINT GATE</span>
+        </div>
+
+        <div class="lens-well" aria-hidden="true">
+          <canvas id="mobius"></canvas>
+        </div>
+
+        <h1 id="gateTitle">{headline}</h1>
+        <p class="sub" id="gateSub">{subline}</p>
+        {err_html}
+
+        <div class="mic-zone" id="micZone" {"" if enrolled else "hidden"}>
+          <span class="rip r1"></span>
+          <span class="rip r2"></span>
+          <span class="rip r3"></span>
+          <button class="mic-btn" type="button" id="micBtn" aria-label="点击开始主人声纹识别解锁" title="点击说出「你好 Atlas」解锁">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/>
+              <path d="M5.6 10.8a6.4 6.4 0 0 0 12.8 0M12 17.2v3.4M9.2 20.6h5.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <details class="key-drawer"{key_open} id="keyDrawer">
+          <summary>{"输入新机激活密钥进入设置" if not enrolled else "不方便说话？使用应急密钥"}</summary>
+          <form class="key-form" method="post" action="/login">
+            <input type="hidden" name="next" value="{esc_next}">
+            <input class="key-in" id="p" name="password" type="password" autocomplete="current-password" required placeholder="请输入应急密钥（无需用户名）">
+            <button class="key-go" type="submit">进入贾维斯 →</button>
+          </form>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  (() => {{
+    const NEXT_URL = {json.dumps(_safe_next(next_url))};
+    const ENROLLED = {enrolled_js};
+
+    /* ---- 1. Deep-Cosmos Starfield + Nebula + Rare Shooting Micro-Meteor ---- */
+    const sky = document.getElementById('cosmos');
+    const sctx = sky.getContext('2d');
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    let W = 1, H = 1, ptrX = 0, ptrY = 0, smX = 0, smY = 0;
+    const stars = Array.from({{ length: 260 }}, () => ({{
+      x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8,
+      r: 0.45 + Math.pow(Math.random(), 2.6) * 1.45,
+      tw: Math.random() * 6.28, sp: 0.5 + Math.random() * 1.8,
+      hue: Math.random() < 0.25 ? '255,222,184' : (Math.random() < 0.65 ? '186,220,255' : '244,248,255')
+    }}));
+    let meteor = {{ active: true, x: 0.78, y: 0.16, vx: -0.22, vy: 0.13, t: 0.18 }};
+    let meteorWait = 6;
+
+    function resizeSky() {{
+      W = window.innerWidth; H = window.innerHeight;
+      sky.width = Math.round(W * DPR); sky.height = Math.round(H * DPR);
+      sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }}
+    window.addEventListener('resize', resizeSky); resizeSky();
+    window.addEventListener('pointermove', e => {{
+      ptrX = (e.clientX / Math.max(1, W) - 0.5);
+      ptrY = (e.clientY / Math.max(1, H) - 0.5);
+    }}, {{ passive: true }});
+
+    /* ---- 2. Live 3D Twisted Möbius ∞ Aurora Ribbon inside Optical Lens Well ---- */
+    const well = document.getElementById('mobius');
+    const wctx = well.getContext('2d');
+    well.width = Math.round(176 * DPR); well.height = Math.round(176 * DPR);
+    wctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    let voiceEnergy = 0, unlockFlash = 0;
+
+    function auroraRGB(t, alpha) {{
+      const p = ((t % 1) + 1) % 1;
+      let r, g, b;
+      if (p < 0.35) {{
+        const k = p / 0.35;
+        r = 70 + 170 * (1 - k); g = 165 + 45 * k; b = 255;
+      }} else if (p < 0.7) {{
+        const k = (p - 0.35) / 0.35;
+        r = 70 + 185 * k; g = 210 - 35 * k; b = 255 - 125 * k;
+      }} else {{
+        const k = (p - 0.7) / 0.3;
+        r = 255 - 15 * k; g = 175 + 35 * k; b = 130 + 125 * k;
+      }}
+      if (unlockFlash > 0.01) {{
+        r += (255 - r) * unlockFlash * 0.7;
+        g += (248 - g) * unlockFlash * 0.7;
+        b += (220 - b) * unlockFlash * 0.7;
+      }}
+      return `rgba(${{r|0}},${{g|0}},${{b|0}},${{alpha.toFixed(3)}})`;
+    }}
+
+    let lastT = performance.now() * 0.001;
+    function frame(nowMs) {{
+      const t = nowMs * 0.001;
+      const dt = Math.min(0.05, Math.max(0.001, t - lastT));
+      lastT = t;
+      smX += (ptrX - smX) * 0.05; smY += (ptrY - smY) * 0.05;
+
+      /* Render deep space + subtle JWST sapphire/amber nebula */
+      sctx.fillStyle = '#010206';
+      sctx.fillRect(0, 0, W, H);
+      const g1 = sctx.createRadialGradient(W * (0.24 - smX * 0.04), H * (0.56 - smY * 0.04), 10, W * 0.24, H * 0.56, Math.max(W, H) * 0.48);
+      g1.addColorStop(0, 'rgba(22,58,118,0.16)');
+      g1.addColorStop(0.55, 'rgba(38,22,68,0.08)');
+      g1.addColorStop(1, 'rgba(1,2,6,0)');
+      sctx.fillStyle = g1; sctx.fillRect(0, 0, W, H);
+
+      const g2 = sctx.createRadialGradient(W * (0.76 - smX * 0.04), H * (0.44 - smY * 0.04), 10, W * 0.76, H * 0.44, Math.max(W, H) * 0.44);
+      g2.addColorStop(0, 'rgba(92,62,34,0.11)');
+      g2.addColorStop(0.5, 'rgba(26,64,112,0.08)');
+      g2.addColorStop(1, 'rgba(1,2,6,0)');
+      sctx.fillStyle = g2; sctx.fillRect(0, 0, W, H);
+
+      for (const s of stars) {{
+        const sx = ((s.x * W - t * 3.5 * s.z - smX * 28 * s.z) % W + W) % W;
+        const sy = ((s.y * H + t * 0.8 * s.z - smY * 20 * s.z) % H + H) % H;
+        const a = (0.22 + 0.58 * (0.5 + 0.5 * Math.sin(t * s.sp + s.tw))) * s.z;
+        sctx.fillStyle = `rgba(${{s.hue}},${{a.toFixed(3)}})`;
+        sctx.beginPath(); sctx.arc(sx, sy, s.r, 0, 6.283); sctx.fill();
+      }}
+
+      /* Rare micro-meteor in upper deep sky */
+      if (meteor.active) {{
+        meteor.t += dt / 0.65;
+        if (meteor.t >= 1) {{
+          meteor.active = false; meteorWait = 9 + Math.random() * 14;
+        }} else {{
+          const hx = (meteor.x + meteor.vx * meteor.t) * W;
+          const hy = (meteor.y + meteor.vy * meteor.t) * H;
+          const tx = hx - meteor.vx * W * 0.36;
+          const ty = hy - meteor.vy * H * 0.36;
+          const env = Math.sin(meteor.t * Math.PI) * 0.85;
+          const mg = sctx.createLinearGradient(tx, ty, hx, hy);
+          mg.addColorStop(0, 'rgba(110,195,255,0)');
+          mg.addColorStop(0.7, `rgba(145,215,255,${{(env * 0.45).toFixed(3)}})`);
+          mg.addColorStop(1, `rgba(255,250,240,${{env.toFixed(3)}})`);
+          sctx.strokeStyle = mg; sctx.lineWidth = 1.3;
+          sctx.beginPath(); sctx.moveTo(tx, ty); sctx.lineTo(hx, hy); sctx.stroke();
+        }}
+      }} else {{
+        meteorWait -= dt;
+        if (meteorWait <= 0) {{
+          meteor = {{ active: true, x: 0.62 + Math.random() * 0.28, y: 0.08 + Math.random() * 0.22, vx: -0.20, vy: 0.12, t: 0 }};
+        }}
+      }}
+
+      /* Render 3D Twisted Möbius ∞ Aurora inside Optical Lens Well */
+      wctx.clearRect(0, 0, 176, 176);
+      wctx.globalCompositeOperation = 'lighter';
+      const cx = 88, cy = 88;
+      const amp = 1 + voiceEnergy * 0.26;
+      const strands = 7, segs = 136;
+      for (let s = 0; s < strands; s++) {{
+        const v = (s / (strands - 1)) - 0.5;
+        for (let i = 0; i < segs; i++) {{
+          const a = (i / segs) * Math.PI * 2 + t * (0.65 + voiceEnergy * 1.4);
+          const ct = Math.cos(a), st = Math.sin(a);
+          const twist = (Math.PI * 0.5) * (1 - ct);
+          const den = 1 + 0.20 * st * st;
+          const wave = voiceEnergy * 4.5 * Math.sin(a * 8 - t * 14 + s);
+          const bw = (9.5 + 3.2 * Math.sin(a * 2 - t * 2)) * v;
+          const x = (54 * amp * ct) / den + (-st * 0.35) * bw;
+          const y = (33 * amp * st * Math.cos(twist)) + Math.cos(twist) * bw + wave * 0.45;
+          const z = 22 * st * Math.sin(twist);
+          const depth = 0.42 + 0.58 * ((z + 22) / 44);
+          const sz = (1.05 + 0.65 * depth + voiceEnergy * 0.5);
+          wctx.fillStyle = auroraRGB(i / segs + s * 0.04 - t * 0.08, (0.16 + 0.24 * depth) * (0.9 + voiceEnergy * 0.5));
+          wctx.beginPath(); wctx.arc(cx + x, cy + y, sz, 0, 6.283); wctx.fill();
+        }}
+      }}
+      wctx.globalCompositeOperation = 'source-over';
+      voiceEnergy *= Math.pow(0.08, dt);
+      unlockFlash *= Math.pow(0.15, dt);
+      requestAnimationFrame(frame);
+    }}
+    requestAnimationFrame(frame);
+
+    /* ---- 3. Live Microphone 16kHz PCM Capture & Biometric Voiceprint Unlock ---- */
+    const card = document.getElementById('gateCard');
+    const sub = document.getElementById('gateSub');
+    const title = document.getElementById('gateTitle');
+    const micBtn = document.getElementById('micBtn');
+    const drawer = document.getElementById('keyDrawer');
+    let recState = null;
+
+    function setMsg(txt, cls = '') {{
+      sub.textContent = txt;
+      sub.className = 'sub' + (cls ? ' ' + cls : '');
+    }}
+
+    function playUnlockChime() {{
+      try {{
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const c = new Ctx();
+        const t0 = c.currentTime + 0.01;
+        [[528, 0, 0.035], [792, 0.045, 0.028], [1056, 0.09, 0.022]].forEach(([f, d, g]) => {{
+          const o = c.createOscillator(), gn = c.createGain();
+          o.type = 'sine'; o.frequency.setValueAtTime(f, t0 + d);
+          gn.gain.setValueAtTime(0.0001, t0 + d);
+          gn.gain.linearRampToValueAtTime(g, t0 + d + 0.015);
+          gn.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.28);
+          o.connect(gn); gn.connect(c.destination);
+          o.start(t0 + d); o.stop(t0 + d + 0.30);
+        }});
+      }} catch (_) {{}}
+    }}
+
+    function downsampleTo16kPcmB64(chunks, inRate) {{
+      let total = 0;
+      for (const c of chunks) total += c.length;
+      const merged = new Float32Array(total);
+      let off = 0;
+      for (const c of chunks) {{ merged.set(c, off); off += c.length; }}
+      const outLen = Math.max(1, Math.round(merged.length * 16000 / inRate));
+      const pcm = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {{
+        const srcIdx = i * inRate / 16000;
+        const i0 = Math.floor(srcIdx), i1 = Math.min(merged.length - 1, i0 + 1);
+        const s = merged[i0] + (merged[i1] - merged[i0]) * (srcIdx - i0);
+        const cl = Math.max(-1, Math.min(1, s));
+        pcm[i] = cl < 0 ? cl * 0x8000 : cl * 0x7FFF;
+      }}
+      const bytes = new Uint8Array(pcm.buffer);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 8192) {{
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      }}
+      return btoa(bin);
+    }}
+
+    async function stopAndVerify() {{
+      if (!recState) return;
+      const st = recState;
+      recState = null;
+      clearTimeout(st.maxTimer);
+      try {{ st.proc.disconnect(); st.src.disconnect(); st.stream.getTracks().forEach(t => t.stop()); st.ctx.close(); }} catch (_) {{}}
+      card.classList.remove('listening');
+      setMsg('正在比对主人 96 维声纹特征…');
+
+      try {{
+        const pcm_b64 = downsampleTo16kPcmB64(st.chunks, st.rate);
+        const res = await fetch('/api/atlas/auth/voiceprint', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json' }},
+          body: JSON.stringify({{ pcm_b64, sample_rate: 16000, next: NEXT_URL }}),
+        }});
+        const data = await res.json().catch(() => ({{}}));
+        if (res.ok && data.ok) {{
+          unlockFlash = 1;
+          card.classList.add('unlocked');
+          title.textContent = '欢迎回来，主人';
+          setMsg('声纹匹配通过 · 正在开启全息舱…', 'ok');
+          playUnlockChime();
+          setTimeout(() => {{ window.location.replace(data.redirect || NEXT_URL); }}, 420);
+          return;
+        }}
+        setMsg(data.message || '未通过声纹验证，请点击麦克风重说「你好 Atlas」', 'bad');
+        if (data.code === 'VOICEPRINT_NOT_ENROLLED' && drawer) drawer.open = true;
+      }} catch (_) {{
+        setMsg('网络通信异常，请重试或使用下方应急密钥', 'bad');
+      }}
+    }}
+
+    async function startVoiceUnlock() {{
+      if (recState) {{ await stopAndVerify(); return; }}
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {{
+        setMsg('当前连接非 HTTPS，浏览器禁用麦克风，请使用 HTTPS 或下方应急密钥', 'bad');
+        if (drawer) drawer.open = true;
+        return;
+      }}
+      try {{
+        const stream = await navigator.mediaDevices.getUserMedia({{
+          audio: {{ echoCancellation: true, noiseSuppression: true, autoGainControl: true }},
+        }});
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new Ctx();
+        const src = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(4096, 1, 1);
+        const chunks = [];
+        let voicedFrames = 0, silenceAfterVoice = 0;
+        proc.onaudioprocess = e => {{
+          const buf = e.inputBuffer.getChannelData(0);
+          chunks.push(new Float32Array(buf));
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+          const rms = Math.sqrt(sum / buf.length);
+          voiceEnergy = Math.max(voiceEnergy, Math.min(1, rms * 9.5));
+          if (rms > 0.018) {{ voicedFrames++; silenceAfterVoice = 0; }}
+          else if (voicedFrames >= 6) {{ silenceAfterVoice++; }}
+          if (voicedFrames >= 8 && silenceAfterVoice >= 6) {{
+            stopAndVerify();
+          }}
+        }};
+        src.connect(proc); proc.connect(ctx.destination);
+        card.classList.add('listening');
+        setMsg('正在聆听… 请清晰说出「你好 Atlas」或「你好贾维斯」');
+        const maxTimer = setTimeout(() => stopAndVerify(), 2900);
+        recState = {{ stream, ctx, src, proc, chunks, rate: ctx.sampleRate || 48000, maxTimer }};
+      }} catch (_) {{
+        setMsg('麦克风权限未开启，请允许麦克风权限或使用下方应急密钥', 'bad');
+        if (drawer) drawer.open = true;
+      }}
+    }}
+
+    if (micBtn && ENROLLED) {{
+      micBtn.addEventListener('click', startVoiceUnlock);
+    }}
+  }})();
+  </script>
 </body></html>"""
 
 
@@ -360,21 +879,39 @@ def create_app() -> FastAPI:
                 "checks": {"dist": {"status": "pass" if ui_ok else "fail"},
                            "token_configured": {"status": "pass" if bool(TOKEN) else "fail"}}}
 
+    hud_bridge = HudBridge(gateway_url=GATEWAY, gateway_token=TOKEN, model_url=MODEL_URL)
+    app.state.hud_bridge = hud_bridge
+
+    def _sync_voiceprint_enrolled() -> bool:
+        vp = hud_bridge.voiceprint
+        if vp.path.is_file():
+            try:
+                mtime = vp.path.stat().st_mtime
+                if not vp.is_enrolled or mtime > vp._updated_at + 1.0:
+                    vp._load()
+            except Exception:
+                pass
+        return vp.is_enrolled
+
     @app.get("/login")
     def login_page(request: Request, next: str = "/hud/") -> Response:
         if _authorized(request.headers.raw):
             return RedirectResponse(url=_safe_next(next), status_code=302)
-        return HTMLResponse(_render_login_html(next), headers={"Cache-Control": "no-store"})
+        return HTMLResponse(
+            _render_login_html(next, enrolled=_sync_voiceprint_enrolled()),
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.post("/login")
     async def login_submit(request: Request) -> Response:
+        enrolled = _sync_voiceprint_enrolled()
         client_ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "unknown")
         now = time.time()
         recent = [t for t in _LOGIN_FAILURES.get(client_ip, []) if now - t < 60.0]
         _LOGIN_FAILURES[client_ip] = recent
         if len(recent) >= 8:
             return HTMLResponse(
-                _render_login_html("/hud/", "尝试过于频繁，请等 1 分钟后再试"),
+                _render_login_html("/hud/", "尝试过于频繁，请等 1 分钟后再试", enrolled=enrolled),
                 status_code=429,
                 headers={"Cache-Control": "no-store"},
             )
@@ -382,14 +919,14 @@ def create_app() -> FastAPI:
         raw_body = (await request.body()).decode("utf-8", "replace")
         form = urllib.parse.parse_qs(raw_body, keep_blank_values=True)
         username = (form.get("username", [""])[0] or "").strip()
-        password = form.get("password", [""])[0] or ""
+        password = (form.get("password", [""])[0] or "")
         next_url = _safe_next(form.get("next", ["/hud/"])[0])
 
         if not _check_credentials(username, password):
             recent.append(now)
             _LOGIN_FAILURES[client_ip] = recent
             return HTMLResponse(
-                _render_login_html(next_url, "账户名或密码不正确"),
+                _render_login_html(next_url, "应急密钥不正确，请重试或使用声纹解锁", enrolled=enrolled),
                 status_code=401,
                 headers={"Cache-Control": "no-store"},
             )
@@ -401,10 +938,108 @@ def create_app() -> FastAPI:
             key=COOKIE_NAME,
             value=_make_session_cookie(username or WEB_USER),
             max_age=COOKIE_TTL_SEC,
+            path="/",
             httponly=True,
             secure=is_https,
             samesite="lax",
+        )
+        return resp
+
+    @app.get("/api/atlas/auth/status")
+    def auth_status(request: Request) -> Response:
+        return JSONResponse({
+            "ok": True,
+            "voiceprint_enrolled": _sync_voiceprint_enrolled(),
+            "authenticated": _authorized(request.headers.raw),
+        })
+
+    @app.post("/api/atlas/auth/voiceprint")
+    async def auth_voiceprint(request: Request) -> Response:
+        client_ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "unknown")
+        now = time.time()
+        recent = [t for t in _LOGIN_FAILURES.get(client_ip, []) if now - t < 60.0]
+        _LOGIN_FAILURES[client_ip] = recent
+        if len(recent) >= 8:
+            return JSONResponse(
+                status_code=429,
+                content={"ok": False, "code": "RATE_LIMITED", "message": "声纹尝试过于频繁，请等 1 分钟后再试"},
+            )
+
+        if not _sync_voiceprint_enrolled():
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "ok": False,
+                    "code": "VOICEPRINT_NOT_ENROLLED",
+                    "message": "本设备尚未录入主人声纹，请在本机局域网打开完成首次声纹认主，或使用下方激活密钥进入设置。",
+                },
+            )
+
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse(status_code=400, content={"ok": False, "code": "INVALID_JSON", "message": "无效请求格式"})
+
+        b64 = str(body.get("pcm_b64") or "").strip()
+        if not b64 or len(b64) > 1_600_000:
+            return JSONResponse(status_code=400, content={"ok": False, "code": "INVALID_AUDIO", "message": "录音数据无效或过长"})
+        try:
+            pcm = base64.b64decode(b64, validate=False)
+        except (binascii.Error, ValueError):
+            return JSONResponse(status_code=400, content={"ok": False, "code": "INVALID_AUDIO", "message": "音频解码失败"})
+
+        sample_rate = max(8000, min(48000, int(body.get("sample_rate") or 16000)))
+        next_url = _safe_next(str(body.get("next") or "/hud/"))
+
+        emb, emb_code = await asyncio.to_thread(extract_voiceprint_embedding, pcm, sample_rate, min_voiced_sec=0.35)
+        if emb is None:
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "code": emb_code.upper(), "message": "未检测到清晰人声，请靠近麦克风说「你好 Atlas」或「你好贾维斯」"},
+            )
+
+        ok_spk, sim = await asyncio.to_thread(hud_bridge.voiceprint.verify, pcm, sample_rate, relax=0.03)
+        heard = ""
+        if ok_spk:
+            try:
+                heard = (await asyncio.to_thread(hud_bridge._transcribe_sleep_wake, pcm, sample_rate)).strip()
+            except Exception:
+                heard = ""
+            if heard and len(heard) >= 8 and sim < 0.84:
+                low = heard.lower()
+                greet_tokens = ("atlas", "jarvis", "阿特拉斯", "亚特拉斯", "贾维斯", "你好", "您好", "我是", "解锁", "开门", "醒醒")
+                if not split_wake(heard)[0] and not any(tok in low for tok in greet_tokens):
+                    ok_spk = False
+
+        if not ok_spk:
+            recent.append(now)
+            _LOGIN_FAILURES[client_ip] = recent
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "ok": False,
+                    "code": "VOICEPRINT_MISMATCH",
+                    "score": sim,
+                    "message": f"声纹特征未匹配（相似度 {int(round(sim * 100))}%），请主人亲自说「你好 Atlas」",
+                },
+            )
+
+        _LOGIN_FAILURES.pop(client_ip, None)
+        is_https = (request.headers.get("x-forwarded-proto") or request.url.scheme).lower() == "https"
+        resp = JSONResponse({
+            "ok": True,
+            "score": sim,
+            "heard": heard,
+            "redirect": next_url,
+        })
+        resp.set_cookie(
+            key=COOKIE_NAME,
+            value=_make_session_cookie(WEB_USER),
+            max_age=COOKIE_TTL_SEC,
             path="/",
+            httponly=True,
+            secure=is_https,
+            samesite="lax",
         )
         return resp
 
@@ -415,9 +1050,6 @@ def create_app() -> FastAPI:
         resp = RedirectResponse(url="/login", status_code=302, headers={"Cache-Control": "no-store"})
         resp.delete_cookie(COOKIE_NAME, path="/", httponly=True, secure=is_https, samesite="lax")
         return resp
-
-    hud_bridge = HudBridge(gateway_url=GATEWAY, gateway_token=TOKEN, model_url=MODEL_URL)
-    app.state.hud_bridge = hud_bridge
 
     async def _proxy(request: Request) -> Response:
         path = request.url.path

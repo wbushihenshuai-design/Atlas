@@ -9,8 +9,8 @@
   root.innerHTML = `<div class="setup-shell"><i class="tg-grain" aria-hidden="true"></i><header><b class="setup-word">ATLAS</b><span class="setup-dots" id="setupDots" aria-hidden="true"></span><span id="setupProgress" class="sr-only"></span><button id="setupClose" aria-label="稍后继续设置">稍后</button></header><div class="setup-pocket"><div class="setup-layout"><aside aria-hidden="true"><div class="setup-core"><i></i><i></i><span></span></div></aside><main><h2 id="setupTitle"></h2><p id="setupLead"></p><div id="setupContent"></div><p id="setupFeedback" role="status" aria-live="polite"></p></main></div></div><footer><button id="setupBack">上一步</button><button id="setupNext" class="primary">继续</button></footer></div>`;
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
-  const titles = ['你好，我是 Atlas。', '选择你的大脑', '收到第一条真实回复', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
-  const leads = ['几步设置，让这台设备上的 Atlas 为你工作。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '语音可稍后配置。选一个喜欢的音色，先试音，再试喊“贾维斯”。', '本机直接接管官方微信，或云端配对本机桌面伴侣；开启写权限前请先确认封号风险。', '完成的项目可以使用，其余项目随时继续配置。'];
+  const titles = ['Hello · 你好，我是 Atlas', '选择你的大脑', '收到第一条真实回复', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
+  const leads = ['属于你一个人的本地智能体 · 无需繁琐账号密码，用你的声音即可认主激活。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '语音可稍后配置。选一个喜欢的音色，先试音，再试喊“贾维斯”。', '本机直接接管官方微信，或云端配对本机桌面伴侣；开启写权限前请先确认封号风险。', '完成的项目可以使用，其余项目随时继续配置。'];
   let state = null, step = 0, busy = false, lastFocus = null, openToken = 0;
   const draft = {provider: 'deepseek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: ''};
   function message(text, bad = false) {
@@ -483,7 +483,14 @@
     $('setupContent').replaceChildren(); message(''); $('setupBack').disabled = step === 0;
     $('setupNext').textContent = step === 5 ? '进入 HUD' : '继续';
     root.dataset.step = String(step);
-    if (step === 0) { line('先接入大脑并收到回复。语音与个人微信按需开启。'); button('先看看 HUD', async () => close()); }
+    if (step === 0) {
+      const badge = document.createElement('div');
+      badge.className = 'oobe-badge';
+      badge.textContent = 'PERSONAL AI · 免账号密码 · 声纹认主';
+      $('setupContent').appendChild(badge);
+      line('像激活一台全新的个人设备：先连接大脑，再录入三句专属声纹，以后公网或手机一句话即可解锁。');
+      button('先看看 HUD', async () => close());
+    }
     if (step === 1) modelView(draft.provider === 'ollama' ? 'local' : 'cloud');
     if (step === 2) {
       line(state.first_reply ? '这套配置已收到真实回复。可以继续，也可以重新发送问候。' : '点击发送「你好 Atlas，请用一句话介绍你自己。」');

@@ -1,3 +1,11 @@
+@property --setup-beam {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes setupBorderBeam {
+  to { --setup-beam: 360deg; }
+}
 /* Atlas first-run · RonDesignLab Tactile Glass edition.
    Payrix double-nested liquid glass shell + frosted inner pocket + nested action dock,
    Credit Karma micro-dot progress, Swish recessed segmented track with pure-white active pill.
@@ -10,9 +18,10 @@
   display:grid;
   place-items:center;
   padding:20px;
-  background:rgba(6,6,8,.58);
-  backdrop-filter:blur(22px) saturate(150%);
-  -webkit-backdrop-filter:blur(22px) saturate(150%);
+  /* Let the live 3D Aurora Halo & Deep-Space Starfield shine around the glass card (Concept 1) */
+  background:radial-gradient(circle at 50% 50%,rgba(2,4,10,.12) 0%,rgba(2,3,8,.52) 100%);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
   color:#F5F5F7;
   font:16px/1.6 -apple-system,BlinkMacSystemFont,'PingFang SC','Noto Sans SC',sans-serif;
   --s-rim:linear-gradient(135deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,.14) 26%,rgba(255,255,255,.04) 56%,rgba(255,255,255,.10) 100%);
@@ -74,42 +83,65 @@
 /* ---- outer refractive smoke shell (Payrix) ---- */
 #atlasSetup .setup-shell {
   position:relative;
-  width:min(580px,100%);
+  width:min(600px,100%);
   max-height:94dvh;
   display:flex;
   flex-direction:column;
   overflow:hidden;
-  background:linear-gradient(150deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.028) 42%,rgba(18,18,22,.50) 100%);
-  backdrop-filter:blur(30px) saturate(165%);
-  -webkit-backdrop-filter:blur(30px) saturate(165%);
+  background:linear-gradient(155deg,rgba(255,255,255,.13) 0%,rgba(255,255,255,.038) 38%,rgba(8,12,22,.64) 100%);
+  backdrop-filter:blur(44px) saturate(195%) brightness(1.06);
+  -webkit-backdrop-filter:blur(44px) saturate(195%) brightness(1.06);
   border:0;
   border-radius:34px;
   padding:12px;
-  box-shadow:0 30px 90px -18px rgba(0,0,0,.72),0 4px 18px rgba(0,0,0,.42)
+  box-shadow:
+    inset 0 1.5px 0 rgba(255,255,255,.44),
+    inset 0 -1px 0 rgba(120,198,255,.22),
+    inset 1px 0 0 rgba(120,205,255,.14),
+    inset -1px 0 0 rgba(255,186,116,.14),
+    0 36px 96px -16px rgba(0,0,0,.84),
+    0 0 46px -14px rgba(106,208,255,.20)
 }
 
-/* directional specular rim: 1px refractive edge fading along the light direction */
+/* 1.6px 360° Conic Border Beam (Ice-Cerulean -> Pearl-White -> Warm Amber) */
 #atlasSetup .setup-shell::before {
   content:"";
   position:absolute;
   inset:0;
   border-radius:inherit;
-  padding:1px;
-  background:var(--s-rim);
+  padding:1.6px;
+  background:
+    conic-gradient(
+      from var(--setup-beam),
+      rgba(106,208,255,.22) 0deg,
+      rgba(106,208,255,.92) 48deg,
+      rgba(255,253,248,.98) 72deg,
+      rgba(255,190,120,.88) 108deg,
+      rgba(255,255,255,.15) 162deg,
+      rgba(106,208,255,.15) 222deg,
+      rgba(255,186,116,.78) 288deg,
+      rgba(255,252,245,.90) 314deg,
+      rgba(106,208,255,.22) 360deg
+    );
   -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
   -webkit-mask-composite:xor;
   mask-composite:exclude;
-  pointer-events:none
+  pointer-events:none;
+  z-index:4;
+  animation:setupBorderBeam 9s linear infinite
 }
 
-/* soft-box bloom: restrained warm diffuse kiss at the top-right corner */
+/* Diagonal crystal specular sheen + top-right warm soft-box kiss */
 #atlasSetup .setup-shell::after {
   content:"";
   position:absolute;
-  inset:0;
-  border-radius:inherit;
-  background:radial-gradient(220px 120px at 88% -6%,rgba(232,196,138,.14) 0%,rgba(216,224,116,.05) 46%,transparent 74%);
-  pointer-events:none
+  inset:1px;
+  border-radius:33px;
+  background:
+    linear-gradient(125deg,rgba(255,255,255,.11) 0%,rgba(255,255,255,.025) 34%,transparent 48%),
+    radial-gradient(240px 120px at 88% -6%,rgba(232,196,138,.14) 0%,rgba(106,208,255,.06) 48%,transparent 76%);
+  pointer-events:none;
+  z-index:1
 }
 
 #atlasSetup .tg-grain {
@@ -1418,4 +1450,53 @@
     font-size:11.5px;
     padding:9px 10px
   }
+}
+
+/* ---- Concept 1: Apple New-Device Out-of-Box `Hello · 你好，我是 Atlas` Hero (Step 0) ---- */
+#atlasSetup[data-step="0"] .setup-pocket {
+  background:rgba(255,255,255,.028);
+  padding:34px 32px 28px;
+}
+#atlasSetup[data-step="0"] aside {
+  display:none;
+}
+#atlasSetup[data-step="0"] main {
+  text-align:center;
+  padding:8px 0 4px;
+}
+#atlasSetup[data-step="0"] h2 {
+  font-size:32px;
+  font-weight:500;
+  letter-spacing:-.015em;
+  background:linear-gradient(180deg,#FFFFFF 0%,#DCEBFF 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  margin-bottom:12px;
+}
+#atlasSetup[data-step="0"] #setupLead {
+  max-width:440px;
+  margin:0 auto 14px;
+  font-size:14px;
+  color:rgba(220,232,248,.76);
+}
+#atlasSetup[data-step="0"] #setupContent {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8px;
+}
+#atlasSetup .oobe-badge {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:4px 12px;
+  margin-bottom:8px;
+  border-radius:999px;
+  font-size:11px;
+  letter-spacing:.16em;
+  color:rgba(216,236,255,.86);
+  background:rgba(106,208,255,.10);
+  border:1px solid rgba(130,212,255,.28);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
 }
