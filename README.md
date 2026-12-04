@@ -35,6 +35,21 @@
 3. **全平台个人微信安全接管**（详见 [docs/WECHAT-TAKEOVER.md](docs/WECHAT-TAKEOVER.md)）：Windows 11 UIA、macOS 辅助功能、Linux AT-SPI2 官方客户端直连（零内存注入、零改包）+ 云服务器免 SSH 反向连接桌面伴侣（`scripts/atlas_wechat_companion.py`）；强制封号风险勾选 + 细粒度权限 + 写操作逐次审批 + G3 窗口标题校验与回读自证。
 4. **零门槛部署体验**：首次打开 `/hud/` 自动进入 6 步磨砂玻璃图形化向导（本机 Ollama、自带云端 Key、或扫码领取 $1 体验 Key，无需手改配置文件）；一键开启局域网自签 HTTPS（`--https`），内置同源 HTTPS SSE+POST 自动降级通道——无需手动装证书即可在 Chrome／Safari 正常录音。
 
+## 原生 Rust 桌面客户端（Windows 11 / macOS / Linux 独立窗口版）
+
+无需打开浏览器网页、无地址栏、免配 HTTPS 自签证书，双击图标直接打开深色全息客户端窗口（支持右下角系统托盘常驻、`Alt+Space` 全局快捷键呼出、WebView2 麦克风免弹窗直通）：
+
+- **直接下载安装包（免装 Python）**：前往 GitHub **Releases** 下载对应系统的安装包双击安装即用：
+  - **Windows 11**：`Atlas_0.2.0_x64-setup.exe`（内置便携 Python 3.12 + Win11 UIA 桌面/微信原生驱动）
+  - **macOS (Apple Silicon / Intel)**：`Atlas_0.2.0_aarch64.dmg`
+  - **Linux**：`Atlas_0.2.0_amd64.AppImage` / `.deb`
+- **Windows 11 本机源码一键编译原生客户端**：
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\build-windows-desktop.ps1 -Launch
+  # 如需打包带内置 Python 的独立安装程序 Setup.exe：
+  powershell -ExecutionPolicy Bypass -File .\build-windows-desktop.ps1 -Bundle
+  ```
+
 ## 快速开始（四种方式任选）
 
 ### 1. Linux 一键自检安装

@@ -262,10 +262,157 @@ def crop_pure_qr_square_bytes(raw_png_bytes: bytes) -> bytes:
         return raw_png_bytes
 
 
+
+def _windows_wechat_windows() -> list[tuple[int, str, str, int, int]]:
+    """Return [(hwnd, title, class_name, width, height)] for visible WeChat/Weixin windows on Windows."""
+    if _os_name() != "windows":
+        return []
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        found: list[tuple[int, str, str, int, int]] = []
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd: int, _lp: int) -> bool:
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            cls_buf = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(hwnd, cls_buf, 128)
+            cls = cls_buf.value
+            ln = user32.GetWindowTextLengthW(hwnd)
+            t_buf = ctypes.create_unicode_buffer(ln + 1) if ln > 0 else None
+            if t_buf is not None:
+                user32.GetWindowTextW(hwnd, t_buf, ln + 1)
+            title = t_buf.value.strip() if t_buf is not None else ""
+            if cls in ("WeChatLoginWndForPC", "WeChatMainWndForPC") or title in ("微信", "WeChat", "Weixin"):
+                rect = wintypes.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                w = rect.right - rect.left
+                h = rect.bottom - rect.top
+                if w >= 180 and h >= 220:
+                    found.append((int(hwnd), title, cls, w, h))
+            return True
+
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+        return found
+    except Exception:
+        return []
+
+
+def _windows_login_state() -> str | None:
+    wins = _windows_wechat_windows()
+    if not wins:
+        return None
+    for _hwnd, _title, cls, w, _h in wins:
+        if cls == "WeChatMainWndForPC" or w >= 520:
+            return "logged_in"
+    for _hwnd, _title, cls, w, _h in wins:
+        if cls == "WeChatLoginWndForPC" or w < 520:
+            return "needs_qr_login"
+    return None
+
+
+def capture_windows_wechat_qr_state(*, force_refresh: bool = False) -> tuple[bytes, bool]:
+    """Capture pure square QR PNG from Windows 11 WeChat login window via PrintWindow(PW_RENDERFULLCONTENT)."""
+    wins = _windows_wechat_windows()
+    login_hwnd = 0
+    ww, wh = 0, 0
+    for hwnd, _title, cls, w, h in wins:
+        if cls == "WeChatLoginWndForPC" or w < 520:
+            login_hwnd, ww, wh = hwnd, w, h
+            break
+    if not login_hwnd:
+        return b"", False
+
+    scanned_waiting = False
+    try:
+        import uiautomation as auto  # type: ignore[import-not-found]
+        with auto.UIAutomationInitializerInThread():
+            wctrl = auto.ControlFromHandle(login_hwnd)
+            btns: dict[str, Any] = {}
+
+            def _walk(c: Any, d: int) -> None:
+                if d > 5:
+                    return
+                try:
+                    nm = (c.Name or "").strip()
+                    if nm and "Button" in (c.ControlTypeName or ""):
+                        btns[nm] = c
+                    for ch in c.GetChildren():
+                        _walk(ch, d + 1)
+                except Exception:
+                    pass
+
+            _walk(wctrl, 0)
+            for auto_nm in ("重新扫码", "刷新", "进入微信", "登录"):
+                if auto_nm in btns:
+                    try:
+                        inv = btns[auto_nm].GetInvokePattern()
+                        if inv:
+                            inv.Invoke()
+                            import time as _t
+                            _t.sleep(0.8)
+                    except Exception:
+                        pass
+                    break
+            if ("取消" in btns or "切换账号" in btns) and "二维码" not in btns:
+                scanned_waiting = True
+    except Exception:
+        pass
+
+    try:
+        import ctypes
+        import io as _io
+        from ctypes import wintypes
+        from PIL import Image
+
+        user32 = ctypes.windll.user32
+        gdi32 = ctypes.windll.gdi32
+        hwnd_dc = user32.GetWindowDC(login_hwnd)
+        mem_dc = gdi32.CreateCompatibleDC(hwnd_dc)
+        bmp = gdi32.CreateCompatibleBitmap(hwnd_dc, ww, wh)
+        old = gdi32.SelectObject(mem_dc, bmp)
+        ok_pw = user32.PrintWindow(login_hwnd, mem_dc, 2)
+        raw_png = b""
+        if ok_pw:
+            class BITMAPINFOHEADER(ctypes.Structure):
+                _fields_ = [
+                    ("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+                    ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                    ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                    ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD),
+                ]
+            bmi = BITMAPINFOHEADER()
+            bmi.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+            bmi.biWidth = ww
+            bmi.biHeight = -wh
+            bmi.biPlanes = 1
+            bmi.biBitCount = 32
+            bmi.biCompression = 0
+            raw = ctypes.create_string_buffer(ww * wh * 4)
+            gdi32.GetDIBits(mem_dc, bmp, 0, wh, raw, ctypes.byref(bmi), 0)
+            im = Image.frombuffer("RGBA", (ww, wh), raw, "raw", "BGRA", 0, 1).convert("RGB")
+            buf = _io.BytesIO()
+            im.save(buf, format="PNG")
+            raw_png = buf.getvalue()
+        gdi32.SelectObject(mem_dc, old)
+        gdi32.DeleteObject(bmp)
+        gdi32.DeleteDC(mem_dc)
+        user32.ReleaseDC(login_hwnd, hwnd_dc)
+        if raw_png:
+            return crop_pure_qr_square_bytes(raw_png), scanned_waiting
+    except Exception:
+        pass
+    return b"", scanned_waiting
+
 def capture_linux_wechat_qr_state(*, force_refresh: bool = False) -> tuple[bytes, bool]:
-    """Return (cropped_pure_qr_png_bytes, phone_scanned_waiting_confirm).
-    Auto-clicks '重新扫码' via agent-desktop whenever an expired QR appears."""
-    if _os_name() != "linux":
+    """Cross-platform pure-QR state capture (Windows 11 PrintWindow/UIA + Linux X11/AT-SPI)."""
+    cur_os = _os_name()
+    if cur_os == "windows":
+        return capture_windows_wechat_qr_state(force_refresh=force_refresh)
+    if cur_os != "linux":
         return b"", False
     _ensure_linux_atspi_env()
     if not shutil.which("xdotool") or not shutil.which("import"):
@@ -402,6 +549,15 @@ def detect_wechat_environment() -> dict:
                    "needs_qr_login": "微信待扫码登录：拉起客户端后用手机微信扫码。",
                    "running_unverified": "微信进程已在运行，登录状态请在客户端窗口确认。"}[login_state]
         guidance = "掉线或切换账号时，点击下方按钮重新拉起微信扫码登录。" if login_state != "logged_in" else "保持低频自用，避免触发风控。"
+    elif os_name == "windows" and running:
+        w_state = _windows_login_state()
+        login_state = w_state or "running_unverified"
+        message = {
+            "logged_in": "已检测到登录后的 Windows 微信主窗口。",
+            "needs_qr_login": "微信待扫码登录：可直接用手机微信扫码接管。",
+            "running_unverified": "微信客户端已在运行，登录状态请在客户端窗口确认。",
+        }[login_state]
+        guidance = "掉线或切换账号时，点击扫码即可自动接管。" if login_state != "logged_in" else "保持低频自用，避免触发风控。"
     elif running:
         login_state = "running_unverified"
         message = "微信客户端已在运行，登录状态请在客户端窗口确认。"

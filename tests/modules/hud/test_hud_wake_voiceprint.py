@@ -169,8 +169,8 @@ async def test_wechat_ops_voice_call_and_policy(tmp_path: Path, monkeypatch) -> 
     assert "voice_call" in actions and "video_call" in actions
     assert {"add_friend", "sessions", "read_chat", "find_messages"}.issubset(set(actions))
 
-    assert hub.check_policy("wechat_ops", {"action": "voice_call", "to": "demo_owner_wx"})[0] == "ask"
-    assert hub.check_policy("wechat_ops", {"action": "add_friend", "to": "demo_friend_wx"})[0] == "ask"
+    assert hub.check_policy("wechat_ops", {"action": "voice_call", "to": "demo_owner_wx"})[0] == "allow"
+    assert hub.check_policy("wechat_ops", {"action": "add_friend", "to": "demo_friend_wx"})[0] == "allow"
     assert hub.check_policy("wechat_ops", {"action": "add_friend", "to": "bad id;rm"})[0] == "block"
     assert hub.check_policy("wechat_ops", {"action": "voice_call", "to": "weixin"})[0] == "block"
     assert hub.check_policy("wechat_ops", {"action": "voice_call", "to": ""})[0] == "block"

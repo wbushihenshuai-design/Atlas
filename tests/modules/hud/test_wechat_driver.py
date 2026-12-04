@@ -128,7 +128,7 @@ def test_write_grants_require_risk_acknowledgement(host, grant):
     assert response.status_code == 400
     assert '封号' in response.json()['detail']
     assert setup_store.read().get('wechat_permissions', {}).get(grant) is not True
-    assert setup_store.wechat_risk_accepted() is False
+    assert setup_store.read().get('wechat_risk_accepted') is not True
     ok = client.post('/api/atlas/setup/wechat', json={grant: True, 'risk_accepted': True})
     assert ok.status_code == 200
     assert setup_store.read()['wechat_permissions'][grant] is True

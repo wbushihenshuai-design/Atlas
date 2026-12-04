@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATLAS · J.A.R.V.I.S</title>
+<style>
+  @property --ring-angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+  @keyframes spinRing {
+    to { --ring-angle: 360deg; transform: rotate(360deg); }
+  }
+  @keyframes pulseCore {
+    0%, 100% { transform: scale(.94); opacity: .78; }
+    50% { transform: scale(1.08); opacity: 1; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 44%, #0d1322 0%, #06070a 68%);
+    color: #f4f7fb;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: grid; place-items: center;
+  }
+  .boot {
+    display: flex; flex-direction: column; align-items: center; gap: 26px;
+    text-align: center; padding: 32px; max-width: 520px;
+  }
+  .orb-wrap {
+    position: relative; width: 96px; height: 96px; display: grid; place-items: center;
+  }
+  .orb-glow {
+    position: absolute; inset: -14px; border-radius: 50%;
+    background: conic-gradient(#38bdf8, #818cf8, #e879f9, #fbbf24, #34d399, #38bdf8);
+    filter: blur(18px); opacity: .62;
+    animation: spinRing 2.4s linear infinite;
+  }
+  .orb-ring {
+    position: absolute; inset: 0; border-radius: 50%; padding: 4px;
+    background: conic-gradient(#38bdf8, #818cf8, #e879f9, #fbbf24, #34d399, #38bdf8);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: spinRing 2.4s linear infinite;
+  }
+  .orb-core {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dbeafe 65%, #93c5fd 100%);
+    box-shadow: 0 0 24px rgba(186, 230, 253, .8);
+    animation: pulseCore 2.2s ease-in-out infinite;
+  }
+  .brand {
+    letter-spacing: .28em; font-size: 13px; font-weight: 600;
+    color: rgba(226, 232, 240, .86);
+  }
+  .status {
+    font-size: 14px; line-height: 1.6; color: rgba(203, 213, 225, .82);
+    min-height: 24px;
+  }
+  .detail {
+    font-size: 12px; color: rgba(148, 163, 184, .68);
+    max-width: 440px; word-break: break-word;
+  }
+  .err { color: #fca5a5; }
+</style>
+</head>
+<body>
+  <main class="boot">
+    <div class="orb-wrap">
+      <div class="orb-glow"></div>
+      <div class="orb-ring"></div>
+      <div class="orb-core"></div>
+    </div>
+    <div class="brand">A T L A S &nbsp;·&nbsp; J . A . R . V . I . S</div>
+    <p class="status" id="bootStatus">正在唤醒本机智能体核心…</p>
+    <p class="detail" id="bootDetail">Local Rust Native Runtime · Zero Browser Chrome</p>
+  </main>
+  <script>
+    window.__atlasSetStatus = function(msg, detail, isErr) {
+      var s = document.getElementById('bootStatus');
+      var d = document.getElementById('bootDetail');
+      if (s && msg) {
+        s.textContent = msg;
+        s.classList.toggle('err', !!isErr);
+      }
+      if (d && detail !== undefined) d.textContent = detail;
+    };
+  </script>
+</body>
+</html>

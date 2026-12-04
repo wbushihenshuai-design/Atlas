@@ -52,7 +52,15 @@ def _discover_agent_browser() -> str:
     explicit = os.environ.get("ATLAS_AGENT_BROWSER_BIN", "").strip()
     if explicit:
         return explicit
-    if os.name != "nt":
+    if os.name == "nt":
+        appdata = os.environ.get("APPDATA", "")
+        for cand in (
+            Path(appdata) / "npm" / "agent-browser.cmd" if appdata else Path(""),
+            REPO_ROOT / ".venv" / "Scripts" / "agent-browser.exe",
+        ):
+            if str(cand) and cand.is_file():
+                return str(cand)
+    else:
         for cand in (
             Path.home() / ".local" / "bin" / "agent-browser",
             Path("/usr/local/bin/agent-browser"),
@@ -66,7 +74,31 @@ def _discover_chromium() -> str:
     explicit = os.environ.get("ATLAS_CHROMIUM_BIN", "").strip()
     if explicit:
         return explicit
-    if os.name != "nt":
+    if os.name == "nt":
+        pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+        pfx86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+        lad = os.environ.get("LOCALAPPDATA", "")
+        win_cands = [
+            Path(pfx86) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            Path(pf) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            Path(pf) / "Google" / "Chrome" / "Application" / "chrome.exe",
+            Path(pfx86) / "Google" / "Chrome" / "Application" / "chrome.exe",
+        ]
+        if lad:
+            win_cands.append(Path(lad) / "Google" / "Chrome" / "Application" / "chrome.exe")
+            win_cands.append(Path(lad) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
+        for cand in win_cands:
+            if cand.is_file():
+                return str(cand)
+    elif os.sys.platform == "darwin":
+        for cand in (
+            Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+            Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+            Path("/Applications/Chromium.app/Contents/MacOS/Chromium"),
+        ):
+            if cand.is_file():
+                return str(cand)
+    else:
         home = Path.home()
         for cand in (
             home / ".local" / "bin" / "chrome-headless-shell",
@@ -78,11 +110,11 @@ def _discover_chromium() -> str:
         ):
             if cand.is_file():
                 return str(cand)
-    for name in ("chromium", "chromium-browser", "google-chrome", "chrome-headless-shell"):
+    for name in ("msedge", "chrome", "chromium", "chromium-browser", "google-chrome", "chrome-headless-shell"):
         found = shutil.which(name)
         if found:
             return found
-    return "/usr/bin/chromium"
+    return "msedge.exe" if os.name == "nt" else "/usr/bin/chromium"
 
 
 AGENT_BROWSER_BIN = _discover_agent_browser()
@@ -1029,14 +1061,116 @@ class SlimToolExecutor:
         except Exception as exc:
             return f"ERROR: {type(exc).__name__}: {exc}"
 
+    def _has_ab_cli(self) -> bool:
+        return Path(self.agent_browser_bin).is_file() or bool(shutil.which(self.agent_browser_bin))
+
+    def _run_pw_fallback(self, ab_args: list[str]) -> tuple[int, str]:
+        """Zero-npm Playwright fallback using system Edge/Chrome on Windows 11 / macOS."""
+        if not ab_args:
+            return 1, "empty command"
+        try:
+            from playwright.sync_api import sync_playwright
+        except Exception:
+            return 1, "未安装 agent-browser 或 playwright（运行 install.ps1 可自动配置浏览器驱动）"
+
+        state = getattr(self, "_pw_state", None)
+        cmd = ab_args[0]
+        if cmd == "close":
+            if state:
+                try:
+                    state["browser"].close()
+                    state["pw"].stop()
+                except Exception:
+                    pass
+                self._pw_state = None
+            return 0, "closed"
+
+        if state is None:
+            pw = sync_playwright().start()
+            exe = self.chromium_bin if Path(self.chromium_bin).is_file() else None
+            browser = pw.chromium.launch(headless=True, executable_path=exe)
+            ctx = browser.new_context(
+                viewport={"width": 402, "height": 874},
+                device_scale_factor=2,
+                is_mobile=True,
+                has_touch=True,
+                user_agent=BROWSER_MOBILE_UA,
+            )
+            page = ctx.new_page()
+            state = {"pw": pw, "browser": browser, "ctx": ctx, "page": page}
+            self._pw_state = state
+
+        page = state["page"]
+        try:
+            if cmd == "set":
+                sub = ab_args[1] if len(ab_args) > 1 else ""
+                if sub == "device":
+                    page.set_viewport_size({"width": 402, "height": 874})
+                elif sub == "viewport" and len(ab_args) >= 4:
+                    page.set_viewport_size({"width": int(ab_args[2]), "height": int(ab_args[3])})
+                return 0, "ok"
+            if cmd == "open" and len(ab_args) >= 2:
+                page.goto(ab_args[1], wait_until="domcontentloaded", timeout=28000)
+                return 0, f"Opened {page.url}"
+            if cmd == "get" and len(ab_args) >= 2:
+                return (0, page.url) if ab_args[1] == "url" else (0, page.title())
+            if cmd == "screenshot":
+                out_p = ab_args[-1]
+                fmt = "jpeg" if "jpeg" in ab_args else "png"
+                kw: dict[str, Any] = {"path": out_p, "type": fmt}
+                if fmt == "jpeg":
+                    kw["quality"] = 80
+                page.screenshot(**kw)
+                return 0, out_p
+            if cmd == "snapshot":
+                txt = page.evaluate("() => document.body ? document.body.innerText.slice(0, 6000) : ''")
+                return 0, str(txt)
+            if cmd == "click" and len(ab_args) >= 2:
+                t = ab_args[1]
+                if "," in t and all(p.strip().isdigit() for p in t.split(",", 1)):
+                    x_s, y_s = t.split(",", 1)
+                    page.mouse.click(int(x_s), int(y_s))
+                else:
+                    page.click(t, timeout=8000)
+                return 0, "clicked"
+            if cmd == "mouse" and len(ab_args) >= 4 and ab_args[1] in ("click", "move"):
+                x_v, y_v = float(ab_args[2]), float(ab_args[3])
+                if ab_args[1] == "click":
+                    page.mouse.click(x_v, y_v)
+                else:
+                    page.mouse.move(x_v, y_v)
+                return 0, "ok"
+            if cmd == "scroll" and len(ab_args) >= 3:
+                dy = int(ab_args[2]) * (1 if ab_args[1] == "down" else -1)
+                page.mouse.wheel(0, dy)
+                return 0, "scrolled"
+            if cmd in ("type", "fill") and len(ab_args) >= 2:
+                page.keyboard.type(ab_args[-1])
+                return 0, "typed"
+            if cmd == "press" and len(ab_args) >= 2:
+                page.keyboard.press(ab_args[1])
+                return 0, "pressed"
+            if cmd == "back":
+                page.go_back(timeout=10000)
+                return 0, "back"
+            if cmd == "reload":
+                page.reload(wait_until="domcontentloaded", timeout=15000)
+                return 0, "reloaded"
+            return 0, "ok"
+        except Exception as exc:
+            return 1, f"{type(exc).__name__}: {exc}"
+
     def _run_ab(self, ab_args: list[str], timeout: float = 35.0) -> tuple[int, str]:
+        if not self._has_ab_cli():
+            return self._run_pw_fallback(ab_args)
         env = self._sanitized_subproc_env()
-        if os.name != "nt" and Path(self.chromium_bin).is_file():
+        if Path(self.chromium_bin).is_file():
             env["AGENT_BROWSER_EXECUTABLE_PATH"] = self.chromium_bin
         for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
                   "http_proxy", "https_proxy", "all_proxy", "no_proxy"):
             env.pop(k, None)
         full_cmd = [self.agent_browser_bin, "--session", BROWSER_SESSION, *ab_args]
+        creationflags = 0x08000000 if os.name == "nt" else 0
         proc = subprocess.run(
             full_cmd,
             env=env,
@@ -1045,6 +1179,7 @@ class SlimToolExecutor:
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
+            creationflags=creationflags,
         )
         combined = ((proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")).strip()
         return proc.returncode, combined
@@ -1132,8 +1267,10 @@ class SlimToolExecutor:
 
     async def _exec_browser(self, args: dict[str, Any]) -> str:
         act = str(args.get("action") or "").strip().lower()
-        if not Path(self.agent_browser_bin).exists() and not shutil.which(self.agent_browser_bin):
-            return f"ERROR: agent-browser 未安装在 {self.agent_browser_bin}（运行 bash install.sh 可自动安装）"
+        if not self._has_ab_cli():
+            import importlib.util as _ilu
+            if _ilu.find_spec("playwright") is None:
+                return "ERROR: 未检测到浏览器控制后端（运行 install.ps1 或 bash install.sh 可自动安装）"
 
         from_ui = bool(args.get("from_ui"))
         loop = asyncio.get_running_loop()

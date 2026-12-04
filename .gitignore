@@ -55,3 +55,8 @@ web/UI3.html
 # large binary model assets (never commit)
 models/
 
+# Rust Tauri v2 Desktop build artifacts
+desktop/src-tauri/target/
+desktop/src-tauri/staged/
+desktop/src-tauri/gen/
+Atlas.exe

@@ -109,6 +109,24 @@ class SlimDesktopController:
                 gi_ok = r.returncode == 0
             except Exception:
                 pass
+        if os.name == "nt":
+            import importlib.util as _ilu
+            has_uia = _ilu.find_spec("uiautomation") is not None
+            return {
+                "hijack_free_enforced": True,
+                "semantic_backend": "win32-uia" if has_uia else "win32-hwnd",
+                "virtual_screen_available": False,
+                "virtual_screen_active": False,
+                "virtual_display": "win32-desktop",
+            }
+        if os.sys.platform == "darwin":
+            return {
+                "hijack_free_enforced": True,
+                "semantic_backend": "macos-ax",
+                "virtual_screen_available": False,
+                "virtual_screen_active": False,
+                "virtual_display": "macos-aqua",
+            }
         return {
             "hijack_free_enforced": True,
             "semantic_backend": "agent-desktop" if ad else ("gi-atspi" if gi_ok else "unavailable"),
@@ -152,9 +170,264 @@ class SlimDesktopController:
 
     # --- Layer 1: Primary Desktop (:0) Semantic AT-SPI (Zero Mouse/Keyboard Hijack) ---
 
+    def _exec_windows_primary(self, act: str, args: dict[str, Any]) -> str:
+        """Windows 11 zero-hijack desktop backend using Win32 HWND + UI Automation (`uiautomation`)."""
+        import ctypes
+        from ctypes import wintypes
+
+        app = str(args.get("app") or "").strip()
+        target = str(args.get("target") or "").strip()
+        text = str(args.get("text") or "")
+
+        user32 = ctypes.windll.user32
+        gdi32 = ctypes.windll.gdi32
+
+        def _enum_visible_windows() -> list[dict[str, Any]]:
+            items: list[dict[str, Any]] = []
+            WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+            def _cb(hwnd: int, _lp: int) -> bool:
+                if not user32.IsWindowVisible(hwnd):
+                    return True
+                length = user32.GetWindowTextLengthW(hwnd)
+                if length <= 0:
+                    return True
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                title = buf.value.strip()
+                if not title or _is_forbidden_wechat_target(title):
+                    return True
+                cls_buf = ctypes.create_unicode_buffer(128)
+                user32.GetClassNameW(hwnd, cls_buf, 128)
+                if _is_forbidden_wechat_target(cls_buf.value):
+                    return True
+                rect = wintypes.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                w = rect.right - rect.left
+                h = rect.bottom - rect.top
+                if w < 40 or h < 30:
+                    return True
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                items.append({
+                    "hwnd": int(hwnd),
+                    "pid": int(pid.value),
+                    "title": title,
+                    "class_name": cls_buf.value,
+                    "bounds": {"x": rect.left, "y": rect.top, "w": w, "h": h},
+                })
+                return True
+
+            user32.EnumWindows(WNDENUMPROC(_cb), 0)
+            return items
+
+        if act == "list_apps":
+            wins = _enum_visible_windows()
+            return json.dumps({"os": "windows", "count": len(wins), "windows": wins[:50]}, ensure_ascii=False, indent=2)
+
+        if act == "launch":
+            if not app:
+                return "ERROR: launch 需要提供 app（例如 'calc.exe' 或 'notepad.exe'）"
+            if _is_forbidden_wechat_target(app):
+                return "BLOCKED: 禁止通过通用桌面工具操作微信"
+            CREATE_NO_WINDOW = 0x08000000
+            DETACHED_PROCESS = 0x00000008
+            try:
+                if os.path.exists(app) or app.startswith(("http://", "https://", "ms-settings:")):
+                    os.startfile(app)  # type: ignore[attr-defined]
+                else:
+                    subprocess.Popen(
+                        app,
+                        shell=True,
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS,
+                    )
+                time.sleep(0.6)
+                return f"OK: 已在 Windows 后台启动应用 {app}"
+            except Exception as exc:
+                return f"ERROR: 启动 {app} 失败: {exc}"
+
+        if act == "screenshot":
+            out_file = self.screenshot_dir / f"desktop_{int(time.time() * 1000)}.png"
+            wins = _enum_visible_windows()
+            matched_hwnd = 0
+            if app:
+                low = app.lower()
+                for w in wins:
+                    if low in w["title"].lower() or low in w["class_name"].lower():
+                        matched_hwnd = w["hwnd"]
+                        break
+            try:
+                from PIL import Image, ImageGrab
+                if matched_hwnd:
+                    rect = wintypes.RECT()
+                    user32.GetWindowRect(matched_hwnd, ctypes.byref(rect))
+                    ww = max(1, rect.right - rect.left)
+                    wh = max(1, rect.bottom - rect.top)
+                    hwnd_dc = user32.GetWindowDC(matched_hwnd)
+                    mem_dc = gdi32.CreateCompatibleDC(hwnd_dc)
+                    bmp = gdi32.CreateCompatibleBitmap(hwnd_dc, ww, wh)
+                    old = gdi32.SelectObject(mem_dc, bmp)
+                    ok_pw = user32.PrintWindow(matched_hwnd, mem_dc, 2)
+                    if ok_pw:
+                        class BITMAPINFOHEADER(ctypes.Structure):
+                            _fields_ = [
+                                ("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+                                ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                                ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD),
+                            ]
+                        bmi = BITMAPINFOHEADER()
+                        bmi.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+                        bmi.biWidth = ww
+                        bmi.biHeight = -wh
+                        bmi.biPlanes = 1
+                        bmi.biBitCount = 32
+                        bmi.biCompression = 0
+                        raw = ctypes.create_string_buffer(ww * wh * 4)
+                        gdi32.GetDIBits(mem_dc, bmp, 0, wh, raw, ctypes.byref(bmi), 0)
+                        im = Image.frombuffer("RGBA", (ww, wh), raw, "raw", "BGRA", 0, 1).convert("RGB")
+                        im.save(out_file, format="PNG")
+                    gdi32.SelectObject(mem_dc, old)
+                    gdi32.DeleteObject(bmp)
+                    gdi32.DeleteDC(mem_dc)
+                    user32.ReleaseDC(matched_hwnd, hwnd_dc)
+                if not out_file.is_file():
+                    im = ImageGrab.grab()
+                    im.save(out_file, format="PNG")
+                return json.dumps({"ok": True, "path": str(out_file), "image_url": f"/hud-shots/{out_file.name}"}, ensure_ascii=False)
+            except Exception as exc:
+                return f"ERROR: Windows 桌面截图失败: {exc}"
+
+        try:
+            import uiautomation as auto  # type: ignore[import-not-found]
+        except Exception:
+            wins = _enum_visible_windows()
+            return json.dumps({
+                "note": "未安装 uiautomation，仅返回顶层窗口列表（运行 install.ps1 可自动安装完整 UIA 支持）",
+                "windows": wins[:30],
+            }, ensure_ascii=False, indent=2)
+
+        with auto.UIAutomationInitializerInThread():
+            root_ctrl = auto.GetRootControl()
+            win_ctrl = None
+            if app:
+                low = app.lower()
+                for ch in root_ctrl.GetChildren():
+                    nm = (ch.Name or "")
+                    cls = (ch.ClassName or "")
+                    if _is_forbidden_wechat_target(nm) or _is_forbidden_wechat_target(cls):
+                        continue
+                    if low in nm.lower() or low in cls.lower():
+                        win_ctrl = ch
+                        break
+            target_root = win_ctrl or root_ctrl
+
+            if act == "observe":
+                nodes: list[dict[str, Any]] = []
+
+                def _walk(ctrl: Any, depth: int) -> None:
+                    if depth > 4 or len(nodes) >= 60:
+                        return
+                    try:
+                        nm = (ctrl.Name or "").strip()
+                        aid = (ctrl.AutomationId or "").strip()
+                        ct = (ctrl.ControlTypeName or "").strip()
+                        if (nm or aid) and not _is_forbidden_wechat_target(nm):
+                            nodes.append({"type": ct, "name": nm[:80], "id": aid[:60]})
+                        for c in ctrl.GetChildren():
+                            _walk(c, depth + 1)
+                            if len(nodes) >= 60:
+                                break
+                    except Exception:
+                        pass
+
+                _walk(target_root, 0)
+                return json.dumps({"ok": True, "app": app or "desktop", "controls": nodes}, ensure_ascii=False, indent=2)
+
+            if act in ("click", "fill"):
+                if not target:
+                    return f"ERROR: {act} 需要提供 target（控件名称或 AutomationId）"
+                t_low = target.lower()
+                found = None
+
+                def _find(ctrl: Any, depth: int) -> Any:
+                    if depth > 6:
+                        return None
+                    try:
+                        nm = (ctrl.Name or "").strip()
+                        aid = (ctrl.AutomationId or "").strip()
+                        if nm and _is_forbidden_wechat_target(nm):
+                            return None
+                        if (nm and t_low in nm.lower()) or (aid and t_low == aid.lower()):
+                            return ctrl
+                        for c in ctrl.GetChildren():
+                            r = _find(c, depth + 1)
+                            if r is not None:
+                                return r
+                    except Exception:
+                        pass
+                    return None
+
+                found = _find(target_root, 0)
+                if found is None:
+                    return f"ERROR: 未找到匹配 '{target}' 的 Windows UIA 控件"
+                if act == "click":
+                    try:
+                        inv = found.GetInvokePattern()
+                        if inv:
+                            inv.Invoke()
+                            return f"OK: 已通过 Windows UIA 语义触发 '{found.Name or target}'（零鼠标抢占）"
+                    except Exception:
+                        pass
+                    try:
+                        tog = found.GetTogglePattern()
+                        if tog:
+                            tog.Toggle()
+                            return f"OK: 已切换控件 '{found.Name or target}'"
+                    except Exception:
+                        pass
+                    return f"ERROR: 控件 '{found.Name or target}' 不支持无抢占 InvokePattern"
+                if act == "fill":
+                    try:
+                        val = found.GetValuePattern()
+                        if val:
+                            val.SetValue(text)
+                            return f"OK: 已通过 Windows UIA ValuePattern 填入文本至 '{found.Name or target}'"
+                    except Exception as exc:
+                        return f"ERROR: UIA ValuePattern 写入失败: {exc}"
+        return f"ERROR: 不支持的动作 {act}"
+
+    def _exec_macos_primary(self, act: str, args: dict[str, Any]) -> str:
+        """macOS non-intrusive desktop helper via AppleScript / screencapture."""
+        app = str(args.get("app") or "").strip()
+        if act == "list_apps":
+            r = subprocess.run(
+                ["osascript", "-e", 'tell application "System Events" to get name of (processes where background only is false)'],
+                capture_output=True, text=True, timeout=5,
+            )
+            apps = [a.strip() for a in (r.stdout or "").split(",") if a.strip() and not _is_forbidden_wechat_target(a)]
+            return json.dumps({"os": "macos", "apps": apps}, ensure_ascii=False, indent=2)
+        if act == "launch":
+            if not app or _is_forbidden_wechat_target(app):
+                return "BLOCKED: 请提供非微信应用名"
+            subprocess.Popen(["open", "-g", "-a", app], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return f"OK: 已在 macOS 后台启动 {app}"
+        if act == "screenshot":
+            out_file = self.screenshot_dir / f"desktop_{int(time.time() * 1000)}.png"
+            subprocess.run(["screencapture", "-x", str(out_file)], timeout=6, check=False)
+            if out_file.is_file():
+                return json.dumps({"ok": True, "path": str(out_file), "image_url": f"/hud-shots/{out_file.name}"}, ensure_ascii=False)
+            return "ERROR: macOS 截图失败（请检查屏幕录制权限）"
+        return "ERROR: macOS 当前动作需在系统设置中开启辅助功能"
+
     def _exec_semantic_primary(self, act: str, args: dict[str, Any]) -> str:
         if os.name == "nt":
-            return "ERROR: Linux AT-SPI 桌面后端在当前开发宿主不可用"
+            return self._exec_windows_primary(act, args)
+        if os.sys.platform == "darwin":
+            return self._exec_macos_primary(act, args)
 
         env = _primary_gui_env()
         ad_bin = shutil.which("agent-desktop", path=env.get("PATH"))

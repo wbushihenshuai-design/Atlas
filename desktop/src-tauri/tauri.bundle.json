@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "staged/atlas-core": "atlas-core",
+      "staged/python": "python"
+    }
+  }
+}

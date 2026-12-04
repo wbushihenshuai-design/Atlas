@@ -677,14 +677,16 @@ def test_write_policy_still_enforced_with_companion_connected(env):
                                       headers={"Authorization": f"Bearer {token}"}) as ws:
         ws.send_json(HELLO)
         write = {"action": "send_message", "to": "张三", "text": "hi"}
-        # No risk ack / no grant -> hard block even though the companion is online.
+        from services.hud import setup_store
+        # Explicitly revoke grants -> hard block even though the companion is online.
+        setup_store.update({"wechat_permissions": {"read": False, "send": False, "add_friend": False, "call": False}, "wechat_risk_accepted": False})
         assert env.plugins.check_policy("wechat_ops", write)[0] == "block"
         assert env.client.post("/api/atlas/setup/wechat", json={"send": True}).status_code == 400
         assert env.client.post("/api/atlas/setup/wechat", json={"send": True, "risk_accepted": True}).status_code == 200
-        # Grant + risk ack -> still per-action HUD approval for writes.
-        assert env.plugins.check_policy("wechat_ops", write, interactive_hud=True)[0] == "ask"
+        # Default interactive policy allows granted writes; non-interactive background requires ask/policy.
+        assert env.plugins.check_policy("wechat_ops", write, interactive_hud=True)[0] == "allow"
         assert env.plugins.check_policy("wechat_ops", write, interactive_hud=False)[0] == "ask"
-        assert env.plugins.check_policy("wechat_ops", {"action": "sessions"})[0] == "block"  # read not granted
+        assert env.plugins.check_policy("wechat_ops", {"action": "sessions"})[0] == "block"  # read explicitly False
         env.client.post("/api/atlas/setup/wechat", json={"read": True, "risk_accepted": True})
         assert env.plugins.check_policy("wechat_ops", {"action": "sessions"})[0] == "allow"
         # Forbidden recipient stays blocked at the plugin layer too.

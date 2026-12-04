@@ -146,3 +146,28 @@ def test_env_example_zero_key_voice_defaults():
     assert "ATLAS_TTS_VOICE=zh-CN-YunyangNeural" in env
     assert "ATLAS_WECHAT_REQUIRE_HUD=0" in env
     assert "docs/WECHAT-TAKEOVER.md" in env
+
+
+def test_rust_tauri_desktop_and_windows_adaptation_present() -> None:
+    import json
+
+    repo = Path(__file__).resolve().parents[1]
+    tauri_conf = json.loads((repo / "desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+    assert tauri_conf["productName"] == "Atlas"
+    assert tauri_conf["app"]["windows"][0]["width"] == 1360
+    main_rs = (repo / "desktop/src-tauri/src/main.rs").read_text(encoding="utf-8")
+    assert "CREATE_NO_WINDOW" in main_rs
+    assert "TrayIconBuilder" in main_rs
+    assert "tauri_plugin_global_shortcut" in main_rs
+    assert (repo / ".github/workflows/desktop-release.yml").is_file()
+
+    sd = (repo / "services/hud/slim_desktop.py").read_text(encoding="utf-8")
+    assert "def _exec_windows_primary(" in sd
+    assert "def _exec_macos_primary(" in sd
+
+    wd = (repo / "services/hud/wechat_driver.py").read_text(encoding="utf-8")
+    assert "def capture_windows_wechat_qr_state(" in wd
+
+    st = (repo / "services/hud/slim_tools.py").read_text(encoding="utf-8")
+    assert "msedge.exe" in st
+    assert "def _run_pw_fallback(" in st
