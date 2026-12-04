@@ -460,16 +460,18 @@ class SlimPluginHub:
 
         if act in ("open", "status"):
             from services.hud import wechat_driver
+            if env.get("DISPLAY"):
+                os.environ.setdefault("DISPLAY", env["DISPLAY"])
             launch_res = wechat_driver.launch_local_wechat() if act == "open" else {"ok": True}
             det = wechat_driver.detect_wechat_environment()
-            sessions_preview: list[Any] = []
+            sessions_preview: list[str] = []
             if self.wxread_bin.is_file():
-                cmd = [str(self.wxread_bin), "sessions", "--json"]
+                cmd = [str(self.wxread_bin), "sessions"]
                 if self.wxkeys_file.is_file():
-                    cmd[2:2] = ["--keys-file", str(self.wxkeys_file)]
+                    cmd.extend(["--keys-file", str(self.wxkeys_file)])
                 try:
                     r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=12)
-                    sessions_preview = self._parse_json_lines(r.stdout)[:5]
+                    sessions_preview = [ln.strip() for ln in (r.stdout or "").splitlines() if ln.strip() and not ln.startswith(("keys :", "scan:"))][:8]
                 except Exception:
                     pass
             return json.dumps({
