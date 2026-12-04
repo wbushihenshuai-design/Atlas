@@ -465,6 +465,23 @@ def create_trial_router(bridge):
         return JSONResponse(status_code=status, content={'ok': False, 'code': code, 'message': message},
                             headers={'Cache-Control': 'no-store'})
 
+    def _build_need_click_response(data: dict) -> dict:
+        out = {
+            'ok': True,
+            'step': 'need_miniprogram_click',
+            'wechat_activated': True,
+            'miniprogram_clicked': False,
+            'miniprogram': wechat_gate.MINIPROGRAM,
+            'message': '已关注「狮宝网络」，请用微信扫下方小程序码打开「狮子的宝」完成一次打卡，完成后将自动为你开通并配置 $1 体验大脑',
+        }
+        qr_url = str(data.get('miniapp_qr_url') or '').strip()
+        if qr_url.startswith('https://'):
+            out['miniapp_qr_url'] = qr_url
+        exp = str(data.get('expires_at') or '').strip()
+        if exp:
+            out['expires_at'] = exp
+        return out
+
     @router.get('/trial/status')
     async def trial_status():
         record = wechat_gate.read_activation()
@@ -478,12 +495,25 @@ def create_trial_router(bridge):
             return {'ok': True, 'step': 'service_unavailable', 'wechat_activated': True,
                     'message': '体验额度接口暂未就绪，可先手动填入自己的大模型 API Key'}
         if data.get('miniprogram_clicked') is not True:
-            return {'ok': True, 'step': 'need_miniprogram_click', 'wechat_activated': True,
-                    'miniprogram_clicked': False, 'miniprogram': wechat_gate.MINIPROGRAM,
-                    'message': '已关注「狮宝网络」，请打开微信小程序「狮子的宝」完成一次点击后再点领取'}
+            return _build_need_click_response(data)
         return {'ok': True, 'step': 'ready_to_claim', 'wechat_activated': True,
                 'miniprogram_clicked': True, 'claimed': data.get('claimed') is True,
                 'quota_usd': data.get('quota_usd')}
+
+    @router.post('/trial/refresh-qr')
+    async def trial_refresh_qr():
+        record = wechat_gate.read_activation()
+        if record is None:
+            return error(403, wechat_gate.GATE_CODE, wechat_gate.GATE_MESSAGE)
+        try:
+            data = await wechat_gate.fetch_trial_status(record['openid'], record['sence_id'], refresh_qr=True)
+        except wechat_gate.TrialUpstreamError:
+            return error(503, 'TRIAL_UNREACHABLE', '小程序码刷新失败，请稍后重试')
+        if data.get('miniprogram_clicked') is True:
+            return {'ok': True, 'step': 'ready_to_claim', 'wechat_activated': True,
+                    'miniprogram_clicked': True, 'claimed': data.get('claimed') is True,
+                    'quota_usd': data.get('quota_usd')}
+        return _build_need_click_response(data)
 
     @router.post('/trial/claim')
     async def trial_claim():
@@ -521,6 +551,13 @@ def create_trial_router(bridge):
                 result = await probe_and_save(core(), provider)
             except httpx.HTTPError:
                 return error(502, 'TRIAL_PROBE_FAILED', '体验 Key 测连失败，未保存任何配置，请稍后重试')
+            # probe_and_save already verified a live chat completion against the $1 trial endpoint,
+            # so mark first_reply valid immediately so the brain is ready out-of-the-box!
+            saved_cfg = ProviderConfig(**provider)
+            setup_store.update({
+                'first_reply': True,
+                'first_reply_provider': setup_store.provider_fingerprint(saved_cfg),
+            })
         # Masked credentials only; the plaintext key never reaches the response or logs.
         return {'ok': True, 'saved': True, 'api_key_masked': _mask_key(api_key),
                 'base_url': provider['base_url'], 'model': provider['model'],

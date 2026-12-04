@@ -394,15 +394,17 @@ class TrialUpstreamError(Exception):
         self.code = code
 
 
-async def fetch_trial_status(openid: str, sence_id: str) -> dict[str, Any]:
+async def fetch_trial_status(openid: str, sence_id: str, *, refresh_qr: bool = False) -> dict[str, Any]:
     """Ask atlasTrialStatus whether the mini program was clicked and the key claimed.
 
     Only the server-side signed activation identity is ever sent upstream.
     """
+    body: dict[str, Any] = {"openid": openid, "sence_id": sence_id, "product": "atlas"}
+    if refresh_qr:
+        body["refresh_qr"] = True
     try:
         async with _client(12.0) as client:
-            resp = await client.post(trial_status_url(),
-                                     json={"openid": openid, "sence_id": sence_id, "product": "atlas"})
+            resp = await client.post(trial_status_url(), json=body)
     except httpx.HTTPError as exc:
         raise TrialUpstreamError(f"体验额度接口不可达（{type(exc).__name__}）") from exc
     if resp.status_code in (404, 501):
