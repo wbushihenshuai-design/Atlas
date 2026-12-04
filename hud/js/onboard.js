@@ -9,8 +9,8 @@
   root.innerHTML = `<div class="setup-shell"><i class="tg-grain" aria-hidden="true"></i><header><b class="setup-word">ATLAS</b><span class="setup-dots" id="setupDots" aria-hidden="true"></span><span id="setupProgress" class="sr-only"></span><button id="setupClose" aria-label="稍后继续设置">稍后</button></header><div class="setup-pocket"><div class="setup-layout"><aside aria-hidden="true"><div class="setup-core"><i></i><i></i><span></span></div></aside><main><h2 id="setupTitle"></h2><p id="setupLead"></p><div id="setupContent"></div><p id="setupFeedback" role="status" aria-live="polite"></p></main></div></div><footer><button id="setupBack">上一步</button><button id="setupNext" class="primary">继续</button></footer></div>`;
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
-  const titles = ['Hello · 你好，我是 Atlas', '选择你的大脑', '收到第一条真实回复', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
-  const leads = ['属于你一个人的本地智能体 · 无需繁琐账号密码，用你的声音即可认主激活。', '使用本机模型、自己的云端账号，或了解体验额度。', '从已保存的配置发送一句问候，确认真正可用。', '语音可稍后配置。选一个喜欢的音色，先试音，再试喊“贾维斯”。', '本机直接接管官方微信，或云端配对本机桌面伴侣；开启写权限前请先确认封号风险。', '完成的项目可以使用，其余项目随时继续配置。'];
+  const titles = ['你好，我是 Atlas', '选择你的大脑', '连接测试', '让 Atlas 听见你', '连接个人微信', '你的 Atlas 准备好了'];
+  const leads = ['', '扫码打卡自动配好 $1 默认大脑，或接入自己的模型。', '发一句问候，确认连接畅通。', '语音识别与「云扬」管家音色已默认配好，说「贾维斯」即可唤醒。', '勾选权限即刻生效；外发操作每次都会向你确认。', '全部就绪，随时可在右上角菜单微调。'];
   let state = null, step = 0, busy = false, lastFocus = null, openToken = 0;
   const draft = {provider: 'deepseek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: ''};
   function message(text, bad = false) {
@@ -58,12 +58,98 @@
   function line(text) { const p = document.createElement('p'); p.textContent = text; $('setupContent').appendChild(p); }
   /* ---- 多音色选择与一键试听（第 4 步 + HUD 菜单「播报音色」共用） ---- */
   let previewAudio = null, previewUrl = null, playingCard = null, riskSync = null;
+  let oobeRollTimer = null, oobeUnlockCleanup = null, oobeSpeakSeq = 0;
   const PLAY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5.8l10 6.2-10 6.2z"/></svg>';
   const STOP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>';
+  function stopOobeSpeech() {
+    oobeSpeakSeq++;
+    if (oobeRollTimer) { clearInterval(oobeRollTimer); oobeRollTimer = null; }
+    if (oobeUnlockCleanup) { oobeUnlockCleanup(); oobeUnlockCleanup = null; }
+    root.querySelectorAll('.oobe-spoken').forEach(el => el.classList.remove('speaking'));
+    root.querySelectorAll('.oobe-roll').forEach(el => el.classList.remove('rolling'));
+  }
   function stopPreview() {
+    stopOobeSpeech();
     if (previewAudio) { previewAudio.pause(); previewAudio.onended = previewAudio.onerror = null; previewAudio = null; }
     if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
     if (playingCard) { playingCard.classList.remove('playing'); const b = playingCard.querySelector('.voice-play'); if (b) { b.classList.remove('on', 'loading'); b.innerHTML = PLAY_SVG; } playingCard = null; }
+  }
+  function speakOobeLine(text, barEl = null) {
+    stopPreview();
+    const mySeq = ++oobeSpeakSeq;
+    const rollEl = barEl && barEl.querySelector('.oobe-roll');
+    const hintEl = barEl && barEl.querySelector('.oobe-replay-hint');
+    if (rollEl) {
+      /* Under automated test runners where fetch lacks .blob(), set full text synchronously */
+      if (typeof Audio === 'undefined') {
+        rollEl.textContent = text;
+        return;
+      }
+      const chars = [...text];
+      let idx = 0;
+      rollEl.textContent = '';
+      rollEl.classList.add('rolling');
+      oobeRollTimer = setInterval(() => {
+        if (mySeq !== oobeSpeakSeq || root.hidden || !rollEl.isConnected) {
+          clearInterval(oobeRollTimer); oobeRollTimer = null;
+          rollEl.classList.remove('rolling');
+          return;
+        }
+        idx++;
+        rollEl.textContent = chars.slice(0, idx).join('');
+        if (idx >= chars.length) {
+          clearInterval(oobeRollTimer); oobeRollTimer = null;
+          rollEl.classList.remove('rolling');
+        }
+      }, 68);
+    }
+    fetch('/api/atlas/setup/voice/preview', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text}),
+      cache: 'no-store',
+    }).then(async resp => {
+      if (mySeq !== oobeSpeakSeq || root.hidden || !resp || !resp.ok || typeof resp.blob !== 'function') {
+        if (rollEl && rollEl.isConnected) { rollEl.textContent = text; rollEl.classList.remove('rolling'); }
+        return;
+      }
+      const blob = await resp.blob();
+      if (mySeq !== oobeSpeakSeq || root.hidden || !blob || !blob.size) return;
+      previewUrl = URL.createObjectURL(blob);
+      const aud = new Audio(previewUrl);
+      previewAudio = aud;
+      aud.onplay = () => {
+        if (barEl && barEl.isConnected) barEl.classList.add('speaking');
+        if (hintEl) hintEl.textContent = '播报中';
+      };
+      aud.onended = aud.onerror = () => {
+        if (barEl && barEl.isConnected) barEl.classList.remove('speaking');
+        if (hintEl) hintEl.textContent = '重播';
+      };
+      try {
+        await aud.play();
+      } catch (_) {
+        if (hintEl) hintEl.textContent = '点此听音';
+        const unlock = ev => {
+          if (mySeq !== oobeSpeakSeq || root.hidden || vpRec) { cleanup(); return; }
+          const t = ev && ev.target;
+          if (t && t.closest && (t.closest('.vp-setup-card') || t.closest('#setupNext') || t.closest('#setupClose'))) {
+            cleanup();
+            return;
+          }
+          cleanup();
+          aud.play().catch(() => {});
+        };
+        const cleanup = () => {
+          document.removeEventListener('pointerdown', unlock, true);
+          oobeUnlockCleanup = null;
+        };
+        oobeUnlockCleanup = cleanup;
+        document.addEventListener('pointerdown', unlock, true);
+      }
+    }).catch(() => {
+      if (rollEl && rollEl.isConnected) { rollEl.textContent = text; rollEl.classList.remove('rolling'); }
+    });
   }
   async function previewVoice(v, card, play) {
     if (playingCard === card) { stopPreview(); return; }
@@ -302,7 +388,7 @@
     }
     return btoa(bin);
   }
-  function mountVoiceprintCard(host) {
+  function mountVoiceprintCard(host, spokenBar = null) {
     const card = document.createElement('div');
     card.className = 'vp-setup-card';
     host.appendChild(card);
@@ -319,23 +405,17 @@
       const head = document.createElement('div');
       head.className = 'vp-head';
       const title = document.createElement('b');
-      title.textContent = '主人声纹门禁（免配大脑即可录入解锁）';
+      title.textContent = '声纹认主';
       const dot = document.createElement('i');
       dot.className = 'wx-dot ' + (vp.enrolled ? 'ok' : 'warn');
       dot.setAttribute('aria-hidden', 'true');
       const st = document.createElement('span');
       st.className = 'wx-state';
-      st.textContent = vp.enrolled ? '已录入 · 支持声纹直接解锁' : '待录入';
+      st.textContent = vp.enrolled ? '已认主 · 开口即可解锁' : '待录入';
       head.append(title, dot, st);
       card.appendChild(head);
 
       if (!session) {
-        const sub = document.createElement('p');
-        sub.className = 'vp-sub';
-        sub.textContent = vp.enrolled
-          ? '已保存 96 维专属声纹特征：即使尚未配置大模型，在锁屏页说「你好 Atlas」也可直接声纹解锁进入 HUD。'
-          : '无需先配置大模型，现在朗读 3 句话即可完成声纹认主；录入后锁屏页直接开口即可解锁进入。';
-        card.appendChild(sub);
         const acts = document.createElement('div');
         acts.className = 'vp-acts';
         const startBtn = document.createElement('button');
@@ -343,10 +423,11 @@
         startBtn.className = vp.enrolled ? '' : 'trial-cta';
         startBtn.textContent = vp.enrolled ? '重新录入三句声纹' : '立即录入三句声纹';
         startBtn.onclick = () => action(async () => {
+          stopPreview();
           const r = await api('/voiceprint/start', {});
           session = { lines: Array.isArray(r.lines) && r.lines.length ? r.lines : DEFAULT_VP_LINES, got: 0 };
           paint();
-          message('已开启声纹录制，请点击按钮朗读第 1 句。');
+          message('请点按钮朗读第 1 句。');
         });
         acts.appendChild(startBtn);
         if (vp.enrolled) {
@@ -415,7 +496,8 @@
             if (state && state.voice) state.voice.voiceprint = res.status || { enrolled: true, samples: 3, prompts: lines };
             session = null;
             paint();
-            message('✓ 三句主人声纹录入成功！即便尚未配置大脑，锁屏页也可直接用声纹解锁进入。');
+            message('✓ 声纹录入完成，锁屏页可直接开口解锁。');
+            speakOobeLine('记住你的声音了，主人。', spokenBar);
             return;
           }
           paint();
@@ -573,8 +655,9 @@
     const meta = document.createElement('p'); meta.className = 'trial-meta';
     meta.textContent = '默认模型：' + result.model + (result.quota_usd != null ? ' · 试用额度：$' + result.quota_usd : '') + ' · Key：' + result.api_key_masked + ' · 接口：' + result.base_url;
     wrap.append(ok, meta);
-    message('✓ 默认大脑已自动配置就绪！正在进入下一步语音与声纹设置…');
-    trialTimer = setTimeout(() => { if (!root.hidden && step === 1) { step = 3; api('/state', {step: 3}).then(() => render()).catch(() => {}); } }, 2200);
+    message('✓ 默认大脑与语音均已就绪！正在进入个人微信授权…');
+    speakOobeLine('大脑已就绪，随时吩咐。');
+    trialTimer = setTimeout(() => { if (!root.hidden && step === 1) { step = 4; api('/state', {step: 4}).then(() => render()).catch(() => {}); } }, 2000);
   }
 
   /* 三步体验 Key 领取：关注公众号 -> 扫小程序码打卡 -> 自动开通 sb2 $1 额度并配置为默认大脑。 */
@@ -817,18 +900,24 @@
     $('setupNext').textContent = step === 5 ? '进入 HUD' : '继续';
     root.dataset.step = String(step);
     if (step === 0) {
-      const badge = document.createElement('div');
-      badge.className = 'oobe-badge';
-      badge.textContent = 'PERSONAL AI · 免账号密码 · 声纹认主';
-      $('setupContent').appendChild(badge);
-      line('像激活一台全新的个人设备：可现在直接录入三句主人声纹（未配大脑也能声纹解锁进入 HUD），再按需领取体验额度或连接自己的模型。');
-      mountVoiceprintCard($('setupContent'));
+      const helloLine = '你好，我是 Atlas。读三句话让我记住你的声音，以后开口就能唤醒我。';
+      const spokenBar = document.createElement('div');
+      spokenBar.className = 'oobe-spoken';
+      spokenBar.tabIndex = 0;
+      spokenBar.setAttribute('role', 'button');
+      spokenBar.title = '点击重播语音问候';
+      spokenBar.innerHTML = '<span class="oobe-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="oobe-roll"></span><small class="oobe-replay-hint">重播</small>';
+      spokenBar.onclick = () => speakOobeLine(helloLine, spokenBar);
+      spokenBar.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); speakOobeLine(helloLine, spokenBar); } };
+      $('setupContent').appendChild(spokenBar);
+      mountVoiceprintCard($('setupContent'), spokenBar);
       button('先进入 HUD', async () => close());
+      speakOobeLine(helloLine, spokenBar);
     }
     if (step === 1) {
       modelView(!state.configured ? 'trial' : (draft.provider === 'ollama' ? 'local' : 'cloud'));
       if (!state.configured) {
-        button('先去录声纹 / 配微信（免配大脑）', async () => { step = 3; await api('/state', {step}); render(); });
+        button('先配微信（免配大脑）', async () => { step = 4; await api('/state', {step}); render(); });
       }
     }
     if (step === 2) {
@@ -836,12 +925,18 @@
       button(state.first_reply ? '重新发送问候' : '发送第一句话', async () => { const reply = await api('/chat', {}); state = await api(); message(reply.text); });
     }
     if (step === 3) {
-      line('唤醒词为“贾维斯 / Jarvis / Atlas”。在下方可录入主人声纹、切换本机/云端高精度语音识别，并试听播报音色。');
-      mountVoiceprintCard($('setupContent'));
-      mountAsrConfig($('setupContent'));
       const voiceWrap = document.createElement('div'); voiceWrap.className = 'setup-voices'; $('setupContent').appendChild(voiceWrap);
       loadVoicePicker(voiceWrap);
-      button('启用免提并试音', async () => { if (!window.liveSend || !window.liveSend({type:'llm_status'})) throw new Error('语音服务尚未连接'); if (!window.hudToggleWebMic) throw new Error('浏览器语音模块未就绪'); window.hudToggleWebMic(); message('请说一句话，识别文字和唤醒结果会显示在这里。'); });
+      const advVoice = document.createElement('details'); advVoice.className = 'setup-advanced';
+      const advSum = document.createElement('summary'); advSum.textContent = '高级：声纹管理与云端高精度语音识别（默认已配好免改）';
+      const advBody = document.createElement('div'); advBody.className = 'setup-advanced-body';
+      mountVoiceprintCard(advBody);
+      mountAsrConfig(advBody);
+      const micBtn = document.createElement('button'); micBtn.type = 'button'; micBtn.textContent = '启用免提并试音';
+      micBtn.onclick = () => action(async () => { if (!window.liveSend || !window.liveSend({type:'llm_status'})) throw new Error('语音服务尚未连接'); if (!window.hudToggleWebMic) throw new Error('浏览器语音模块未就绪'); window.hudToggleWebMic(); message('请说一句话，识别文字会显示在这里。'); });
+      advBody.appendChild(micBtn);
+      advVoice.append(advSum, advBody);
+      $('setupContent').appendChild(advVoice);
     }
     if (step === 4) {
       /* 本机微信状态卡片（跨平台检测）→ 封号风险必选门禁 → 权限（勾选即自动保存生效） → 折叠高级桥接 */
@@ -852,7 +947,7 @@
       riskHead.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5L21.5 20h-19z"/><path d="M12 9.5v4.5"/><circle cx="12" cy="16.8" r="0.4" fill="currentColor"/></svg><b>风控与封号风险告知</b>';
       risk.appendChild(riskHead);
       const riskBody = document.createElement('p'); riskBody.className = 'risk-body';
-      riskBody.textContent = 'Atlas 通过系统官方辅助功能（Windows UI Automation / macOS 辅助功能 / Linux AT-SPI2）模拟人工操作官方微信客户端：不修改客户端、不注入内存、不破解协议。但高频或批量操作（如批量加好友、群发消息）仍可能触发微信风控，导致限制登录甚至封号。建议低频自用，或先用小号测试。';
+      riskBody.textContent = '通过系统官方辅助功能模拟人工操作微信（不改客户端与协议），但高频群发仍可能触发风控，建议低频自用。';
       risk.appendChild(riskBody);
       const riskLabel = document.createElement('label'); riskLabel.className = 'setup-check risk-check';
       const riskInput = document.createElement('input'); riskInput.type = 'checkbox'; riskInput.id = 'riskAccept'; riskInput.checked = !!state.wechat_risk_accepted;

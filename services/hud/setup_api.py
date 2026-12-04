@@ -289,18 +289,31 @@ def create_router(bridge):
             refresh()
         return {'ok': True, 'current_engine': engine, 'current_voice': voice_id}
 
+    try:
+        from services.voice.tts import prewarm_oobe_audio
+        prewarm_oobe_audio()
+    except Exception:
+        pass
+
     @router.post('/voice/preview')
     async def voice_preview(request: Request):
         from services.voice import tts as tts_module
         data = await payload(request)
+        if 'voice_id' not in data:
+            sel = tts_module.saved_selection()
+            vid = sel['voice_id'] or 'zh-CN-YunyangNeural'
+            eng_hint = sel['engine'] if sel['engine'] in tts_module.VOICE_CATALOG else 'edge'
+        else:
+            vid = str(data.get('voice_id') or '').strip()
+            eng_hint = str(data.get('engine') or '') or None
         try:
-            engine = tts_module.validate_voice(str(data.get('voice_id') or ''), str(data.get('engine') or '') or None)
+            engine = tts_module.validate_voice(vid, eng_hint)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         text = str(data.get('text') or '').strip()[:80] or tts_module.PREVIEW_TEXT
         try:
             audio, mime = await asyncio.wait_for(
-                asyncio.to_thread(tts_module.synthesize_preview, str(data['voice_id']).strip(), engine, text), timeout=35)
+                asyncio.to_thread(tts_module.synthesize_preview, vid, engine, text), timeout=35)
         except Exception as exc:
             return JSONResponse(status_code=502, content={
                 'ok': False, 'message': f'试听合成失败（{engine}）：请检查网络或该引擎的 API Key 配置。{type(exc).__name__}'},

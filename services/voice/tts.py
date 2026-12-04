@@ -141,16 +141,61 @@ def saved_selection() -> dict:
     return {"engine": "edge", "voice_id": _DEFAULT_VOICES["edge"]}
 
 
+OOBE_SPOKEN_LINES: tuple[str, ...] = (
+    "你好，我是 Atlas。读三句话让我记住你的声音，以后开口就能唤醒我。",
+    "记住你的声音了，主人。",
+    "大脑已就绪，随时吩咐。",
+)
+_PREVIEW_CACHE: dict[tuple[str, str, str], tuple[bytes, str]] = {}
+_PREVIEW_LOCK = threading.Lock()
+_PREWARM_STARTED = False
+
+
 def synthesize_preview(voice_id: str, engine: str | None, text: str | None = None) -> tuple[bytes, str]:
-    """One-shot audition for the picker: returns (audio_bytes, mime). Raises on engine failure."""
+    """One-shot audition for the picker (with bounded RAM cache for instant OOBE greetings)."""
     engine = validate_voice(voice_id, engine)
     text = (text or "").strip()[:80] or PREVIEW_TEXT
+    cache_key = (engine, voice_id, text)
+    with _PREVIEW_LOCK:
+        hit = _PREVIEW_CACHE.get(cache_key)
+    if hit is not None:
+        return hit
     tts = Tts("", selection={"engine": engine, "voice_id": voice_id})
     if engine == "edge":
-        return tts._edge(text), "audio/mpeg"
-    if engine == "dashscope":
-        return tts._dashscope(text), "audio/wav"
-    return tts._dumate(text), "audio/mpeg"
+        out = (tts._edge(text), "audio/mpeg")
+    elif engine == "dashscope":
+        out = (tts._dashscope(text), "audio/wav")
+    else:
+        out = (tts._dumate(text), "audio/mpeg")
+    if out[0]:
+        with _PREVIEW_LOCK:
+            if len(_PREVIEW_CACHE) >= 32:
+                _PREVIEW_CACHE.pop(next(iter(_PREVIEW_CACHE)))
+            _PREVIEW_CACHE[cache_key] = out
+    return out
+
+
+def prewarm_oobe_audio() -> None:
+    """Background-cache default butler OOBE greetings so Step 0 plays in <10ms with zero wait."""
+    global _PREWARM_STARTED
+    if _PREWARM_STARTED or os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    _PREWARM_STARTED = True
+
+    def _worker() -> None:
+        try:
+            sel = saved_selection()
+            eng = sel["engine"] if sel["engine"] in VOICE_CATALOG else "edge"
+            vid = sel["voice_id"] or _DEFAULT_VOICES[eng]
+            for line in OOBE_SPOKEN_LINES:
+                try:
+                    synthesize_preview(vid, eng, line)
+                except Exception:
+                    break
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, name="atlas-oobe-tts-prewarm", daemon=True).start()
 
 
 def _no_proxy_opener() -> urllib.request.OpenerDirector:

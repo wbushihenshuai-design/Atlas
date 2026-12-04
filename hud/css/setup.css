@@ -1609,3 +1609,88 @@
   border-color:rgba(251,191,36,.78)!important;
   box-shadow:0 0 0 2px rgba(251,191,36,.26),0 10px 26px rgba(0,0,0,.38)!important
 }
+
+/* ---- Spoken OOBE Greeting Bar (Synchronized Voice + Rolling Caption) ---- */
+#atlasSetup[data-step="0"] #setupLead:empty {
+  display:none
+}
+#atlasSetup[data-step="0"] .vp-setup-card {
+  width:min(100%,468px);
+  box-sizing:border-box;
+  text-align:left
+}
+#atlasSetup .oobe-spoken {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:min(100%,468px);
+  box-sizing:border-box;
+  text-align:left;
+  margin:10px auto 14px;
+  padding:13px 16px;
+  border-radius:16px;
+  border:1px solid rgba(255,255,255,.13);
+  background:linear-gradient(135deg,rgba(96,165,250,.10) 0%,rgba(255,204,142,.06) 52%,rgba(14,16,24,.56) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 8px 24px rgba(0,0,0,.28);
+  cursor:pointer;
+  user-select:none;
+  transition:border-color .22s ease,background .22s ease
+}
+#atlasSetup .oobe-spoken:hover {
+  border-color:rgba(255,255,255,.28)
+}
+#atlasSetup .oobe-spoken.speaking {
+  border-color:rgba(96,165,250,.48);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 22px rgba(96,165,250,.16)
+}
+#atlasSetup .oobe-eq {
+  display:inline-flex;
+  align-items:center;
+  gap:2.5px;
+  height:16px;
+  flex:none
+}
+#atlasSetup .oobe-eq i {
+  display:block;
+  width:2.5px;
+  height:5px;
+  border-radius:99px;
+  background:linear-gradient(180deg,#7DD3FC,#FDE68A);
+  opacity:.65;
+  transition:height .15s ease
+}
+#atlasSetup .oobe-spoken.speaking .oobe-eq i {
+  opacity:1;
+  animation:oobeWave .88s ease-in-out infinite
+}
+#atlasSetup .oobe-spoken.speaking .oobe-eq i:nth-child(2) { animation-delay:.14s }
+#atlasSetup .oobe-spoken.speaking .oobe-eq i:nth-child(3) { animation-delay:.28s }
+#atlasSetup .oobe-spoken.speaking .oobe-eq i:nth-child(4) { animation-delay:.42s }
+@keyframes oobeWave {
+  0%,100% { height:4px }
+  50% { height:15px }
+}
+#atlasSetup .oobe-roll {
+  flex:1;
+  min-width:0;
+  font-size:14px;
+  line-height:1.6;
+  color:#F5F5F7;
+  letter-spacing:.01em
+}
+#atlasSetup .oobe-roll.rolling::after {
+  content:"▍";
+  margin-left:2px;
+  font-size:12px;
+  color:#7DD3FC;
+  animation:oobeBlink .7s steps(2,start) infinite
+}
+@keyframes oobeBlink { to { opacity:0 } }
+#atlasSetup .oobe-replay-hint {
+  flex:none;
+  font-size:11px;
+  padding:3px 9px;
+  border-radius:999px;
+  background:rgba(255,255,255,.07);
+  color:rgba(255,255,255,.62)
+}
