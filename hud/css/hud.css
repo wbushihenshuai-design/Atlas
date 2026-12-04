@@ -725,13 +725,29 @@ body.talk .subtitle:not(:empty){opacity:1;transform:none;pointer-events:auto}
 
 .bar-in{
   position:relative;
+  margin:0 auto;
   width:min(520px,100%);max-width:100%;height:52px;
-  display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;
+  display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 8px 6px 10px;
   border:1px solid rgba(255,255,255,.08);border-radius:999px;
   background:rgba(18,18,22,.60);
   backdrop-filter:blur(32px) saturate(170%);-webkit-backdrop-filter:blur(32px) saturate(170%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 16px 38px rgba(0,0,0,.38);
-  transition:border-color .25s,box-shadow .25s,background .25s;
+  transition:
+    width .44s cubic-bezier(.22,1,.36,1),
+    height .44s cubic-bezier(.22,1,.36,1),
+    padding .44s cubic-bezier(.22,1,.36,1),
+    gap .36s cubic-bezier(.22,1,.36,1),
+    border-color .3s ease,
+    box-shadow .35s ease,
+    background .35s ease;
+}
+.bar-in input,
+.bar-in .bar-more{
+  transition:
+    opacity .26s ease,
+    transform .34s cubic-bezier(.22,1,.36,1),
+    width .38s cubic-bezier(.22,1,.36,1),
+    flex-basis .38s cubic-bezier(.22,1,.36,1);
 }
 .bar-in:focus-within{
   border-color:rgba(255,255,255,.24);
@@ -1507,3 +1523,119 @@ body.web-rec .bar-in::before {
   }
 }
 body:has(#atlasSetup:not([hidden])) #memHubToast{opacity:0!important;pointer-events:none!important}
+
+/* ---- Continuous Listening Centered Breathing Mic Orb (body.mic-solo) ---- */
+@keyframes micSoloOrbBreathe {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow:
+      0 0 0 4px rgba(125,211,252,.22),
+      0 0 24px rgba(125,211,252,.65),
+      0 0 54px rgba(255,255,255,.26),
+      inset 0 1.5px 2px #FFFFFF;
+  }
+  50% {
+    transform: scale(1.07);
+    box-shadow:
+      0 0 0 9px rgba(125,211,252,.14),
+      0 0 38px rgba(125,211,252,.95),
+      0 0 82px rgba(186,230,253,.52),
+      0 0 110px rgba(253,224,138,.25),
+      inset 0 2px 4px #FFFFFF;
+  }
+}
+@keyframes micSoloHaloWave {
+  0%, 100% {
+    transform: scale(.94);
+    opacity: .42;
+  }
+  50% {
+    transform: scale(1.30);
+    opacity: .92;
+  }
+}
+@keyframes micSoloRecPulse {
+  0%, 100% {
+    transform: scale(1.02);
+    box-shadow:
+      0 0 0 6px rgba(251,191,36,.28),
+      0 0 36px rgba(251,191,36,.88),
+      0 0 76px rgba(125,211,252,.55),
+      inset 0 2px 3px #FFFFFF;
+  }
+  50% {
+    transform: scale(1.11);
+    box-shadow:
+      0 0 0 12px rgba(251,191,36,.16),
+      0 0 48px rgba(251,191,36,1),
+      0 0 96px rgba(125,211,252,.72),
+      inset 0 2px 4px #FFFFFF;
+  }
+}
+body.mic-solo .bar-in {
+  width: 66px !important;
+  height: 66px !important;
+  padding: 7px !important;
+  gap: 0 !important;
+  border-radius: 50% !important;
+  justify-content: center !important;
+  background: radial-gradient(circle, rgba(125,211,252,.22) 0%, rgba(12,18,32,.76) 72%) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255,255,255,.48),
+    0 0 32px rgba(106,208,255,.38),
+    0 18px 42px rgba(0,0,0,.58) !important;
+}
+body.mic-solo .bar-in::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(125,211,252,.32) 0%, rgba(253,224,138,.12) 46%, transparent 72%);
+  pointer-events: none;
+  z-index: -1;
+  animation: micSoloHaloWave 2.8s ease-in-out infinite;
+}
+body.mic-solo .bar-in input,
+body.mic-solo .bar-in .bar-more {
+  flex: 0 0 0px !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  transform: scale(.5);
+  pointer-events: none !important;
+  overflow: hidden !important;
+}
+body.mic-solo .bar-pop,
+body.mic-solo .chips {
+  display: none !important;
+}
+body.mic-solo #mic {
+  width: 50px !important;
+  height: 50px !important;
+  background: radial-gradient(circle at 36% 28%, #FFFFFF 0%, #E6F7FF 52%, #93DDFF 100%) !important;
+  color: #07111E !important;
+  animation: micSoloOrbBreathe 2.8s ease-in-out infinite !important;
+}
+body.mic-solo #mic svg {
+  width: 21px !important;
+  height: 21px !important;
+}
+body.mic-solo.web-rec #mic {
+  background: radial-gradient(circle at 36% 28%, #FFFFFF 0%, #FEF3C7 48%, #FCD34D 100%) !important;
+  color: #0A0A0C !important;
+  animation: micSoloRecPulse 1.05s ease-in-out infinite !important;
+}
+body.mic-solo.voice-sleep #mic {
+  opacity: .92;
+  animation-duration: 3.8s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.mic-solo #mic,
+  body.mic-solo .bar-in::after {
+    animation: none !important;
+  }
+}

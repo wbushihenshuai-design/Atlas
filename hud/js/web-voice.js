@@ -211,6 +211,13 @@
 
   function syncUiLabels() {
     document.body.dataset.micArmed = continuous ? '1' : '0';
+    document.body.classList.toggle('mic-solo', continuous);
+    if (continuous) {
+      const pop = document.getElementById('barPop');
+      const more = document.getElementById('barMore');
+      if (pop && !pop.hidden) pop.hidden = true;
+      if (more) more.setAttribute('aria-expanded', 'false');
+    }
     document.body.classList.toggle('web-listen', continuous && !utteranceActive && !voiceSleeping);
     document.body.classList.toggle('web-rec', continuous && utteranceActive && !voiceSleeping);
     document.body.classList.toggle('voice-sleep', voiceSleeping);
@@ -959,20 +966,16 @@
 
   function toggleWebMic() {
     unlockAudio();
-    if (continuous && (ttsPlaying || ttsQueue.length > 0 || activeSrc || activeHtmlAudio || provisionalBarge || state === 'speaking')) {
-      /* Manual mic click = 100% intentional HARD barge-in, even mid-provisional verification. */
-      clearProvisional();
-      stopTtsPlayback();
-      liveSend({ type: 'voice_barge_in' });
-      finishServerTurn(150);
-      wakeFromSleep();
-      return;
-    }
     if (continuous) {
+      if (ttsPlaying || ttsQueue.length > 0 || activeSrc || activeHtmlAudio || provisionalBarge || state === 'speaking') {
+        clearProvisional();
+        stopTtsPlayback();
+        liveSend({ type: 'voice_barge_in' });
+      }
       stopContinuousListen(true, true);
       openTalk();
-      sub.innerHTML = '<span class="who">JARVIS</span>麦克风已静音关闭。需要免提「贾维斯」唤醒时再点右侧话筒即可。';
-      scheduleClose(3000);
+      sub.innerHTML = '<span class="who">JARVIS</span>长监听已关闭，输入框已还原。';
+      scheduleClose(2400);
     } else {
       userMuted = false;
       try { localStorage.setItem('jarvis_mic_muted', '0'); } catch (_) {}
