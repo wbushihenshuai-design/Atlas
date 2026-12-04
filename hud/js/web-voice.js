@@ -74,6 +74,7 @@
   let enrollingVoice = false;
   let userMuted = false;
   let startingMic = false;
+  let hostMicFallback = false;
   let wakeLockSentinel = null;
 
   /* Anti-noise barge-in level: "smart" (default, any verified owner speech) | "strict" (wake word / stop cue). */
@@ -721,7 +722,7 @@
       try { localStorage.setItem('jarvis_mic_muted', '1'); } catch (_) {}
       releaseScreenWakeLock();
     }
-    if (!continuous && !recStream) {
+    if (!continuous && !recStream && !hostMicFallback) {
       syncUiLabels();
       return;
     }
@@ -731,7 +732,12 @@
       resetVadBuffers();
       if (state === 'listening') setState('idle');
     }
+    if (hostMicFallback) {
+      hostMicFallback = false;
+      try { liveSend({ type: 'host_mic_toggle', enable: false }); } catch (_) {}
+    }
     continuous = false;
+    utteranceActive = false;
     clearTimeout(turnBusyTimer);
     turnBusy = false;
     if (typeof meter === 'function') meter(0, 0);
@@ -760,16 +766,55 @@
       return;
     }
     try {
-      recStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
+      try {
+        recStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+      } catch (firstErr) {
+        const fn = String((firstErr && firstErr.name) || '');
+        if (fn === 'OverconstrainedError' || fn === 'NotFoundError' || fn === 'DevicesNotFoundError') {
+          recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } else {
+          throw firstErr;
+        }
+      }
+      hostMicFallback = false;
       delete document.body.dataset.micError;
     } catch (err) {
       startingMic = false;
-      document.body.dataset.micError = String((err && err.name) || 'err');
+      const errName = String((err && err.name) || 'err');
+      const errMsg = String((err && err.message) || '');
+      document.body.dataset.micError = errName;
+      const isNoDevice = (
+        errName === 'NotFoundError' ||
+        errName === 'DevicesNotFoundError' ||
+        /device not found|requested device not found/i.test(errMsg)
+      );
+      if (isNoDevice && !isAuto) {
+        /* Browser PC has no local recording device (e.g. RDP without mic redirection):
+           still glide smoothly into centered flowing-aurora mic-solo mode AND ask the server
+           to listen via its host USB microphone if available! */
+        hostMicFallback = true;
+        userMuted = false;
+        try { localStorage.setItem('jarvis_mic_muted', '0'); } catch (_) {}
+        voiceSleeping = false;
+        sleepDeadline = 0;
+        continuous = true;
+        syncUiLabels();
+        const sent = liveSend({ type: 'host_mic_toggle', enable: true });
+        openTalk();
+        sub.innerHTML = sent
+          ? '<span class="who">JARVIS</span>当前电脑未检测到麦克风（远程桌面需开启「录制音频」），正在切换主机麦克风监听…'
+          : '<span class="who">JARVIS</span>当前电脑未检测到麦克风设备（远程桌面请开启「录制音频」；再点话筒还原输入框）';
+        scheduleClose(5200);
+        return;
+      }
       if (!isAuto) {
         openTalk();
-        sub.innerHTML = '<span class="who">JARVIS</span>未能开启麦克风权限：' + escapeHtml(err && err.message ? err.message : '请在浏览器允许麦克风访问');
+        const friendly = (errName === 'NotAllowedError' || errName === 'PermissionDeniedError')
+          ? '浏览器麦克风权限被拒绝，请点击地址栏左侧图标允许麦克风访问'
+          : ('麦克风暂时不可用：' + escapeHtml(errMsg || '请检查系统音频输入设备'));
+        sub.innerHTML = '<span class="who">JARVIS</span>' + friendly;
         scheduleClose(6000);
       }
       return;
@@ -1121,6 +1166,22 @@
   window.hudEnsureMicForEnroll = () => {
     wakeFromSleep();
     if (!continuous) startContinuousListen();
+  };
+  window.hudOnHostMicStatus = (m) => {
+    if (!hostMicFallback || !continuous) return;
+    openTalk();
+    if (m && m.active) {
+      sub.innerHTML = '<span class="who">JARVIS</span>当前电脑无麦克风，已启用主机麦克风常驻监听（再点话筒还原输入框）';
+    } else {
+      sub.innerHTML = '<span class="who">JARVIS</span>当前电脑未接麦克风（远程桌面请在连接设置勾选「录制音频」；再点话筒还原输入框）';
+    }
+    scheduleClose(4800);
+  };
+  window.hudOnHostMicLevel = (m) => {
+    if (!hostMicFallback || !continuous) return;
+    utteranceActive = !!(m && m.speaking);
+    liveMicRms = Number((m && m.rms) || 0);
+    syncUiLabels();
   };
   window.hudOnWakeAck = (m) => {
     if (m && m.woke) {

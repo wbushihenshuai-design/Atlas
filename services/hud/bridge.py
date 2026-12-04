@@ -1371,6 +1371,150 @@ class HudBridge:
             voice_gen=voice_gen,
         )
 
+
+    async def stop_host_mic_for_client(self, client: Any) -> None:
+        tasks = getattr(self, "_host_mic_tasks", None)
+        if not tasks:
+            return
+        t = tasks.pop(client, None)
+        if t and not t.done():
+            t.cancel()
+            try:
+                await t
+            except (asyncio.CancelledError, Exception):
+                pass
+
+    async def start_host_mic_for_client(self, client: Any) -> None:
+        import array
+        import math
+        import shutil as _shutil
+
+        if not hasattr(self, "_host_mic_tasks"):
+            self._host_mic_tasks = {}
+        await self.stop_host_mic_for_client(client)
+
+        cmd: list[str] | None = None
+        if _shutil.which("pw-record"):
+            cmd = ["pw-record", "--format", "s16", "--rate", "16000", "--channels", "1", "-"]
+        elif _shutil.which("parecord"):
+            cmd = ["parecord", "--raw", "--format=s16le", "--rate=16000", "--channels=1"]
+        if not cmd:
+            try:
+                await client.send_text(json.dumps({"type": "host_mic_status", "active": False}, ensure_ascii=False))
+            except Exception:
+                pass
+            return
+
+        async def _runner() -> None:
+            proc: asyncio.subprocess.Process | None = None
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+                assert proc.stdout is not None
+                try:
+                    first = await asyncio.wait_for(proc.stdout.readexactly(3200), timeout=1.2)
+                except Exception:
+                    await client.send_text(json.dumps({"type": "host_mic_status", "active": False}, ensure_ascii=False))
+                    return
+                await client.send_text(json.dumps({"type": "host_mic_status", "active": True}, ensure_ascii=False))
+
+                pre_roll: list[bytes] = [first]
+                utt: list[bytes] = []
+                active = False
+                onset = 0
+                speech_ms = 0
+                silence_ms = 0
+                utt_ms = 0
+                noise_floor = 0.005
+
+                while client in self.clients:
+                    chunk = await proc.stdout.readexactly(3200)  # 100ms @ 16kHz s16le mono
+                    samples = array.array("h")
+                    samples.frombytes(chunk)
+                    if not samples:
+                        continue
+                    acc = 0.0
+                    for s in samples:
+                        v = s / 32768.0
+                        acc += v * v
+                    rms = math.sqrt(acc / len(samples))
+
+                    speaking_self = getattr(self, "_last_state", "") == "speaking"
+                    thr = max(0.014, noise_floor * 2.8) * (3.2 if speaking_self else 1.0)
+
+                    if not active:
+                        pre_roll.append(chunk)
+                        if len(pre_roll) > 4:
+                            pre_roll.pop(0)
+                        if rms >= thr:
+                            onset += 100
+                            if onset >= 200:
+                                active = True
+                                utt = list(pre_roll)
+                                pre_roll.clear()
+                                speech_ms = onset
+                                silence_ms = 0
+                                utt_ms = len(utt) * 100
+                                await client.send_text(
+                                    json.dumps({"type": "host_mic_level", "speaking": True, "rms": round(rms, 4)}, ensure_ascii=False)
+                                )
+                        else:
+                            onset = 0
+                            noise_floor = max(0.002, min(0.025, noise_floor * 0.985 + rms * 0.015))
+                        continue
+
+                    utt.append(chunk)
+                    utt_ms += 100
+                    if rms >= max(0.010, noise_floor * 2.1):
+                        speech_ms += 100
+                        silence_ms = 0
+                    else:
+                        silence_ms += 100
+
+                    if silence_ms >= 800 or utt_ms >= 16000:
+                        pcm_all = b"".join(utt)
+                        utt.clear()
+                        active = False
+                        onset = 0
+                        ok_speech = speech_ms >= 300
+                        speech_ms = 0
+                        silence_ms = 0
+                        utt_ms = 0
+                        await client.send_text(
+                            json.dumps({"type": "host_mic_level", "speaking": False, "rms": 0}, ensure_ascii=False)
+                        )
+                        if ok_speech:
+                            asyncio.create_task(
+                                self.handle_voice_audio(
+                                    client,
+                                    {
+                                        "audio_b64": base64.b64encode(pcm_all).decode("ascii"),
+                                        "sample_rate": 16000,
+                                        "continuous": True,
+                                        "sleeping": False,
+                                    },
+                                )
+                            )
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+            finally:
+                if proc is not None and proc.returncode is None:
+                    try:
+                        proc.terminate()
+                        await asyncio.wait_for(proc.wait(), timeout=1.0)
+                    except Exception:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+
+        self._host_mic_tasks[client] = asyncio.create_task(_runner())
+
     async def handle_voice_audio(self, ws: HudClient, msg: dict[str, Any]) -> None:
         """Handle browser PCM16 audio: voiceprint enrollment, sleep wake-word ('贾维斯'), speaker verify, & 10s dialog."""
         is_sleeping = bool(msg.get("sleeping")) and not self._enrolling
@@ -1910,6 +2054,11 @@ class HudBridge:
             )
         elif mtype == "voice_audio":
             asyncio.create_task(self.handle_voice_audio(client, msg))
+        elif mtype == "host_mic_toggle":
+            if bool(msg.get("enable")):
+                asyncio.create_task(self.start_host_mic_for_client(client))
+            else:
+                asyncio.create_task(self.stop_host_mic_for_client(client))
         elif mtype == "voice_barge_in":
             self._voice_gen += 1
             await self.handle_brain_cancel("default")
@@ -2058,3 +2207,4 @@ class HudBridge:
             pass
         finally:
             self.clients.discard(ws)
+            await self.stop_host_mic_for_client(ws)
