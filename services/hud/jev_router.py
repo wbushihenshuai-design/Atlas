@@ -25,9 +25,12 @@ DEFAULT_JEV_URL = "http://127.0.0.1:8149"
 
 # Guardrail: never strip tools to `[]` if the user explicitly mentions an action/tool domain
 _EXPLICIT_TOOL_HINT_RE = re.compile(
-    r"(微信|发消息|联系人|朋友圈|搜索|搜一下|查一下|上网|网页|打开|浏览器|天气|新闻|股价|汇率|"
+    r"(微信|发.{0,6}(?:消息|信息|微信|信|话|条|个)|给.{1,12}(?:发|说|讲|带话|带句话|留言)|"
+    r"告诉|转告|转达|回(?:条|个|句|复|消息|信息|信)|打.{0,6}(?:电话|语音|视频)|拨打|语音通话|视频通话|"
+    r"加好友|加微信|联系人|通讯录|会话|聊天记录|新消息|最近消息|朋友圈|"
+    r"搜索|搜一下|查一下|上网|网页|打开|浏览器|天气|新闻|股价|汇率|"
     r"音乐|放歌|听歌|唱歌|来首歌|播放|暂停|继续播|停止播|切歌|下一首|换一首|音量|钢琴|古典|爵士|轻音乐|纯音乐|"
-    r"记忆|记住|备忘|声音|音色|换个男声|换个女声|声纹|文件|目录|命令|终端|运行|脚本|桌面|截图|全息)",
+    r"记忆|记住|备忘|声音|音色|换个男声|换个女声|声纹|文件|目录|命令|终端|运行|脚本|桌面|截图|全息|打印)",
     re.IGNORECASE,
 )
 
@@ -195,8 +198,11 @@ class AgentJevRouter:
             second_prob = ranked[1][1] if len(ranked) > 1 else 0.0
             margin = round(float(top_prob - second_prob), 4)
 
-            if top_gear == "casual_chat" and _EXPLICIT_TOOL_HINT_RE.search(prompt):
-                top_gear = "local_action"
+            if top_gear == "casual_chat":
+                if _EXPLICIT_TOOL_HINT_RE.search(prompt):
+                    top_gear = "local_action"
+                elif ctx_tail and any(k in ctx_tail for k in ("微信", "消息", "会话", "通话", "音乐")) and len(prompt.strip()) >= 5:
+                    top_gear = "local_action"
             level = 3 if (top_gear == "deep_reasoning" or _DEEP_HINT_RE.search(prompt)) else (0 if top_gear == "casual_chat" else 1)
 
             decision = TurnRouteDecision(

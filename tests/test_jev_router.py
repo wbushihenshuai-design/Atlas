@@ -131,3 +131,25 @@ def test_jev_router_fails_open_instantly_when_offline():
     # Circuit breaker now tripped: second call takes <2ms without touching socket
     r = asyncio.run(router.route_turn(prompt="你好"))
     assert r.used_jev is False and r.gear == "fallback"
+
+
+def test_jev_router_preserves_tools_on_colloquial_message_and_tell_commands(monkeypatch):
+    from services.hud.slim_plugins import resolve_wechat_recipient_alias
+    srv = _MockJevServer()
+    try:
+        router = AgentJevRouter(endpoint=f"http://127.0.0.1:{srv.port}")
+        tools = [{"type": "function", "function": {"name": "wechat_ops"}}]
+        for phrase in [
+            "给主人发条消息,告诉他说,你已经通了",
+            "帮我给老婆发个信息说晚上七点回",
+            "转告张三明天开会改到下午三点",
+            "给李四打个语音电话",
+        ]:
+            dec = asyncio.run(router.route_turn(prompt=phrase))
+            assert dec.gear == "local_action", phrase
+            assert len(router.select_tools(tools, dec)) == 1, phrase
+
+        monkeypatch.setenv("ATLAS_WECHAT_OWNER_ID", "demo_owner_wxid")
+        assert resolve_wechat_recipient_alias("主人") == "demo_owner_wxid"
+    finally:
+        srv.close()

@@ -29,6 +29,28 @@ import httpx
 if TYPE_CHECKING:
     from services.hud.wechat_companion import WeChatCompanionHub
 
+
+def resolve_wechat_recipient_alias(raw_to: str) -> str:
+    """Resolve generic role titles ('主人'/'女主人') via host env vars without hardcoding personal IDs."""
+    t = (raw_to or "").strip()
+    if not t:
+        return t
+    custom_raw = os.environ.get("ATLAS_WECHAT_ALIASES_JSON", "").strip()
+    if custom_raw:
+        try:
+            cmap = json.loads(custom_raw)
+            if isinstance(cmap, dict) and t in cmap and str(cmap[t]).strip():
+                return str(cmap[t]).strip()
+        except Exception:
+            pass
+    owner_id = os.environ.get("ATLAS_WECHAT_OWNER_ID", "").strip()
+    if owner_id and t in ("主人", "我", "我自己", "本人", "机主", "owner"):
+        return owner_id
+    hostess_id = os.environ.get("ATLAS_WECHAT_HOSTESS_ID", "").strip()
+    if hostess_id and t in ("女主人", "老婆", "夫人", "太太", "媳妇", "hostess"):
+        return hostess_id
+    return t
+
 _FORBIDDEN_WX_RECIPIENTS = frozenset({
     "weixin", "newsapp", "fmessage", "medianote", "floatbottle", "notifymessage",
 })
@@ -533,7 +555,7 @@ class SlimPluginHub:
         if act == "read_chat":
             if not self.wxread_bin.is_file():
                 return f"ERROR: wxread 未安装在 {self.wxread_bin}"
-            user = str(args.get("to") or args.get("query") or "").strip()
+            user = resolve_wechat_recipient_alias(str(args.get("to") or args.get("query") or "").strip())
             if not user:
                 return "ERROR: read_chat 需要提供联系人或群会话标识 to"
             lim = max(1, min(50, int(args.get("limit") or 20)))
@@ -564,7 +586,7 @@ class SlimPluginHub:
             return self._exec_wechat_add_friend(to, greeting, env)
 
         if act in ("voice_call", "video_call", "call_dry_run"):
-            to = str(args.get("to") or "").strip()
+            to = resolve_wechat_recipient_alias(str(args.get("to") or "").strip())
             if not to:
                 return "ERROR: 必须提供目标联系人微信号或备注 to"
             kind = "video" if act == "video_call" else "audio"
@@ -573,7 +595,7 @@ class SlimPluginHub:
         if act == "send_message":
             if not self.wxsend_script.is_file():
                 return f"ERROR: 微信发送脚本不存在: {self.wxsend_script}"
-            to = str(args.get("to") or "").strip()
+            to = resolve_wechat_recipient_alias(str(args.get("to") or "").strip())
             raw_txt = str(args.get("text") or "").strip()
             clean_txt = re.sub(r"\s*\n+\s*", " ", raw_txt).strip()
             if not to or not clean_txt:
