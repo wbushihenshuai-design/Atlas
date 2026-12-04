@@ -531,7 +531,9 @@ def _render_login_html(next_url: str, error_msg: str = "", *, enrolled: bool = T
     try {{
       const lastBoot = localStorage.getItem('atlas_gate_boot_id');
       const seenTab = sessionStorage.getItem('atlas_gate_tab_seen') === '1';
-      if (lastBoot === BOOT_ID && seenTab) {{
+      if (lastBoot !== BOOT_ID) {{
+        sessionStorage.removeItem('atlas_boot_seen');
+      }} else if (seenTab) {{
         needFullWarp = false;
       }}
       localStorage.setItem('atlas_gate_boot_id', BOOT_ID);
@@ -1226,7 +1228,7 @@ def create_app() -> FastAPI:
     @app.post("/logout")
     def logout(request: Request) -> Response:
         is_https = (request.headers.get("x-forwarded-proto") or request.url.scheme).lower() == "https"
-        resp = RedirectResponse(url="/login", status_code=302, headers={"Cache-Control": "no-store"})
+        resp = RedirectResponse(url="/login", status_code=302, headers={"Cache-Control": "no-store", "Clear-Site-Data": '"cookies", "storage"'})
         resp.delete_cookie(COOKIE_NAME, path="/", httponly=True, secure=is_https, samesite="lax")
         return resp
 
