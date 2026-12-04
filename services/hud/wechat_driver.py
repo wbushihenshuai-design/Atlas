@@ -56,17 +56,37 @@ def _find_windows_install() -> str:
         if base:
             candidates += [Path(base) / "Tencent" / "WeChat" / "WeChat.exe",
                            Path(base) / "Tencent" / "Weixin" / "Weixin.exe"]
+    for drv in "DEFGHIJKLMNOPQRSTUVWXYZ":
+        drive_root = Path(f"{drv}:/")
+        for sub in ("Program Files", "Program Files (x86)", "Software", "Apps", ""):
+            root_d = drive_root / sub if sub else drive_root
+            candidates += [
+                root_d / "Tencent" / "Weixin" / "Weixin.exe",
+                root_d / "Tencent" / "WeChat" / "WeChat.exe",
+                root_d / "Weixin" / "Weixin.exe",
+                root_d / "WeChat" / "WeChat.exe",
+            ]
     try:
         import winreg  # type: ignore[import-not-found]
-
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Tencent\WeChat") as key:
-            install = winreg.QueryValueEx(key, "InstallPath")[0]
-            candidates.append(Path(install) / "WeChat.exe")
-    except (OSError, ImportError):
+        for reg_path, exe_name in (
+            (r"Software\Tencent\Weixin", "Weixin.exe"),
+            (r"Software\Tencent\WeChat", "WeChat.exe"),
+        ):
+            for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+                try:
+                    with winreg.OpenKey(hive, reg_path) as key:
+                        install = winreg.QueryValueEx(key, "InstallPath")[0]
+                        candidates.append(Path(install) / exe_name)
+                except OSError:
+                    pass
+    except ImportError:
         pass
     for cand in candidates:
-        if cand.is_file():
-            return str(cand)
+        try:
+            if cand.is_file():
+                return str(cand)
+        except OSError:
+            pass
     return ""
 
 
