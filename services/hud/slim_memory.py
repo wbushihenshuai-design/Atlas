@@ -86,6 +86,29 @@ class SlimStore:
             cur.execute("CREATE INDEX IF NOT EXISTS idx_turns_session ON turns(session_id, id);")
             cur.execute(
                 """
+                CREATE TABLE IF NOT EXISTS turns_archive (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                );
+                """
+            )
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_turns_archive_time ON turns_archive(created_at);")
+            existing_cols = {r[1] for r in cur.execute("PRAGMA table_info(memories)").fetchall()}
+            for col_name, col_ddl in (
+                ("salience", "REAL NOT NULL DEFAULT 0.5"),
+                ("access_count", "INTEGER NOT NULL DEFAULT 0"),
+                ("last_accessed_at", "REAL NOT NULL DEFAULT 0.0"),
+                ("event_date", "TEXT NOT NULL DEFAULT ''"),
+                ("superseded_by", "TEXT NOT NULL DEFAULT ''"),
+                ("consolidated", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if col_name not in existing_cols:
+                    cur.execute(f"ALTER TABLE memories ADD COLUMN {col_name} {col_ddl};")
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS meta (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
@@ -145,30 +168,45 @@ class SlimStore:
             )
             self._conn.commit()
 
-    def save_memory(self, text: str, kind: str = "fact", *, _skip_hub_hook: bool = False) -> dict[str, Any]:
+    def save_memory(
+        self,
+        text: str,
+        kind: str = "fact",
+        *,
+        salience: float | None = None,
+        event_date: str | None = None,
+        _skip_hub_hook: bool = False,
+    ) -> dict[str, Any]:
         clean = (text or "").strip()
         if not clean:
             return {"ok": False, "error": "记忆内容不能为空"}
         clean_kind = (kind or "fact").strip()[:48] or "fact"
         now = time.time()
+        default_sal = {
+            "fact": 0.88, "preference": 0.90, "user": 0.92, "family": 0.90,
+            "project": 0.86, "server": 0.86, "episode": 0.82, "auto_fact": 0.76, "dialogue": 0.35,
+        }.get(clean_kind, 0.65)
+        eff_sal = float(salience) if salience is not None else default_sal
+        eff_date = (event_date or time.strftime("%Y-%m-%d", time.localtime(now))).strip()[:10]
         dedup = False
         with self._lock:
             existing = self._conn.execute(
-                "SELECT id FROM memories WHERE text = ? LIMIT 1", (clean,)
+                "SELECT id FROM memories WHERE text = ? AND superseded_by = '' LIMIT 1", (clean,)
             ).fetchone()
             if existing:
                 mid = str(existing["id"])
                 self._conn.execute(
-                    "UPDATE memories SET kind = ?, updated_at = ? WHERE id = ?",
-                    (clean_kind, now, mid),
+                    "UPDATE memories SET kind = ?, salience = MAX(salience, ?), updated_at = ? WHERE id = ?",
+                    (clean_kind, eff_sal, now, mid),
                 )
                 self._conn.commit()
                 dedup = True
             else:
                 mid = f"mem_{uuid.uuid4().hex[:12]}"
                 self._conn.execute(
-                    "INSERT INTO memories(id, kind, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-                    (mid, clean_kind, clean, now, now),
+                    "INSERT INTO memories(id, kind, text, created_at, updated_at, salience, event_date) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (mid, clean_kind, clean, now, now, eff_sal, eff_date),
                 )
                 if self._fts_mode != "none":
                     self._conn.execute(
@@ -191,7 +229,7 @@ class SlimStore:
         with self._lock:
             if not q:
                 rows = self._conn.execute(
-                    "SELECT id, kind, text, updated_at FROM memories ORDER BY updated_at DESC LIMIT ?",
+                    "SELECT id, kind, text, updated_at, salience, access_count, event_date FROM memories WHERE superseded_by = '' ORDER BY salience DESC, updated_at DESC LIMIT ?",
                     (lim,),
                 ).fetchall()
                 return [dict(r) for r in rows]
@@ -202,10 +240,10 @@ class SlimStore:
                 try:
                     fts_rows = self._conn.execute(
                         """
-                        SELECT m.id, m.kind, m.text, m.updated_at
+                        SELECT m.id, m.kind, m.text, m.updated_at, m.salience, m.access_count, m.event_date
                         FROM memories_fts f
                         JOIN memories m ON m.id = f.mem_id
-                        WHERE memories_fts MATCH ?
+                        WHERE memories_fts MATCH ? AND m.superseded_by = ''
                         ORDER BY rank, m.updated_at DESC
                         LIMIT ?
                         """,
@@ -228,7 +266,7 @@ class SlimStore:
                     params.extend([pat, pat])
                 params.append(lim * 2)
                 like_rows = self._conn.execute(
-                    f"SELECT id, kind, text, updated_at FROM memories WHERE {clauses} ORDER BY updated_at DESC LIMIT ?",
+                    f"SELECT id, kind, text, updated_at, salience, access_count, event_date FROM memories WHERE superseded_by = '' AND ({clauses}) ORDER BY salience DESC, updated_at DESC LIMIT ?",
                     params,
                 ).fetchall()
                 for r in like_rows:
@@ -320,7 +358,7 @@ class SlimStore:
             rows = self._conn.execute(
                 """
                 SELECT id, kind, text, updated_at FROM memories
-                WHERE kind IN ('preference', 'fact', 'auto_fact', 'user', 'family', 'server', 'project')
+                WHERE superseded_by = '' AND kind IN ('preference', 'fact', 'auto_fact', 'user', 'family', 'server', 'project', 'episode')
                 ORDER BY updated_at DESC LIMIT 5
                 """
             ).fetchall()
@@ -329,6 +367,17 @@ class SlimStore:
                 if d["id"] not in seen and len(hits) < limit:
                     seen.add(d["id"])
                     hits.append(d)
+        # LTP synaptic reinforcement: bump access_count on recalled non-dialogue memories
+        reinforce_ids = [str(h["id"]) for h in hits if h.get("kind") != "dialogue"]
+        if reinforce_ids:
+            now_ts = time.time()
+            with self._lock:
+                ph = ",".join("?" * len(reinforce_ids))
+                self._conn.execute(
+                    f"UPDATE memories SET access_count = access_count + 1, last_accessed_at = ? WHERE id IN ({ph})",
+                    [now_ts, *reinforce_ids],
+                )
+                self._conn.commit()
         return hits
 
     def _auto_extract_from_turn(self, user_text: str, assistant_text: str) -> None:
@@ -360,23 +409,15 @@ class SlimStore:
         if len(u) >= 5 and len(a) >= 4:
             a_brief = re.sub(r"\s+", " ", a)[:180]
             self.save_memory(f"历史对话：{u[:120]} -> {a_brief}", kind="dialogue")
-            # Cap `dialogue` auto-entries at 400 so DB stays tiny forever
-            with self._lock:
-                old_ids = [
-                    str(r["id"])
-                    for r in self._conn.execute(
-                        """
-                        SELECT id FROM memories WHERE kind = 'dialogue'
-                        ORDER BY updated_at DESC LIMIT -1 OFFSET 400
-                        """
-                    ).fetchall()
-                ]
-                if old_ids:
-                    placeholders = ",".join("?" * len(old_ids))
-                    self._conn.execute(f"DELETE FROM memories WHERE id IN ({placeholders})", old_ids)
-                    if self._fts_mode != "none":
-                        self._conn.execute(f"DELETE FROM memories_fts WHERE mem_id IN ({placeholders})", old_ids)
-                    self._conn.commit()
+            # Never delete unconsolidated dialogues! Distill via Micro-Dream first if backlog grows large.
+            if self.unconsolidated_dialogue_count() >= 140:
+                try:
+                    from services.hud.dream_engine import run_micro_dream
+                    run_micro_dream(self, force_digest_all=False)
+                except Exception:
+                    pass
+            else:
+                self.prune_consolidated_dialogues(keep_recent=300)
 
     def append_turn(self, session_id: str, user_text: str, assistant_text: str, *, extract_memory: bool = True) -> None:
         u = (user_text or "").strip()
@@ -393,7 +434,18 @@ class SlimStore:
                 "INSERT INTO turns(session_id, role, content, created_at) VALUES (?, 'assistant', ?, ?)",
                 (session_id, a, now + 0.001),
             )
-            # Keep last 80 rows (40 exchanges) per session in rolling context
+            # Move overflowing working turns into cold `turns_archive` before trimming active window
+            self._conn.execute(
+                """
+                INSERT INTO turns_archive(session_id, role, content, created_at)
+                SELECT session_id, role, content, created_at FROM turns
+                WHERE session_id = ?
+                  AND id NOT IN (
+                      SELECT id FROM turns WHERE session_id = ? ORDER BY id DESC LIMIT 80
+                  )
+                """,
+                (session_id, session_id),
+            )
             self._conn.execute(
                 """
                 DELETE FROM turns
@@ -403,6 +455,12 @@ class SlimStore:
                   )
                 """,
                 (session_id, session_id),
+            )
+            self._conn.execute(
+                """
+                DELETE FROM turns_archive
+                WHERE id NOT IN (SELECT id FROM turns_archive ORDER BY id DESC LIMIT 50000)
+                """
             )
             self._conn.commit()
         if extract_memory:
@@ -455,6 +513,150 @@ class SlimStore:
         with self._lock:
             self._conn.execute("DELETE FROM turns WHERE session_id = ?", (session_id,))
             self._conn.commit()
+
+
+    def unconsolidated_dialogue_count(self) -> int:
+        with self._lock:
+            r = self._conn.execute(
+                "SELECT COUNT(*) AS c FROM memories WHERE kind = 'dialogue' AND consolidated = 0 AND superseded_by = ''"
+            ).fetchone()
+            return int(r["c"]) if r else 0
+
+    def list_unconsolidated_dialogues(self, limit: int = 40) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT id, kind, text, created_at, updated_at, event_date
+                FROM memories
+                WHERE kind = 'dialogue' AND consolidated = 0 AND superseded_by = ''
+                ORDER BY created_at ASC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def list_active_memories(self, *, exclude_dialogue: bool = True, limit: int = 200) -> list[dict[str, Any]]:
+        clause = "AND kind != 'dialogue'" if exclude_dialogue else ""
+        with self._lock:
+            rows = self._conn.execute(
+                f"""
+                SELECT id, kind, text, created_at, updated_at, salience, access_count, event_date
+                FROM memories
+                WHERE superseded_by = '' {clause}
+                ORDER BY updated_at DESC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def mark_superseded(self, old_id: str, winner_id: str, *, boost_winner: bool = True) -> None:
+        if not old_id or not winner_id or old_id == winner_id:
+            return
+        with self._lock:
+            old_row = self._conn.execute(
+                "SELECT access_count, salience FROM memories WHERE id = ?", (old_id,)
+            ).fetchone()
+            self._conn.execute(
+                "UPDATE memories SET superseded_by = ?, updated_at = ? WHERE id = ?",
+                (winner_id, time.time(), old_id),
+            )
+            if self._fts_mode != "none":
+                self._conn.execute("DELETE FROM memories_fts WHERE mem_id = ?", (old_id,))
+            if boost_winner and old_row:
+                add_acc = int(old_row["access_count"] or 0)
+                self._conn.execute(
+                    "UPDATE memories SET access_count = access_count + ?, salience = MIN(1.0, MAX(salience, ? + 0.05)) WHERE id = ?",
+                    (add_acc, float(old_row["salience"] or 0.5), winner_id),
+                )
+            self._conn.commit()
+
+    def delete_memory(self, mem_id: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM memories WHERE id = ?", (mem_id,))
+            if self._fts_mode != "none":
+                self._conn.execute("DELETE FROM memories_fts WHERE mem_id = ?", (mem_id,))
+            self._conn.commit()
+
+    def mark_dialogues_consolidated(self, mem_ids: list[str]) -> None:
+        if not mem_ids:
+            return
+        with self._lock:
+            ph = ",".join("?" * len(mem_ids))
+            self._conn.execute(f"UPDATE memories SET consolidated = 1 WHERE id IN ({ph})", mem_ids)
+            self._conn.commit()
+
+    def prune_consolidated_dialogues(self, keep_recent: int = 260) -> int:
+        """Trim ONLY already-consolidated raw dialogue rows beyond `keep_recent`."""
+        with self._lock:
+            old_ids = [
+                str(r["id"])
+                for r in self._conn.execute(
+                    """
+                    SELECT id FROM memories
+                    WHERE kind = 'dialogue' AND consolidated = 1
+                    ORDER BY updated_at DESC LIMIT -1 OFFSET ?
+                    """,
+                    (keep_recent,),
+                ).fetchall()
+            ]
+            if not old_ids:
+                return 0
+            ph = ",".join("?" * len(old_ids))
+            self._conn.execute(f"DELETE FROM memories WHERE id IN ({ph})", old_ids)
+            if self._fts_mode != "none":
+                self._conn.execute(f"DELETE FROM memories_fts WHERE mem_id IN ({ph})", old_ids)
+            self._conn.commit()
+            return len(old_ids)
+
+    def dream_status(self) -> dict[str, Any]:
+        import json as _json
+        with self._lock:
+            row = self._conn.execute("SELECT value FROM meta WHERE key = 'dream_stats'").fetchone()
+            ep_row = self._conn.execute(
+                "SELECT COUNT(*) AS c FROM memories WHERE kind = 'episode' AND superseded_by = ''"
+            ).fetchone()
+            sup_row = self._conn.execute(
+                "SELECT COUNT(*) AS c FROM memories WHERE superseded_by != ''"
+            ).fetchone()
+            arch_row = self._conn.execute("SELECT COUNT(*) AS c FROM turns_archive").fetchone()
+        stats = _json.loads(row["value"]) if (row and row["value"]) else {}
+        stats["episodes_total"] = int(ep_row["c"]) if ep_row else 0
+        stats["superseded_total"] = int(sup_row["c"]) if sup_row else 0
+        stats["archive_turns_total"] = int(arch_row["c"]) if arch_row else 0
+        stats["pending_dialogues"] = self.unconsolidated_dialogue_count()
+        return stats
+
+    def record_dream_run(
+        self,
+        *,
+        episodes_added: int,
+        facts_added: int,
+        conflicts_resolved: int,
+        pruned: int,
+        used_llm: bool,
+        note: str,
+        elapsed_ms: int,
+    ) -> dict[str, Any]:
+        import json as _json
+        prev = self.dream_status()
+        data = {
+            "last_dream_at": time.time(),
+            "dream_runs": int(prev.get("dream_runs") or 0) + 1,
+            "episodes_added_total": int(prev.get("episodes_added_total") or 0) + episodes_added,
+            "facts_added_total": int(prev.get("facts_added_total") or 0) + facts_added,
+            "conflicts_resolved_total": int(prev.get("conflicts_resolved_total") or 0) + conflicts_resolved,
+            "pruned_total": int(prev.get("pruned_total") or 0) + pruned,
+            "last_used_llm": used_llm,
+            "last_note": note,
+            "last_elapsed_ms": elapsed_ms,
+        }
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO meta(key, value) VALUES ('dream_stats', ?)",
+                (_json.dumps(data, ensure_ascii=False),),
+            )
+            self._conn.commit()
+        return self.dream_status()
 
     def close(self) -> None:
         with self._lock:

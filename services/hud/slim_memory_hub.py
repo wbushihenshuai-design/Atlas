@@ -57,7 +57,7 @@ _PREFERRED_OLLAMA_EMBED_MODELS = (
 )
 
 _DURABLE_VAULT_KINDS = frozenset({
-    "fact", "preference", "auto_fact", "user", "family", "server", "project", "ops", "note",
+    "fact", "preference", "auto_fact", "user", "family", "server", "project", "ops", "note", "episode",
 })
 
 

@@ -1515,6 +1515,59 @@ class HudBridge:
 
         self._host_mic_tasks[client] = asyncio.create_task(_runner())
 
+
+    def _touch_user_activity(self) -> None:
+        self._last_user_activity = time.monotonic()
+        ev = getattr(self, "_dream_cancel_ev", None)
+        if ev is not None and not ev.is_set():
+            ev.set()
+
+    def _ensure_dream_watchdog(self) -> None:
+        if getattr(self, "_dream_watchdog_started", False):
+            return
+        self._dream_watchdog_started = True
+        self._last_user_activity = time.monotonic()
+
+        async def _watchdog() -> None:
+            while True:
+                await asyncio.sleep(60.0)
+                if not (self.slim_mode and self.slim_core is not None):
+                    continue
+                if getattr(self, "_dream_running", False):
+                    continue
+                idle_sec = time.monotonic() - getattr(self, "_last_user_activity", time.monotonic())
+                # Trigger automatic REM Dream after 25 minutes of quiet idle when >= 4 dialogues await consolidation
+                if idle_sec >= 1500.0 and self.slim_core.store.unconsolidated_dialogue_count() >= 4:
+                    await self.trigger_memory_dream(manual=False)
+
+        try:
+            asyncio.get_running_loop().create_task(_watchdog())
+        except RuntimeError:
+            pass
+
+    async def trigger_memory_dream(self, *, manual: bool = False, target_ws: Any = None) -> dict[str, Any]:
+        if not (self.slim_mode and self.slim_core is not None):
+            return {"ok": False}
+        if getattr(self, "_dream_running", False):
+            return {"ok": False, "busy": True}
+        from services.hud.dream_engine import run_dream_cycle
+
+        self._dream_running = True
+        cancel_ev = asyncio.Event()
+        self._dream_cancel_ev = cancel_ev
+        try:
+            res = await run_dream_cycle(self.slim_core, cancel_event=cancel_ev, manual=manual)
+            snap = await asyncio.to_thread(self.slim_core.store.hub.hub_snapshot, rescan=False)
+            snap["recent_memories"] = self.slim_core.store.search_memory("", limit=10)
+            payload = {"type": "memory_hub", "status": snap, "dream_result": res}
+            if target_ws is not None:
+                await target_ws.send_text(json.dumps(payload, ensure_ascii=False))
+            else:
+                await self.broadcast(payload)
+            return res
+        finally:
+            self._dream_running = False
+
     async def handle_voice_audio(self, ws: HudClient, msg: dict[str, Any]) -> None:
         """Handle browser PCM16 audio: voiceprint enrollment, sleep wake-word ('贾维斯'), speaker verify, & 10s dialog."""
         is_sleeping = bool(msg.get("sleeping")) and not self._enrolling
@@ -2039,7 +2092,10 @@ class HudBridge:
     async def handle_client_message(self, client: HudClient, msg: dict[str, Any]) -> None:
         """One inbound HUD message, dispatched identically for WebSocket and SSE clients."""
         loop = asyncio.get_running_loop()
+        self._ensure_dream_watchdog()
         mtype = str(msg.get("type") or "")
+        if mtype in ("text", "voice_audio", "brain_prompt", "voice_barge_in"):
+            self._touch_user_activity()
         if mtype == "text":
             self._voice_gen += 1
             gen = self._voice_gen
@@ -2142,6 +2198,8 @@ class HudBridge:
             await client.send_text(json.dumps(await self.fetch_llm_status(), ensure_ascii=False))
         elif mtype == "llm_test":
             asyncio.create_task(self.handle_llm_test(client, msg))
+        elif mtype == "memory_dream_now" and self.slim_mode and self.slim_core is not None:
+            asyncio.create_task(self.trigger_memory_dream(manual=True, target_ws=client))
         elif mtype == "memory_hub_status" and self.slim_mode and self.slim_core is not None:
             rescan = bool(msg.get("rescan"))
             snap = await asyncio.to_thread(self.slim_core.store.hub.hub_snapshot, rescan=rescan)

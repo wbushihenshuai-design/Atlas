@@ -52,6 +52,7 @@ body.brain-open #memHubToast{right:auto;left:12px;width:min(360px,calc(100vw - 2
     <div id="memItemsBox" style="margin-bottom:14px"></div>
     <div class="src-list" id="memSrcList"></div>
     <div class="acts">
+      <button type="button" id="memDreamNow">🌙 立即做梦整理</button>
       <button type="button" id="memRescan">重新扫描本机 Agent</button>
       <button type="button" class="go" id="memClose">完成</button>
     </div>
@@ -106,10 +107,15 @@ body.brain-open #memHubToast{right:auto;left:12px;width:min(360px,calc(100vw - 2
     const embLabel = emb.active
       ? `${esc(emb.provider)} · ${esc(emb.model)} (${emb.dimension || 'auto'} 维语义向量)`
       : '纯本地零依赖词元模式（安装 Ollama bge-m3 可自动升级稠密向量）';
+    const drm = eng.dream || {};
+    const drmInfo = drm.dream_runs
+      ? `已做梦 ${drm.dream_runs} 次 · 时间纪要 ${drm.episodes_total || 0} 条 · 消解重复/冲突 ${drm.superseded_total || 0} 处（${esc(drm.last_note || '已同步')}）`
+      : `待命（空闲 25 分钟自动整理，待升华对话 ${drm.pending_dialogues || 0} 条 · 永久冷归档 ${drm.archive_turns_total || 0} 句）`;
     panel.querySelector('#memEngineBox').innerHTML =
-      `<b>内置开源记忆引擎：</b>${vecLabel}<br>` +
+      `<b>内置金字塔记忆引擎：</b>${vecLabel}<br>` +
       `<b>本地向量模型：</b>${embLabel}<br>` +
-      `<b>已沉淀记忆：</b>${Number(eng.memories_count || 0)} 条（向量索引 ${Number(eng.vectors_count || 0)} 条 · 同步生成可读 <code>MEMORY.md</code>）`;
+      `<b>有效长期记忆：</b>${Number(eng.memories_count || 0)} 条（向量索引 ${Number(eng.vectors_count || 0)} 条 · 双写 <code>MEMORY.md</code>）<br>` +
+      `<b>🌙 仿生做梦巩固：</b>${drmInfo}`;
 
     const itemsBox = panel.querySelector('#memItemsBox');
     const memItems = Array.isArray(snap.recent_memories) ? snap.recent_memories : [];
@@ -163,6 +169,13 @@ body.brain-open #memHubToast{right:auto;left:12px;width:min(360px,calc(100vw - 2
     panel.hidden = true;
   }
 
+  const dreamBtn = panel.querySelector('#memDreamNow');
+  if (dreamBtn) dreamBtn.onclick = () => {
+    dreamBtn.disabled = true;
+    dreamBtn.textContent = '🌙 正在做梦整理记忆…';
+    send({ type: 'memory_dream_now' });
+    setTimeout(() => { dreamBtn.disabled = false; dreamBtn.textContent = '🌙 立即做梦整理'; }, 2500);
+  };
   panel.querySelector('#memRescan').onclick = () => send({ type: 'memory_hub_status', rescan: true });
   panel.querySelector('#memClose').onclick = closePanel;
   panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closePanel(); } });
