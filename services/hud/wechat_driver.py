@@ -272,6 +272,8 @@ def _windows_wechat_windows() -> list[tuple[int, str, str, int, int]]:
         from ctypes import wintypes
 
         user32 = ctypes.windll.user32
+        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
         found: list[tuple[int, str, str, int, int]] = []
         WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
@@ -369,6 +371,8 @@ def capture_windows_wechat_qr_state(*, force_refresh: bool = False) -> tuple[byt
         from PIL import Image
 
         user32 = ctypes.windll.user32
+        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
         gdi32 = ctypes.windll.gdi32
         hwnd_dc = user32.GetWindowDC(login_hwnd)
         mem_dc = gdi32.CreateCompatibleDC(hwnd_dc)

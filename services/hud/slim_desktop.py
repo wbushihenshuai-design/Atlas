@@ -180,6 +180,8 @@ class SlimDesktopController:
         text = str(args.get("text") or "")
 
         user32 = ctypes.windll.user32
+        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
         gdi32 = ctypes.windll.gdi32
 
         def _enum_visible_windows() -> list[dict[str, Any]]:
