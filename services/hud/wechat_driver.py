@@ -212,42 +212,102 @@ def _atspi_login_state() -> str | None:
     return None
 
 
-def capture_linux_wechat_qr(out_path: Path) -> bool:
-    """Capture the live Linux WeChat login QR window on :0 into `out_path` without killing WeChat."""
+def crop_pure_qr_square_bytes(raw_png_bytes: bytes) -> bytes:
+    """Extract ONLY the pure square QR matrix (or center avatar post-scan) with a crisp white quiet-zone,
+    removing the 280x380 WeChat window titlebar, gear/close buttons, and bottom text."""
+    try:
+        import io as _io
+        from PIL import Image
+
+        im = Image.open(_io.BytesIO(raw_png_bytes)).convert("RGB")
+        w, h = im.size
+        if w < 120 or h < 120:
+            return raw_png_bytes
+        y_min, y_max = max(0, int(h * 0.14)), min(h, int(h * 0.65))
+        x_min, x_max = max(0, int(w * 0.12)), min(w, int(w * 0.88))
+        pix = im.load()
+        xs: list[int] = []
+        ys: list[int] = []
+        for y in range(y_min, y_max):
+            for x in range(x_min, x_max):
+                r, g, b = pix[x, y]
+                if r < 95 and g < 95 and b < 95:
+                    xs.append(x)
+                    ys.append(y)
+        if xs and ys:
+            x0, x1 = min(xs), max(xs)
+            y0, y1 = min(ys), max(ys)
+            bw, bh = x1 - x0 + 1, y1 - y0 + 1
+            if 80 <= bw <= 240 and 80 <= bh <= 240 and abs(bw - bh) <= 32:
+                side = max(bw, bh)
+                cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+                half = side // 2
+                core = im.crop((max(0, cx - half), max(0, cy - half), min(w, cx - half + side), min(h, cy - half + side)))
+                pad = 10
+                canvas = Image.new("RGB", (core.width + pad * 2, core.height + pad * 2), (255, 255, 255))
+                canvas.paste(core, (pad, pad))
+                up = canvas.resize((canvas.width * 2, canvas.height * 2), Image.Resampling.NEAREST)
+                buf = _io.BytesIO()
+                up.save(buf, format="PNG", optimize=True)
+                return buf.getvalue()
+        # Post-scan avatar fallback: crop the clean central 156x156 square without window chrome
+        side = min(156, w - 40, h - 100)
+        cx = w // 2
+        y_top = max(56, int(h * 0.20))
+        sub = im.crop((cx - side // 2, y_top, cx + side // 2, y_top + side))
+        buf = _io.BytesIO()
+        sub.save(buf, format="PNG", optimize=True)
+        return buf.getvalue()
+    except Exception:
+        return raw_png_bytes
+
+
+def capture_linux_wechat_qr_state(*, force_refresh: bool = False) -> tuple[bytes, bool]:
+    """Return (cropped_pure_qr_png_bytes, phone_scanned_waiting_confirm).
+    Auto-clicks '重新扫码' via agent-desktop whenever an expired QR appears."""
     if _os_name() != "linux":
-        return False
+        return b"", False
     _ensure_linux_atspi_env()
     if not shutil.which("xdotool") or not shutil.which("import"):
-        return False
-    # If QR expired ('重新扫码' visible) or 1-tap '进入微信' is visible, click via agent-desktop if present
+        return b"", False
+
+    scanned_waiting = False
     ad_bin = shutil.which("agent-desktop") or ("/usr/local/bin/agent-desktop" if Path("/usr/local/bin/agent-desktop").is_file() else "")
     if ad_bin:
         try:
-            snap = subprocess.run([ad_bin, "snapshot", "--app", "wechat", "-i"], capture_output=True, text=True, timeout=5)
+            snap = subprocess.run([ad_bin, "snapshot", "--app", "wechat", "-i"], capture_output=True, text=True, timeout=4)
             import json as _json
             data = _json.loads(snap.stdout or "{}").get("data", {})
+            vis_btns: dict[str, str] = {}
 
-            def _find_visible_btn(node, targets):
+            def _collect(node) -> None:
                 if not isinstance(node, dict):
-                    return None
+                    return
                 states = node.get("states") or []
-                if "hidden" not in states and node.get("name") in targets and node.get("ref_id"):
-                    return (node["name"], node["ref_id"])
+                if "hidden" not in states and node.get("name") and node.get("ref_id"):
+                    vis_btns[str(node["name"])] = str(node["ref_id"])
                 for ch in node.get("children") or []:
-                    hit = _find_visible_btn(ch, targets)
-                    if hit:
-                        return hit
-                return None
+                    _collect(ch)
 
-            hit = _find_visible_btn(data.get("tree") or {}, {"重新扫码", "进入微信", "登录"})
-            if hit:
-                subprocess.run([ad_bin, "click", hit[1]], capture_output=True, text=True, timeout=5)
+            _collect(data.get("tree") or {})
+            for auto_btn in ("重新扫码", "刷新", "进入微信", "登录"):
+                if auto_btn in vis_btns:
+                    subprocess.run([ad_bin, "click", vis_btns[auto_btn]], capture_output=True, text=True, timeout=4)
+                    import time as _time
+                    _time.sleep(0.9)
+                    break
+            if force_refresh and "切换账号" in vis_btns and "二维码" not in vis_btns:
+                subprocess.run([ad_bin, "click", vis_btns["切换账号"]], capture_output=True, text=True, timeout=4)
                 import time as _time
-                _time.sleep(1.2)
+                _time.sleep(0.8)
+            if ("取消" in vis_btns or "切换账号" in vis_btns) and "二维码" not in vis_btns:
+                scanned_waiting = True
         except Exception:
             pass
+
     try:
-        r = subprocess.run(["xdotool", "search", "--name", "微信|WeChat"], capture_output=True, text=True, timeout=4)
+        import tempfile
+        r = subprocess.run(["xdotool", "search", "--name", "微信|WeChat"], capture_output=True, text=True, timeout=3)
         best_wid = ""
         for wid in (r.stdout or "").splitlines():
             wid = wid.strip()
@@ -262,12 +322,29 @@ def capture_linux_wechat_qr(out_path: Path) -> bool:
             wids = [w.strip() for w in (r.stdout or "").splitlines() if w.strip()]
             best_wid = wids[0] if wids else ""
         if not best_wid:
-            return False
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        cap = subprocess.run(["import", "-window", best_wid, str(out_path)], capture_output=True, text=True, timeout=6)
-        return cap.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 1000
+            return b"", scanned_waiting
+        tmp_raw = Path(tempfile.gettempdir()) / f"atlas_wx_raw_{os.getpid()}.png"
+        cap = subprocess.run(["import", "-window", best_wid, str(tmp_raw)], capture_output=True, text=True, timeout=5)
+        if cap.returncode != 0 or not tmp_raw.is_file() or tmp_raw.stat().st_size < 500:
+            return b"", scanned_waiting
+        raw_bytes = tmp_raw.read_bytes()
+        try:
+            tmp_raw.unlink()
+        except OSError:
+            pass
+        return crop_pure_qr_square_bytes(raw_bytes), scanned_waiting
     except Exception:
+        return b"", scanned_waiting
+
+
+def capture_linux_wechat_qr(out_path: Path) -> bool:
+    """Capture ONLY the pure cropped square QR code into `out_path`."""
+    png_bytes, _ = capture_linux_wechat_qr_state()
+    if not png_bytes:
         return False
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(png_bytes)
+    return True
 
 
 def _ui_automation_ready(os_name: str) -> bool:

@@ -1014,27 +1014,53 @@ class HudBridge:
             await asyncio.to_thread(wechat_driver.launch_local_wechat)
             await asyncio.sleep(1.2)
 
-        await self.broadcast({
+        import hashlib as _hashlib
+
+        init_bytes, init_scanned = await asyncio.to_thread(wechat_driver.capture_linux_wechat_qr_state)
+        last_digest = _hashlib.sha256(init_bytes).hexdigest()[:16] if init_bytes else ""
+        init_payload: dict[str, Any] = {
             "type": "hud_wechat_qr",
             "stage": "qr",
-            "qr_url": f"/api/atlas/setup/wechat/qr.png?_t={int(time.time() * 1000)}",
+            "scanned": init_scanned,
             "pending_desc": pending_desc,
-        })
+        }
+        if init_bytes:
+            init_payload["qr_data_url"] = "data:image/png;base64," + base64.b64encode(init_bytes).decode("ascii")
+        else:
+            init_payload["qr_url"] = f"/api/atlas/setup/wechat/qr.png?_t={int(time.time() * 1000)}"
+        await self.broadcast(init_payload)
+
         prompt_spoken = "好，二维码已弹到屏幕正中央，请用手机微信扫码确认，登上去后我会自动加载接管并接着办完。"
         await self._emit_reply_and_optional_tts(
             prompt_spoken, speak_audio=speak_audio, target_ws=target_ws, voice_gen=voice_gen
         )
 
         async def _watcher() -> None:
+            nonlocal last_digest
+            last_scanned = init_scanned
             try:
                 deadline = time.monotonic() + 180.0
                 logged_in = False
                 while time.monotonic() < deadline:
-                    await asyncio.sleep(1.5)
+                    await asyncio.sleep(1.0)
                     st = await asyncio.to_thread(wechat_driver.detect_wechat_environment)
                     if st.get("login_state") == "logged_in":
                         logged_in = True
                         break
+                    # Real-time QR change push: auto-clicks expired QR & pushes new cropped QR immediately on change!
+                    cur_bytes, cur_scanned = await asyncio.to_thread(wechat_driver.capture_linux_wechat_qr_state)
+                    if cur_bytes:
+                        cur_digest = _hashlib.sha256(cur_bytes).hexdigest()[:16]
+                        if cur_digest != last_digest or cur_scanned != last_scanned:
+                            last_digest = cur_digest
+                            last_scanned = cur_scanned
+                            await self.broadcast({
+                                "type": "hud_wechat_qr",
+                                "stage": "qr",
+                                "qr_data_url": "data:image/png;base64," + base64.b64encode(cur_bytes).decode("ascii"),
+                                "scanned": cur_scanned,
+                                "pending_desc": pending_desc,
+                            })
                 if not logged_in:
                     await self.broadcast({"type": "hud_wechat_qr", "stage": "hide"})
                     return
@@ -1994,6 +2020,18 @@ class HudBridge:
                 asyncio.create_task(self.start_wechat_qr_takeover(speak_audio=True, target_ws=client, voice_gen=self._voice_gen))
             else:
                 asyncio.create_task(self.cancel_wechat_qr_takeover(speak_ack=False, target_ws=client))
+        elif mtype == "wechat_qr_refresh":
+            async def _push_fresh() -> None:
+                from services.hud import wechat_driver
+                b_png, sc = await asyncio.to_thread(wechat_driver.capture_linux_wechat_qr_state, force_refresh=True)
+                if b_png:
+                    await self.broadcast({
+                        "type": "hud_wechat_qr",
+                        "stage": "qr",
+                        "qr_data_url": "data:image/png;base64," + base64.b64encode(b_png).decode("ascii"),
+                        "scanned": sc,
+                    })
+            asyncio.create_task(_push_fresh())
         elif mtype == "browser_interact":
             # Live iPhone 13 Pro Max HUD browser window: taps / wheel / URL bar / nav.
             # Spawned as a task so the dispatch loop never stalls on headless Chromium.

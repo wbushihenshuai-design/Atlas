@@ -268,7 +268,7 @@
       qrWrap.style.cssText = 'display:flex;align-items:center;gap:14px;margin:10px 0 6px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)';
       const qrImg = document.createElement('img');
       qrImg.alt = '本机微信扫码登录二维码';
-      qrImg.style.cssText = 'width:136px;height:184px;object-fit:contain;border-radius:10px;background:#fff;padding:4px;flex:none';
+      qrImg.style.cssText = 'width:144px;height:144px;object-fit:contain;image-rendering:pixelated;border-radius:12px;background:#fff;padding:6px;flex:none';
       qrImg.src = '/api/atlas/setup/wechat/qr.png?_t=' + Date.now();
       const qrTxt = document.createElement('div');
       qrTxt.style.cssText = 'font-size:13px;line-height:1.55;color:rgba(255,255,255,.86)';

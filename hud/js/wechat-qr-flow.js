@@ -1,16 +1,15 @@
 'use strict';
-/* ---- Interactive WeChat QR Login & Auto-Takeover Center Card ----
-   3-stage closed loop when local WeChat is logged out:
-   1) 'ask':    Asks the owner whether to scan QR now (voice '好/现在扫' or click [现在扫码])
-   2) 'qr':     Pops the live auto-refreshing host WeChat QR code in the center of HUD
-   3) 'taking_over' -> 'done': Shows live loading/takeover progress, then auto-closes as
-      Jarvis automatically resumes and finishes the owner's original WeChat command! */
+/* ---- Interactive WeChat Pure-QR Login & Real-Time Push Center Card ----
+   1) 'ask': Asks owner whether to scan now
+   2) 'qr':  Displays ONLY the pure cropped square QR code; server pushes new
+             base64 frames over WebSocket in real time (<1s) whenever QR refreshes or is scanned!
+   3) 'taking_over' -> 'done': Auto-reloads DB/window takeover and finishes pending task! */
 (() => {
   const WQF = {
     el: null,
     stage: 'hidden',
-    refreshTimer: 0,
     closeTimer: 0,
+    fallbackTimer: 0,
   };
 
   function ensureCard() {
@@ -23,7 +22,7 @@
         top: 44%;
         transform: translate(-50%, -50%);
         z-index: 62;
-        width: min(410px, calc(100vw - 32px));
+        width: min(390px, calc(100vw - 32px));
         max-height: calc(100dvh - 230px);
         padding: 22px 24px 20px;
         border-radius: 28px;
@@ -42,7 +41,7 @@
         flex-direction: column;
         align-items: center;
         gap: 12px;
-        animation: wqfIn .28s cubic-bezier(.2,.75,.2,1);
+        animation: wqfIn .26s cubic-bezier(.2,.75,.2,1);
       }
       #wxQrFlowCard[hidden] { display: none; }
       @keyframes wqfIn {
@@ -61,6 +60,7 @@
         border: 1px solid rgba(251,191,36,.36);
         color: #FDE68A;
       }
+      .wqf-badge.scanned,
       #wxQrFlowCard[data-stage="taking_over"] .wqf-badge,
       #wxQrFlowCard[data-stage="done"] .wqf-badge {
         background: rgba(34,197,94,.16);
@@ -82,7 +82,7 @@
         margin: 0;
         font-size: 13px;
         color: rgba(255,255,255,.74);
-        max-width: 340px;
+        max-width: 332px;
       }
       .wqf-pending {
         width: 100%;
@@ -99,16 +99,17 @@
       .wqf-qr-box {
         position: relative;
         padding: 10px;
-        border-radius: 18px;
+        border-radius: 20px;
         background: #FFFFFF;
-        box-shadow: 0 14px 36px rgba(0,0,0,.48);
+        box-shadow: 0 16px 38px rgba(0,0,0,.52);
       }
       .wqf-qr-box img {
         display: block;
-        width: 210px;
-        height: 285px;
+        width: 196px;
+        height: 196px;
         object-fit: contain;
-        border-radius: 10px;
+        image-rendering: pixelated;
+        border-radius: 8px;
       }
       .wqf-btns {
         display: flex;
@@ -116,7 +117,7 @@
         justify-content: center;
         gap: 10px;
         width: 100%;
-        margin-top: 4px;
+        margin-top: 2px;
       }
       .wqf-btn {
         min-height: 38px;
@@ -153,8 +154,8 @@
   }
 
   function clearTimers() {
-    if (WQF.refreshTimer) { clearInterval(WQF.refreshTimer); WQF.refreshTimer = 0; }
     if (WQF.closeTimer) { clearTimeout(WQF.closeTimer); WQF.closeTimer = 0; }
+    if (WQF.fallbackTimer) { clearInterval(WQF.fallbackTimer); WQF.fallbackTimer = 0; }
   }
 
   function hideCard(notifyCancel) {
@@ -167,18 +168,45 @@
     }
   }
 
+  function buildQrSrc(m) {
+    if (m.qr_data_url) return m.qr_data_url;
+    const base = m.qr_url || '/api/atlas/setup/wechat/qr.png';
+    if (base.startsWith('data:')) return base;
+    return base + (base.includes('?') ? '&' : '?') + '_t=' + Date.now();
+  }
+
   function renderStage(m) {
     const el = ensureCard();
-    clearTimers();
     const stage = String(m.stage || 'ask');
-    WQF.stage = stage;
-    el.dataset.stage = stage;
 
     if (stage === 'cancel' || stage === 'hide') {
       hideCard(false);
       return;
     }
 
+    /* Flicker-free in-place update when a new QR frame arrives while already on stage === 'qr' */
+    if (stage === 'qr' && WQF.stage === 'qr' && !el.hidden) {
+      const img = el.querySelector('.wqf-qr-box img');
+      if (img) img.src = buildQrSrc(m);
+      const badge = el.querySelector('.wqf-badge');
+      const title = el.querySelector('.wqf-title');
+      if (badge && title) {
+        if (m.scanned) {
+          badge.classList.add('scanned');
+          badge.innerHTML = '<i class="wqf-dot"></i>手机已扫码 · 待确认';
+          title.textContent = '请在手机微信点击「登录」';
+        } else {
+          badge.classList.remove('scanned');
+          badge.innerHTML = '<i class="wqf-dot"></i>二维码实时同步中';
+          title.textContent = '请用手机微信扫码登录';
+        }
+      }
+      return;
+    }
+
+    clearTimers();
+    WQF.stage = stage;
+    el.dataset.stage = stage;
     el.hidden = false;
     document.body.classList.add('has-browser-phone');
     const pendingHtml = m.pending_desc
@@ -189,7 +217,7 @@
       el.innerHTML = `
         <span class="wqf-badge"><i class="wqf-dot"></i>微信掉线待重连</span>
         <h3 class="wqf-title">是否现在扫码登录微信？</h3>
-        <p class="wqf-desc">服务器上的微信当前退回了登录页。点击「现在扫码」或直接说<strong>「现在扫」</strong>，二维码将弹出在正中央，扫完自动加载接管并继续执行！</p>
+        <p class="wqf-desc">服务器上的微信退回了登录页。点「现在扫码」或直接说<strong>「现在扫」</strong>，二维码将弹出在正中央，扫完自动接管并继续执行！</p>
         ${pendingHtml}
         <div class="wqf-btns">
           <button type="button" class="wqf-btn" data-act="no">稍后</button>
@@ -205,26 +233,31 @@
     }
 
     if (stage === 'qr') {
-      const qrSrc = (m.qr_url || '/api/atlas/setup/wechat/qr.png') + (String(m.qr_url || '').includes('?') ? '&' : '?') + '_t=' + Date.now();
+      const qrSrc = buildQrSrc(m);
       el.innerHTML = `
-        <span class="wqf-badge"><i class="wqf-dot"></i>实时监听扫码状态中</span>
-        <h3 class="wqf-title">请用手机微信扫码登录</h3>
-        <div class="wqf-qr-box"><img alt="微信扫码登录二维码" src="${qrSrc}"></div>
-        <p class="wqf-desc">手机扫码并在手机上点「登录」后，Jarvis 会自动加载会话库、接管窗口并继续完成刚才的操作。</p>
+        <span class="wqf-badge${m.scanned ? ' scanned' : ''}"><i class="wqf-dot"></i>${m.scanned ? '手机已扫码 · 待确认' : '二维码实时同步中'}</span>
+        <h3 class="wqf-title">${m.scanned ? '请在手机微信点击「登录」' : '请用手机微信扫码登录'}</h3>
+        <div class="wqf-qr-box"><img alt="微信登录二维码" src="${qrSrc}"></div>
+        <p class="wqf-desc">二维码变化会自动实时推送；手机确认登录后自动加载接管并完成刚才的操作。</p>
         ${pendingHtml}
         <div class="wqf-btns">
-          <button type="button" class="wqf-btn" data-act="refresh">刷新二维码</button>
+          <button type="button" class="wqf-btn" data-act="refresh">手动刷新</button>
           <button type="button" class="wqf-btn" data-act="no">取消</button>
         </div>
       `;
       const img = el.querySelector('img');
-      const refreshImg = () => {
-        if (el.hidden || WQF.stage !== 'qr') return;
+      el.querySelector('[data-act="refresh"]').onclick = () => {
+        if (window.liveSend && liveSend({ type: 'wechat_qr_refresh' })) return;
         img.src = '/api/atlas/setup/wechat/qr.png?_t=' + Date.now();
       };
-      WQF.refreshTimer = setInterval(refreshImg, 2400);
-      el.querySelector('[data-act="refresh"]').onclick = refreshImg;
       el.querySelector('[data-act="no"]').onclick = () => hideCard(true);
+      /* Low-frequency SSE/HTTP fallback safety net if WS push ever drops */
+      WQF.fallbackTimer = setInterval(() => {
+        if (el.hidden || WQF.stage !== 'qr') return;
+        if (!String(img.src || '').startsWith('data:')) {
+          img.src = '/api/atlas/setup/wechat/qr.png?_t=' + Date.now();
+        }
+      }, 6000);
       return;
     }
 
