@@ -1527,7 +1527,7 @@ body:has(#atlasSetup:not([hidden])) #memHubToast{opacity:0!important;pointer-eve
 /* ---- Continuous Listening: Dynamic-Island Spring Morph + Flowing Liquid-Aurora Background Frame ---- */
 @property --mic-flow {
   syntax: "<angle>";
-  inherits: false;
+  inherits: true;
   initial-value: 0deg;
 }
 @keyframes micFlowSpin {
@@ -1547,8 +1547,8 @@ body:has(#atlasSetup:not([hidden])) #memHubToast{opacity:0!important;pointer-eve
     opacity: .72;
   }
   50% {
-    transform: scale(1.18);
-    opacity: 1;
+    transform: scale(1.16);
+    opacity: .98;
   }
 }
 
@@ -1558,6 +1558,7 @@ body.clean-hud .bar-in,
   margin: 0 auto;
   border-radius: 999px !important;
   justify-content: center;
+  isolation: isolate;
   transition:
     width .58s cubic-bezier(.22, 1, .36, 1),
     height .58s cubic-bezier(.22, 1, .36, 1),
@@ -1565,6 +1566,19 @@ body.clean-hud .bar-in,
     gap .48s cubic-bezier(.22, 1, .36, 1),
     box-shadow .42s ease,
     background .42s ease !important;
+}
+body.clean-hud .bar-in::before,
+.bar-in::before {
+  transition:
+    padding .54s cubic-bezier(.22, 1, .36, 1),
+    opacity .36s ease;
+}
+body.clean-hud .bar-in::after,
+.bar-in::after {
+  transition:
+    inset .54s cubic-bezier(.22, 1, .36, 1),
+    opacity .38s ease,
+    filter .38s ease;
 }
 .bar-in input {
   width: 0;
@@ -1601,28 +1615,41 @@ body.clean-hud .bar-in,
     background .36s ease !important;
 }
 
-/* Active Long-Listen Mode: capsule glides down to a 76x76 flowing liquid-aurora housing */
+/* Active Long-Listen Mode: capsule glides smoothly down to a 78x78 flowing liquid-aurora housing */
 body.clean-hud.mic-solo #form.bar-in,
 body.mic-solo #form.bar-in {
-  width: 76px;
-  height: 76px;
-  padding: 13px;
+  width: 78px;
+  height: 78px;
+  padding: 14px;
   gap: 0px;
-  background: rgba(8, 12, 22, .72) !important;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(7, 11, 20, .82) 44%, rgba(7, 11, 20, .38) 100%),
+    conic-gradient(
+      from var(--mic-flow),
+      rgba(56, 189, 248, .38) 0deg,
+      rgba(129, 140, 248, .34) 72deg,
+      rgba(232, 121, 249, .32) 136deg,
+      rgba(251, 191, 36, .34) 204deg,
+      rgba(52, 211, 153, .34) 274deg,
+      rgba(56, 189, 248, .38) 360deg
+    ),
+    rgba(7, 11, 20, .88) !important;
   box-shadow:
     0 0 34px rgba(56, 189, 248, .42),
     0 0 68px rgba(129, 140, 248, .24),
-    0 18px 44px rgba(0, 0, 0, .65),
-    inset 0 1px 0 rgba(255, 255, 255, .45) !important;
+    0 18px 44px rgba(0, 0, 0, .68),
+    inset 0 1px 0 rgba(255, 255, 255, .42) !important;
+  animation: micFlowSpin 2.1s linear infinite;
 }
 
-/* Layer 1: Vivid 360-degree flowing conic liquid-aurora ring filling the background frame around #mic */
+/* Layer 1: Vivid 5.5px 360-degree flowing conic liquid-aurora ring border (smoothly thickens from 1.5px!) */
+body.clean-hud.mic-solo .bar-in::before,
 body.mic-solo .bar-in::before {
-  content: "" !important;
-  position: absolute !important;
-  inset: 0 !important;
-  padding: 0 !important;
-  border-radius: 999px !important;
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 5.5px;
+  border-radius: 999px;
   background:
     conic-gradient(
       from var(--mic-flow),
@@ -1634,19 +1661,22 @@ body.mic-solo .bar-in::before {
       #BAE6FD 324deg,
       #38BDF8 360deg
     ) !important;
-  -webkit-mask: radial-gradient(circle, transparent 21px, #000 23.5px) !important;
-  mask: radial-gradient(circle, transparent 21px, #000 23.5px) !important;
-  opacity: .96 !important;
-  z-index: 1 !important;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0) !important;
+  -webkit-mask-composite: xor !important;
+  mask-composite: exclude !important;
+  opacity: 1;
+  z-index: 2;
+  pointer-events: none;
   animation: micFlowSpin 2.1s linear infinite !important;
 }
 
 /* Layer 2: Soft outer flowing aurora bloom & rhythmic breathing wave */
+body.clean-hud.mic-solo .bar-in::after,
 body.mic-solo .bar-in::after {
-  content: "" !important;
-  position: absolute !important;
-  inset: -9px !important;
-  border-radius: 999px !important;
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: 999px;
   background:
     conic-gradient(
       from var(--mic-flow),
@@ -1657,28 +1687,34 @@ body.mic-solo .bar-in::after {
       rgba(52, 211, 153, .52) 274deg,
       rgba(56, 189, 248, .62) 360deg
     ) !important;
-  filter: blur(13px) !important;
-  pointer-events: none !important;
-  z-index: 0 !important;
+  filter: blur(13px);
+  opacity: .92;
+  pointer-events: none;
+  z-index: -1;
   animation:
     micFlowSpin 2.1s linear infinite,
     micHaloPulse 2.6s ease-in-out infinite !important;
 }
 
 /* Faster high-energy flow when actively hearing user speech */
+body.clean-hud.mic-solo.web-rec #form.bar-in,
+body.mic-solo.web-rec #form.bar-in,
+body.clean-hud.mic-solo.web-rec .bar-in::before,
 body.mic-solo.web-rec .bar-in::before {
   animation-duration: 1.05s !important;
 }
+body.clean-hud.mic-solo.web-rec .bar-in::after,
 body.mic-solo.web-rec .bar-in::after {
-  inset: -13px !important;
-  filter: blur(16px) !important;
+  inset: -13px;
+  filter: blur(16px);
   animation:
     micFlowSpin 1.05s linear infinite,
     micHaloPulse 1.1s ease-in-out infinite !important;
 }
 
 /* Smooth fade+blur collapse of input & + button while .bar-in width contracts continuously */
-body.clean-hud.mic-solo .bar-in input, body.mic-solo .bar-in input {
+body.clean-hud.mic-solo .bar-in input,
+body.mic-solo .bar-in input {
   opacity: 0;
   filter: blur(6px);
   transform: scaleX(.7);
@@ -1690,7 +1726,8 @@ body.clean-hud.mic-solo .bar-in input, body.mic-solo .bar-in input {
     filter .20s ease,
     transform .36s cubic-bezier(.22, 1, .36, 1) !important;
 }
-body.clean-hud.mic-solo .bar-in .bar-more, body.mic-solo .bar-in .bar-more {
+body.clean-hud.mic-solo .bar-in .bar-more,
+body.mic-solo .bar-in .bar-more {
   width: 0px;
   opacity: 0;
   transform: scale(.25);
@@ -1709,13 +1746,14 @@ body.mic-solo .chips {
 }
 
 /* Centered pearl-white mic core surrounded by a crisp dark-glass moat + vivid flowing aurora collar */
-body.clean-hud.mic-solo #mic, body.mic-solo #mic {
+body.clean-hud.mic-solo #mic,
+body.mic-solo #mic {
   width: 50px;
   height: 50px;
   background: radial-gradient(circle at 35% 28%, #FFFFFF 0%, #F0F9FF 58%, #CFEFFF 100%) !important;
   color: #07111E !important;
   box-shadow:
-    0 0 0 3.5px rgba(8, 12, 22, .82),
+    0 0 0 3.5px rgba(7, 11, 20, .86),
     0 0 18px rgba(255, 255, 255, .45),
     inset 0 1.5px 2px #FFFFFF !important;
   animation: micCoreBreathe 2.6s ease-in-out infinite !important;
@@ -1730,6 +1768,7 @@ body.mic-solo.web-rec #mic {
   animation-duration: 1.05s !important;
 }
 @media (prefers-reduced-motion: reduce) {
+  body.mic-solo #form.bar-in,
   body.mic-solo .bar-in::before,
   body.mic-solo .bar-in::after,
   body.mic-solo #mic {
