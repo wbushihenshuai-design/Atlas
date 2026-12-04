@@ -13,7 +13,7 @@ try {
   }
 } catch (_) {}
 const PARTS = ['wechat-gate.js', 'core.js', 'nav.js', 'machine.js', 'render.js', 'hand.js', 'skins.js', 'cores/kit.js', 'cores/halo.js', 'cores/neural.js', 'cores/nebula.js', 'cores/ion.js', 'cores/works.js', 'cores/factory.js', 'cores/spider.js', 'cores/ops.js', 'skin-picker.js', 'demos.js', 'demo-mode.js', 'loop.js', 'panels.js', 'creator.js', 'interaction.js', 'subtitles.js', 'talk.js', 'live.js', 'web-voice.js', 'holo-lib.js', 'earth-migration.js', 'tour.js', 'brain-window.js', 'voiceprint.js', 'cosmic-fx.js', 'start.js'];
-const CACHE_VER = '?v=tactile20';
+const CACHE_VER = '?v=tactile21';
 for (const p of [...PARTS, 'onboard.js', 'memory-hub.js', 'browser-phone.js', 'music-player.js', 'wechat-qr-flow.js']) {
   const s = document.createElement('script');
   s.src = 'js/' + p + CACHE_VER; s.async = false;
