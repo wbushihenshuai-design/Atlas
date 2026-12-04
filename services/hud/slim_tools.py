@@ -850,6 +850,8 @@ class SlimToolExecutor:
         if tool_name == "desktop_control":
             return await self.desktop.execute(args)
         if tool_name in ("wechat_ops", "home_printer"):
+            self.plugins.hud_emit = self.hud_emit
+            self.plugins.screenshot_dir = SCREENSHOT_DIR
             return await self.plugins.execute(tool_name, args)
         if tool_name == "web_search":
             return await asyncio.to_thread(self._exec_web_search, args)

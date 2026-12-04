@@ -129,11 +129,42 @@ def _ensure_linux_atspi_env() -> None:
             break
 
 
-def _atspi_login_state() -> str | None:
-    """Read-only AT-SPI2 enumeration: login window title => needs_qr_login, main window => logged_in."""
+def _x11_wechat_max_width() -> int:
+    """Return max width (px) among X11 WeChat windows, or 0 if unavailable.
+    Linux WeChat 4.x QR login window is 280x380 (also titled '微信'), whereas main chat window is >= 680px wide."""
     _ensure_linux_atspi_env()
+    if not shutil.which("xdotool") or not shutil.which("xwininfo"):
+        return 0
+    try:
+        r = subprocess.run(["xdotool", "search", "--name", "微信|WeChat"], capture_output=True, text=True, timeout=3)
+        max_w = 0
+        for wid in (r.stdout or "").splitlines():
+            wid = wid.strip()
+            if not wid:
+                continue
+            wi = subprocess.run(["xwininfo", "-id", wid], capture_output=True, text=True, timeout=2)
+            out = wi.stdout or ""
+            if "IsUnMapped" in out:
+                continue
+            for ln in out.splitlines():
+                if "Width:" in ln:
+                    try:
+                        max_w = max(max_w, int(ln.split(":", 1)[1].strip()))
+                    except ValueError:
+                        pass
+        return max_w
+    except Exception:
+        return 0
+
+
+def _atspi_login_state() -> str | None:
+    """Inspect AT-SPI2 visible controls + X11 window width to distinguish 280x380 QR login from main window."""
+    _ensure_linux_atspi_env()
+    max_w = _x11_wechat_max_width()
+    if 0 < max_w < 480:
+        return "needs_qr_login"
     if not _atspi_ready():
-        return None
+        return "logged_in" if max_w >= 600 else None
     try:
         from gi.repository import Atspi
 
@@ -145,15 +176,98 @@ def _atspi_login_state() -> str | None:
             name = (app.get_name() or "").lower()
             if not any(key in name for key in ("wechat", "weixin", "微信")):
                 continue
+            vis_names: list[str] = []
+
+            def _walk(node, budget: list[int]) -> None:
+                if node is None or budget[0] <= 0:
+                    return
+                budget[0] -= 1
+                try:
+                    st = node.get_state_set()
+                    hidden = st is not None and st.contains(Atspi.StateType.HIDDEN)
+                    nm = (node.get_name() or "").strip()
+                    if nm and not hidden:
+                        vis_names.append(nm)
+                    cnt = min(16, node.get_child_count())
+                    for k in range(cnt):
+                        _walk(node.get_child_at_index(k), budget)
+                except Exception:
+                    return
+
             for j in range(app.get_child_count()):
                 window = app.get_child_at_index(j)
                 title = (window.get_name() or "") if window is not None else ""
                 if "登录" in title or "二维码" in title or "login" in title.lower():
                     return "needs_qr_login"
-            return "logged_in"
+                _walk(window, [90])
+
+            joined = " | ".join(vis_names)
+            if any(tok in joined for tok in ("二维码", "扫码登录", "仅传输文件", "重新扫码", "进入微信", "切换账号")):
+                return "needs_qr_login"
+            if max_w >= 560 or any(tok in joined for tok in ("通讯录", "收藏", "聊天", "搜索")):
+                return "logged_in"
+            return "needs_qr_login" if max_w > 0 else "logged_in"
     except Exception:
-        return None
+        return "logged_in" if max_w >= 600 else None
     return None
+
+
+def capture_linux_wechat_qr(out_path: Path) -> bool:
+    """Capture the live Linux WeChat login QR window on :0 into `out_path` without killing WeChat."""
+    if _os_name() != "linux":
+        return False
+    _ensure_linux_atspi_env()
+    if not shutil.which("xdotool") or not shutil.which("import"):
+        return False
+    # If QR expired ('重新扫码' visible) or 1-tap '进入微信' is visible, click via agent-desktop if present
+    ad_bin = shutil.which("agent-desktop") or ("/usr/local/bin/agent-desktop" if Path("/usr/local/bin/agent-desktop").is_file() else "")
+    if ad_bin:
+        try:
+            snap = subprocess.run([ad_bin, "snapshot", "--app", "wechat", "-i"], capture_output=True, text=True, timeout=5)
+            import json as _json
+            data = _json.loads(snap.stdout or "{}").get("data", {})
+
+            def _find_visible_btn(node, targets):
+                if not isinstance(node, dict):
+                    return None
+                states = node.get("states") or []
+                if "hidden" not in states and node.get("name") in targets and node.get("ref_id"):
+                    return (node["name"], node["ref_id"])
+                for ch in node.get("children") or []:
+                    hit = _find_visible_btn(ch, targets)
+                    if hit:
+                        return hit
+                return None
+
+            hit = _find_visible_btn(data.get("tree") or {}, {"重新扫码", "进入微信", "登录"})
+            if hit:
+                subprocess.run([ad_bin, "click", hit[1]], capture_output=True, text=True, timeout=5)
+                import time as _time
+                _time.sleep(1.2)
+        except Exception:
+            pass
+    try:
+        r = subprocess.run(["xdotool", "search", "--name", "微信|WeChat"], capture_output=True, text=True, timeout=4)
+        best_wid = ""
+        for wid in (r.stdout or "").splitlines():
+            wid = wid.strip()
+            if not wid:
+                continue
+            wi = subprocess.run(["xwininfo", "-id", wid], capture_output=True, text=True, timeout=2)
+            out = wi.stdout or ""
+            if "IsViewable" in out and "Width:" in out:
+                best_wid = wid
+                break
+        if not best_wid:
+            wids = [w.strip() for w in (r.stdout or "").splitlines() if w.strip()]
+            best_wid = wids[0] if wids else ""
+        if not best_wid:
+            return False
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        cap = subprocess.run(["import", "-window", best_wid, str(out_path)], capture_output=True, text=True, timeout=6)
+        return cap.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 1000
+    except Exception:
+        return False
 
 
 def _ui_automation_ready(os_name: str) -> bool:

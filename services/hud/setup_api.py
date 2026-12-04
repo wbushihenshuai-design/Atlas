@@ -293,6 +293,16 @@ def create_router(bridge):
             return {'ok': False, 'message': out[:300]}
         return result if isinstance(result, dict) else {'ok': False, 'message': '伴侣返回了非结构化结果'}
 
+    @router.get('/wechat/qr.png')
+    async def wechat_login_qr_png():
+        from services.hud import wechat_driver
+        import tempfile
+        tmp_png = Path(tempfile.gettempdir()) / 'atlas_wechat_login_qr.png'
+        ok = await asyncio.to_thread(wechat_driver.capture_linux_wechat_qr, tmp_png)
+        if not ok or not tmp_png.is_file():
+            raise HTTPException(404, '当前未捕获到本机微信扫码窗口')
+        return Response(content=tmp_png.read_bytes(), media_type='image/png', headers={'Cache-Control': 'no-store'})
+
     @router.get('/wechat/companion.py')
     async def wechat_companion_script():
         """Serve the standalone companion script as a single downloadable .py file."""

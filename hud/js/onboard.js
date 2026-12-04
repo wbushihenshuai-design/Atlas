@@ -263,8 +263,29 @@
     msg.textContent = d && d.message ? d.message : '无法读取本机微信检测状态，请点击刷新检测。';
     card.appendChild(msg);
     if (d && d.guidance) { const g = document.createElement('p'); g.className = 'wx-guide'; g.textContent = d.guidance; card.appendChild(g); }
+    if (os === 'linux' && st === 'needs_qr_login' && d && d.running) {
+      const qrWrap = document.createElement('div');
+      qrWrap.style.cssText = 'display:flex;align-items:center;gap:14px;margin:10px 0 6px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)';
+      const qrImg = document.createElement('img');
+      qrImg.alt = '本机微信扫码登录二维码';
+      qrImg.style.cssText = 'width:136px;height:184px;object-fit:contain;border-radius:10px;background:#fff;padding:4px;flex:none';
+      qrImg.src = '/api/atlas/setup/wechat/qr.png?_t=' + Date.now();
+      const qrTxt = document.createElement('div');
+      qrTxt.style.cssText = 'font-size:13px;line-height:1.55;color:rgba(255,255,255,.86)';
+      qrTxt.innerHTML = '<b>手机微信直接扫左侧二维码登录</b><br><span style="font-size:12px;color:rgba(255,255,255,.6)">检测到部署主机上的 Linux 微信当前在登录页，无需连接显示器，直接扫码确认后自动变为绿色「已登录」。</span>';
+      qrWrap.append(qrImg, qrTxt);
+      card.appendChild(qrWrap);
+      stopCompWatch();
+      compWatch = setInterval(async () => {
+        if (root.hidden || !card.isConnected) { stopCompWatch(); return; }
+        try {
+          const nd = await api('/wechat/detect');
+          if (nd && nd.login_state === 'logged_in') { stopCompWatch(); renderWechatStatus(card); }
+        } catch (_) {}
+      }, 3000);
+    }
     const acts = wxActs(card);
-    wxButton(acts, '刷新检测', () => renderWechatStatus(card));
+    wxButton(acts, '刷新检测 / 刷新二维码', () => renderWechatStatus(card));
     const launch = wxButton(acts, '启动官方微信扫码', async () => {
       const r = await api('/wechat/launch', {});
       message(r.message || (r.ok ? '已拉起本机微信' : '无法拉起本机微信'), !r.ok);
