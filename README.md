@@ -2,6 +2,8 @@
 
 **本地优先的单机开源 AI 个人助手**：单进程 ~56 MiB 的 3D 全息控制台、零 Key 本地语音闭环、全平台个人微信安全接管。理解与决策交给你自选的大模型（DeepSeek／通义／Kimi／智谱／OpenAI／本地 Ollama，OpenAI 兼容端点），密钥与个人数据只存本机。
 
+> 📖 **[完整使用教程（三端安装 / 60秒激活 / 语音免提 / 微信接管 / 做梦记忆） → 点击阅读 `docs/QUICKSTART-GUIDE.md`](docs/QUICKSTART-GUIDE.md)**
+
 > **许可：PolyForm Noncommercial 1.0.0** —— 个人非商业使用与修改免费，**禁止任何商业用途**。详见 [LICENSE](LICENSE)。
 
 <p align="center">
