@@ -431,11 +431,71 @@ def capture_windows_wechat_qr_state(*, force_refresh: bool = False) -> tuple[byt
         pass
     return b"", scanned_waiting
 
+
+def _macos_wechat_window_rect() -> tuple[int, int, int, int] | None:
+    """Return (x, y, width, height) of the primary WeChat window on macOS via System Events."""
+    if _os_name() != "macos":
+        return None
+    jxa = """
+    const se = Application('System Events');
+    const p = se.processes.whose({name: 'WeChat'})();
+    if (!p.length || !p[0].windows().length) { ''; }
+    else {
+      const w = p[0].windows()[0];
+      const pos = w.position();
+      const sz = w.size();
+      pos[0] + ',' + pos[1] + ',' + sz[0] + ',' + sz[1];
+    }
+    """
+    try:
+        r = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", jxa], capture_output=True, text=True, timeout=3)
+        raw = (r.stdout or "").strip()
+        parts = [int(float(x)) for x in raw.split(",") if x.strip()]
+        if len(parts) == 4 and parts[2] >= 180 and parts[3] >= 220:
+            return parts[0], parts[1], parts[2], parts[3]
+    except Exception:
+        pass
+    return None
+
+
+def _macos_login_state() -> str | None:
+    rect = _macos_wechat_window_rect()
+    if rect is None:
+        return None
+    _x, _y, w, _h = rect
+    return "logged_in" if w >= 520 else "needs_qr_login"
+
+
+def capture_macos_wechat_qr_state(*, force_refresh: bool = False) -> tuple[bytes, bool]:
+    """Capture pure square QR code from macOS WeChat login window via screencapture -R."""
+    rect = _macos_wechat_window_rect()
+    if rect is None:
+        return b"", False
+    x, y, w, h = rect
+    if w >= 520:
+        return b"", False
+    import tempfile
+    tmp_png = Path(tempfile.gettempdir()) / f"atlas_mac_wx_{os.getpid()}.png"
+    try:
+        subprocess.run(
+            ["/usr/sbin/screencapture", "-x", "-R", f"{x},{y},{w},{h}", str(tmp_png)],
+            capture_output=True, timeout=5, check=False,
+        )
+        if tmp_png.is_file() and tmp_png.stat().st_size > 500:
+            raw = tmp_png.read_bytes()
+            tmp_png.unlink(missing_ok=True)
+            return crop_pure_qr_square_bytes(raw), False
+    except Exception:
+        pass
+    return b"", False
+
 def capture_linux_wechat_qr_state(*, force_refresh: bool = False) -> tuple[bytes, bool]:
     """Cross-platform pure-QR state capture (Windows 11 PrintWindow/UIA + Linux X11/AT-SPI)."""
     cur_os = _os_name()
     if cur_os == "windows":
         return capture_windows_wechat_qr_state(force_refresh=force_refresh)
+    if cur_os == "macos":
+        return capture_macos_wechat_qr_state(force_refresh=force_refresh)
     if cur_os != "linux":
         return b"", False
     _ensure_linux_atspi_env()
@@ -578,6 +638,15 @@ def detect_wechat_environment() -> dict:
         login_state = w_state or "running_unverified"
         message = {
             "logged_in": "已检测到登录后的 Windows 微信主窗口。",
+            "needs_qr_login": "微信待扫码登录：可直接用手机微信扫码接管。",
+            "running_unverified": "微信客户端已在运行，登录状态请在客户端窗口确认。",
+        }[login_state]
+        guidance = "掉线或切换账号时，点击扫码即可自动接管。" if login_state != "logged_in" else "保持低频自用，避免触发风控。"
+    elif os_name == "macos" and running:
+        m_state = _macos_login_state()
+        login_state = m_state or "running_unverified"
+        message = {
+            "logged_in": "已检测到登录后的 macOS 微信主窗口。",
             "needs_qr_login": "微信待扫码登录：可直接用手机微信扫码接管。",
             "running_unverified": "微信客户端已在运行，登录状态请在客户端窗口确认。",
         }[login_state]

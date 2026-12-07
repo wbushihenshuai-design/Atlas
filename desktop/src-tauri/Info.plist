@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Atlas 需要麦克风权限以进行本地语音唤醒与语音对话。</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Atlas 在你授权时使用系统辅助事件协助操作桌面应用与微信。</string>
+</dict>
+</plist>

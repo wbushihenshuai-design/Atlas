@@ -1,8 +1,10 @@
 {
   "bundle": {
     "resources": {
-      "staged/atlas-core": "atlas-core",
-      "staged/python": "python"
+      "staged/atlas-bundle.tar.gz": "atlas-bundle.tar.gz"
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0"
     }
   }
 }

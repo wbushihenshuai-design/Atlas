@@ -403,27 +403,91 @@ class SlimDesktopController:
         return f"ERROR: 不支持的动作 {act}"
 
     def _exec_macos_primary(self, act: str, args: dict[str, Any]) -> str:
-        """macOS non-intrusive desktop helper via AppleScript / screencapture."""
+        """macOS non-intrusive desktop backend via System Events Accessibility & screencapture."""
         app = str(args.get("app") or "").strip()
+        target = str(args.get("target") or "").strip()
+        text = str(args.get("text") or "")
+
         if act == "list_apps":
             r = subprocess.run(
-                ["osascript", "-e", 'tell application "System Events" to get name of (processes where background only is false)'],
+                ["/usr/bin/osascript", "-e", 'tell application "System Events" to get name of (processes where background only is false)'],
                 capture_output=True, text=True, timeout=5,
             )
             apps = [a.strip() for a in (r.stdout or "").split(",") if a.strip() and not _is_forbidden_wechat_target(a)]
-            return json.dumps({"os": "macos", "apps": apps}, ensure_ascii=False, indent=2)
+            return json.dumps({"os": "macos", "count": len(apps), "apps": apps}, ensure_ascii=False, indent=2)
+
         if act == "launch":
             if not app or _is_forbidden_wechat_target(app):
                 return "BLOCKED: 请提供非微信应用名"
-            subprocess.Popen(["open", "-g", "-a", app], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen(["/usr/bin/open", "-g", "-a", app], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return f"OK: 已在 macOS 后台启动 {app}"
+
         if act == "screenshot":
             out_file = self.screenshot_dir / f"desktop_{int(time.time() * 1000)}.png"
-            subprocess.run(["screencapture", "-x", str(out_file)], timeout=6, check=False)
+            subprocess.run(["/usr/sbin/screencapture", "-x", str(out_file)], timeout=6, check=False)
             if out_file.is_file():
                 return json.dumps({"ok": True, "path": str(out_file), "image_url": f"/hud-shots/{out_file.name}"}, ensure_ascii=False)
-            return "ERROR: macOS 截图失败（请检查屏幕录制权限）"
-        return "ERROR: macOS 当前动作需在系统设置中开启辅助功能"
+            return "ERROR: macOS 截图失败（请在系统设置 -> 隐私与安全性 -> 屏幕录制中开启授权）"
+
+        if act in ("observe", "click", "fill"):
+            if _is_forbidden_wechat_target(app) or _is_forbidden_wechat_target(target):
+                return "BLOCKED: 微信操作请使用 wechat_ops 工具"
+            jxa = """
+            const se = Application('System Events');
+            const env = $.NSProcessInfo.processInfo.environment;
+            const appName = ObjC.unwrap(env.objectForKey('ATLAS_APP')) || '';
+            const actName = ObjC.unwrap(env.objectForKey('ATLAS_ACT')) || 'observe';
+            const tgtName = (ObjC.unwrap(env.objectForKey('ATLAS_TGT')) || '').toLowerCase();
+            const txtVal  = ObjC.unwrap(env.objectForKey('ATLAS_TXT')) || '';
+            const procs = appName ? se.processes.whose({name: appName})() : se.processes.whose({frontmost: true})();
+            if (!procs.length) { JSON.stringify({ok: false, error: '未找到目标进程'}); }
+            else {
+              const p = procs[0];
+              const out = [];
+              function walk(el, d) {
+                if (d > 5 || out.length >= 60) return null;
+                let role = '', name = '';
+                try { role = String(el.role() || ''); } catch (e) {}
+                try { name = String(el.name() || el.title() || el.description() || ''); } catch (e) {}
+                if (actName === 'observe') {
+                  if (name) out.push({role, name: name.slice(0, 80)});
+                } else if (name && name.toLowerCase().includes(tgtName)) {
+                  return el;
+                }
+                let kids = [];
+                try { kids = el.uiElements(); } catch (e) {}
+                for (let i = 0; i < kids.length; i++) {
+                  const hit = walk(kids[i], d + 1);
+                  if (hit) return hit;
+                }
+                return null;
+              }
+              const wins = p.windows();
+              if (actName === 'observe') {
+                for (let w = 0; w < wins.length; w++) walk(wins[w], 0);
+                JSON.stringify({ok: true, app: p.name(), controls: out});
+              } else {
+                let found = null;
+                for (let w = 0; w < wins.length && !found; w++) found = walk(wins[w], 0);
+                if (!found) JSON.stringify({ok: false, error: '未找到匹配的 AX 控件'});
+                else if (actName === 'click') {
+                  found.actions.byName('AXPress').perform();
+                  JSON.stringify({ok: true, msg: '已通过 macOS AXPress 触发控件'});
+                } else {
+                  found.value = txtVal;
+                  JSON.stringify({ok: true, msg: '已通过 macOS AX 写入文本'});
+                }
+              }
+            }
+            """
+            env = dict(_primary_gui_env())
+            env.update({"ATLAS_APP": app, "ATLAS_ACT": act, "ATLAS_TGT": target, "ATLAS_TXT": text})
+            r = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", jxa], env=env, capture_output=True, text=True, timeout=8)
+            if r.returncode != 0:
+                return "ERROR: 请在 macOS「系统设置 -> 隐私与安全性 -> 辅助功能」中勾选 Atlas"
+            return (r.stdout or "").strip() or "OK"
+
+        return f"ERROR: 不支持的动作 {act}"
 
     def _exec_semantic_primary(self, act: str, args: dict[str, Any]) -> str:
         if os.name == "nt":

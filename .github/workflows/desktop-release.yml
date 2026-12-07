@@ -16,11 +16,8 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
-            args: ""
           - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
           - platform: ubuntu-22.04
-            args: ""
 
     runs-on: ${{ matrix.platform }}
 
@@ -41,15 +38,13 @@ jobs:
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
 
       - name: Cache Rust Cargo registry & build artifacts
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "desktop/src-tauri -> target"
 
-      - name: Stage Atlas core + standalone portable Python 3.12
+      - name: Stage Atlas core + standalone portable Python 3.12 archive
         run: |
           python -m pip install pillow
           python desktop/scripts/stage_runtime.py
@@ -60,9 +55,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: desktop/src-tauri
-          args: --config tauri.bundle.json ${{ matrix.args }}
-          tagName: ${{ github.ref_name }}
-          releaseName: "Atlas Desktop ${{ github.ref_name }}"
-          releaseBody: "Native Rust (Tauri v2) standalone installers for Windows 11 (.exe), macOS (.dmg), and Linux (.deb / .AppImage) with embedded Python runtime."
+          args: --config tauri.bundle.json
+          tagName: v0.2.0
+          releaseName: "Atlas v0.2.0 — Native Rust Desktop (macOS .dmg / Win11 .exe / Linux)"
+          releaseBody: |
+            ### Atlas Native Rust (Tauri v2) Standalone Installers
+            - **macOS (Apple Silicon M1–M4)**: Download `Atlas_0.2.0_aarch64.dmg`, drag `Atlas.app` into `/Applications`. *(First open on macOS: if Gatekeeper prompts, run `xattr -cr /Applications/Atlas.app` or click **Open Anyway** in System Settings → Privacy & Security).*
+            - **Windows 11 (x64)**: Download `Atlas_0.2.0_x64-setup.exe` and double-click to install.
+            - **Linux (x86_64)**: Download `.AppImage` or `.deb`.
+            All installers bundle standalone Python 3.12 — no Python installation required.
           releaseDraft: false
           prerelease: false

@@ -64,21 +64,6 @@ fn is_atlas_root(dir: &Path) -> bool {
         && dir.join("hud").join("index.html").is_file()
 }
 
-fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        let from = entry.path();
-        let to = dst.join(entry.file_name());
-        if ty.is_dir() {
-            copy_dir_recursive(&from, &to)?;
-        } else if ty.is_file() {
-            fs::copy(&from, &to)?;
-        }
-    }
-    Ok(())
-}
 
 /// Locate the writable Atlas runtime directory:
 /// 1. `ATLAS_ROOT` environment override;
@@ -93,33 +78,49 @@ fn resolve_atlas_root(app: &AppHandle) -> Option<(PathBuf, Option<PathBuf>)> {
     }
 
     if let Ok(res_dir) = app.path().resource_dir() {
-        let bundled_core = res_dir.join("atlas-core");
-        let bundled_py = if cfg!(target_os = "windows") {
-            res_dir.join("python").join("python.exe")
-        } else {
-            res_dir.join("python").join("bin").join("python3")
-        };
-        let py_opt = if bundled_py.is_file() {
-            Some(bundled_py)
-        } else {
-            None
-        };
-        if is_atlas_root(&bundled_core) {
+        let bundle_tar = res_dir.join("atlas-bundle.tar.gz");
+        if bundle_tar.is_file() {
             if let Ok(app_data) = app.path().app_local_data_dir() {
-                let writable_root = app_data.join("engine");
-                let ver_stamp = writable_root.join(".bundle_version");
+                let runtime_dir = app_data.join("runtime");
+                let writable_root = runtime_dir.join("atlas-core");
+                let ver_stamp = runtime_dir.join(".bundle_version");
                 let cur_ver = env!("CARGO_PKG_VERSION");
-                let need_sync = !is_atlas_root(&writable_root)
+                let need_extract = !is_atlas_root(&writable_root)
                     || fs::read_to_string(&ver_stamp).unwrap_or_default().trim() != cur_ver;
-                if need_sync {
-                    let _ = copy_dir_recursive(&bundled_core, &writable_root);
-                    let _ = fs::write(&ver_stamp, cur_ver);
+                if need_extract {
+                    set_boot_status(
+                        app,
+                        "首次启动：正在解压内置智能体与语音运行环境…",
+                        "内置独立 Python 3.12，无需本机额外安装环境…",
+                        false,
+                    );
+                    let _ = fs::create_dir_all(&runtime_dir);
+                    if let Ok(file) = fs::File::open(&bundle_tar) {
+                        let gz = flate2::read::GzDecoder::new(file);
+                        let mut archive = tar::Archive::new(gz);
+                        let _ = archive.unpack(&runtime_dir);
+                        let _ = fs::write(&ver_stamp, cur_ver);
+                    }
+                }
+                let extracted_py = if cfg!(target_os = "windows") {
+                    runtime_dir.join("python").join("python.exe")
+                } else {
+                    runtime_dir.join("python").join("bin").join("python3")
+                };
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if let Ok(meta) = fs::metadata(&extracted_py) {
+                        let mut perms = meta.permissions();
+                        perms.set_mode(0o755);
+                        let _ = fs::set_permissions(&extracted_py, perms);
+                    }
                 }
                 if is_atlas_root(&writable_root) {
+                    let py_opt = if extracted_py.is_file() { Some(extracted_py) } else { None };
                     return Some((writable_root, py_opt));
                 }
             }
-            return Some((bundled_core, py_opt));
         }
     }
 
@@ -451,7 +452,7 @@ fn main() {
             }
 
             // Build native System Tray menu
-            let item_show = MenuItem::with_id(app, "show", "打开 Atlas 全息台 (Alt+Space)", true, None::<&str>)?;
+            let item_show = MenuItem::with_id(app, "show", if cfg!(target_os = "macos") { "打开 Atlas 全息台 (Option+Space)" } else { "打开 Atlas 全息台 (Alt+Space)" }, true, None::<&str>)?;
             let item_reload = MenuItem::with_id(app, "reload", "重新加载界面", true, None::<&str>)?;
             let item_restart = MenuItem::with_id(app, "restart", "重启本地智能体内核", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
